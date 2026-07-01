@@ -44,7 +44,7 @@ export default async function OrderDetailPage({
     notFound();
   }
 
-  const buyerInvites = role === "OWNER" ? await getBuyerInvitesForOrder(order.id) : [];
+  const buyerInvites = (role === "OWNER" || role === "PRODUCTION_MANAGER") ? await getBuyerInvitesForOrder(order.id) : [];
 
   // Calculate overall metrics
   let totalOrderQty = 0;
@@ -97,8 +97,8 @@ export default async function OrderDetailPage({
         </div>
       </div>
 
-      {/* Buyer Portal Management (OWNER Only) */}
-      {role === "OWNER" && (
+      {/* Buyer Portal Management (OWNER & PRODUCTION_MANAGER) */}
+      {(role === "OWNER" || role === "PRODUCTION_MANAGER") && (
         <BuyerPortalSection orderId={order.id} invites={buyerInvites} />
       )}
 

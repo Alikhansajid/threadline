@@ -7,7 +7,11 @@ import { useOrganizationList } from "@clerk/nextjs";
 
 export default function OnboardingPage() {
   const router = useRouter();
-  const { setActive } = useOrganizationList();
+  const { setActive, userMemberships, isLoaded } = useOrganizationList({
+    userMemberships: {
+      infinite: true,
+    },
+  });
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [checking, setChecking] = useState(true);
@@ -15,23 +19,42 @@ export default function OnboardingPage() {
   // On mount, check if user already has a factory → redirect to dashboard
   useEffect(() => {
     async function checkExisting() {
-      try {
-        const result = await getExistingOrganization();
-        if (result?.orgId) {
+      // First check if Clerk knows they are in an org (e.g., invited users)
+      if (isLoaded && userMemberships.data && userMemberships.data.length > 0) {
+        try {
           if (setActive) {
-            await setActive({ organization: result.orgId });
+            await setActive({ organization: userMemberships.data[0].organization.id });
           }
-          router.replace("/dashboard");
-          return;
+        } catch (e) {
+          console.error("Failed to set active organization:", e);
         }
-      } catch (err) {
-        // If check fails, just show the onboarding form
-        console.error("Failed to check existing org:", err);
+        router.replace("/dashboard");
+        return;
       }
-      setChecking(false);
+
+      // If Clerk doesn't have it, fallback to checking our DB
+      if (isLoaded) {
+        try {
+          const result = await getExistingOrganization();
+          if (result?.orgId) {
+            try {
+              if (setActive) {
+                await setActive({ organization: result.orgId });
+              }
+            } catch (e) {
+              console.error("Failed to set active organization from DB:", e);
+            }
+            router.replace("/dashboard");
+            return;
+          }
+        } catch (err) {
+          console.error("Failed to check existing org:", err);
+        }
+        setChecking(false);
+      }
     }
     checkExisting();
-  }, [setActive, router]);
+  }, [setActive, router, isLoaded, userMemberships.data]);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();

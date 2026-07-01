@@ -13,6 +13,13 @@ export function BuyerPortalSection({ orderId, invites }: { orderId: string, invi
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [generatedLink, setGeneratedLink] = useState<string | null>(null);
+
+  const handleCopyLink = async (link: string, id: string = "main") => {
+    await navigator.clipboard.writeText(link);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 2000);
+  };
 
   const handleGenerate = async () => {
     if (!email.trim()) {
@@ -28,7 +35,8 @@ export function BuyerPortalSection({ orderId, invites }: { orderId: string, invi
     if (result?.error) {
       setError(result.error);
     } else {
-      setSuccessMsg("Invite sent successfully!");
+      setSuccessMsg("Invite successfully processed.");
+      setGeneratedLink(result?.magicLink || null);
       setEmail("");
       setShowForm(false);
     }
@@ -39,9 +47,13 @@ export function BuyerPortalSection({ orderId, invites }: { orderId: string, invi
     setActionLoading(`resend-${id}`);
     setError(null);
     setSuccessMsg(null);
+    setGeneratedLink(null);
     const result = await resendBuyerInvite(id);
     if (result?.error) setError(result.error);
-    else setSuccessMsg("Invite resent successfully!");
+    else {
+      setSuccessMsg("Invite refreshed successfully.");
+      setGeneratedLink(result?.magicLink || null);
+    }
     setActionLoading(null);
   };
 
@@ -49,6 +61,7 @@ export function BuyerPortalSection({ orderId, invites }: { orderId: string, invi
     setActionLoading(`revoke-${id}`);
     setError(null);
     setSuccessMsg(null);
+    setGeneratedLink(null);
     const result = await revokeBuyerInvite(id);
     if (result?.error) setError(result.error);
     else setSuccessMsg("Invite revoked.");
@@ -76,7 +89,31 @@ export function BuyerPortalSection({ orderId, invites }: { orderId: string, invi
       </div>
 
       {error && <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-lg text-sm">{error}</div>}
-      {successMsg && <div className="p-3 bg-green-500/10 border border-green-500/20 text-green-400 rounded-lg text-sm">{successMsg}</div>}
+      
+      {successMsg && (
+        <div className="p-4 bg-[#0A1739] border border-[#0A1330] rounded-xl space-y-3">
+          <p className="text-sm font-medium text-white">{successMsg}</p>
+          {generatedLink && (
+            <>
+              <p className="text-xs text-[#7F89AC]">If the email is delayed or you are testing, you can copy the link below manually:</p>
+              <div className="flex items-center space-x-2">
+                <input
+                  type="text"
+                  readOnly
+                  value={generatedLink}
+                  className="flex-1 px-3 py-2 bg-[#081027] border border-[#0A1330] rounded-lg text-xs text-[#D9E0FA] font-mono truncate"
+                />
+                <button
+                  onClick={() => handleCopyLink(generatedLink, "generated")}
+                  className="shrink-0 px-3 py-2 rounded-lg bg-[#CC3CFE]/20 text-[#CC3CFE] hover:bg-[#CC3CFE]/30 transition-colors"
+                >
+                  {copiedId === "generated" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
 
       {showForm && (
         <div className="bg-[#0A1330] p-4 rounded-xl border border-white/5 space-y-3">

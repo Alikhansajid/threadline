@@ -22,8 +22,8 @@ function generateSecureToken() {
 export async function generateBuyerInvite(orderId: string, email: string) {
   const { organization, role } = await getOrgContextWithRole();
 
-  if (role !== "OWNER") {
-    return { error: "Only the factory owner can invite buyers." };
+  if (role !== "OWNER" && role !== "PRODUCTION_MANAGER") {
+    return { error: "You don't have permission to invite buyers." };
   }
 
   const order = await prisma.order.findUnique({
@@ -111,8 +111,8 @@ export async function generateBuyerInvite(orderId: string, email: string) {
 export async function resendBuyerInvite(buyerInviteId: string) {
   const { organization, role } = await getOrgContextWithRole();
 
-  if (role !== "OWNER") {
-    return { error: "Only owners can manage buyer invites." };
+  if (role !== "OWNER" && role !== "PRODUCTION_MANAGER") {
+    return { error: "You don't have permission to manage buyer invites." };
   }
 
   const oldInvite = await prisma.buyerInvite.findUnique({
@@ -168,8 +168,8 @@ export async function resendBuyerInvite(buyerInviteId: string) {
 export async function revokeBuyerInvite(buyerInviteId: string) {
   const { organization, role } = await getOrgContextWithRole();
 
-  if (role !== "OWNER") {
-    return { error: "Only owners can revoke buyer invites." };
+  if (role !== "OWNER" && role !== "PRODUCTION_MANAGER") {
+    return { error: "You don't have permission to revoke buyer invites." };
   }
 
   const invite = await prisma.buyerInvite.findUnique({
