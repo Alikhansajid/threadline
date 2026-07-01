@@ -1,0 +1,220 @@
+"use server";
+
+import { auth } from "@clerk/nextjs/server";
+import { prisma } from "@/lib/prisma";
+import { z } from "zod";
+import { revalidatePath } from "next/cache";
+import { getSubscriptionAccess } from "@/lib/subscription-gate";
+import { getPlanLimits } from "@/lib/plan-limits";
+
+// ─── Zod Schemas ──────────────────────────────────────────────────────────────
+
+const sizeRowSchema = z.object({
+  label: z.string().min(1, "Size label is required"),
+  quantity: z.coerce.number().int().min(0, "Quantity must be 0 or more"),
+});
+
+const lineItemSchema = z.object({
+  itemCode: z.string().min(1, "Item code is required"),
+  styleName: z.string().min(1, "Style/product name is required"),
+  fabricType: z.string().optional(),
+  fabricGsm: z.coerce.number().int().positive().optional().or(z.literal("")),
+  color: z.string().optional(),
+  printDetails: z.string().optional(),
+  unitPrice: z.coerce.number().positive().optional().or(z.literal("")),
+  sizes: z
+    .array(sizeRowSchema)
+    .min(1, "Each style must have at least one size row")
+    .refine(
+      (sizes) => sizes.some((s) => s.quantity > 0),
+      "At least one size must have a quantity greater than 0"
+    ),
+});
+
+const createOrderSchema = z.object({
+  buyerName: z.string().min(2, "Buyer company name must be at least 2 characters"),
+  buyerRepresentative: z.string().optional(),
+  poNumber: z.string().min(1, "PO Number is required"),
+  proformaInvoiceNo: z.string().optional(),
+  paymentTerms: z.string().optional(),
+  incoterms: z.string().optional(),
+  portOfLoading: z.string().optional(),
+  deadline: z.string().min(1, "Delivery deadline is required"),
+  lineItems: z
+    .array(lineItemSchema)
+    .min(1, "At least one style line item is required"),
+});
+
+export type SizeRow = z.infer<typeof sizeRowSchema>;
+export type LineItemPayload = z.infer<typeof lineItemSchema>;
+export type CreateOrderPayload = z.infer<typeof createOrderSchema>;
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+async function getOrgContext() {
+  const { userId, orgId } = await auth();
+  if (!userId || !orgId) {
+    throw new Error("Unauthorized: Must be signed in with an active organization.");
+  }
+
+  const organization = await prisma.organization.findUnique({
+    where: { clerkOrgId: orgId },
+  });
+
+  if (!organization) {
+    throw new Error("Organization not found in database. Please complete onboarding.");
+  }
+
+  return { userId, orgId, organization };
+}
+
+// ─── Actions ──────────────────────────────────────────────────────────────────
+
+export async function createOrder(data: CreateOrderPayload) {
+  const { organization } = await getOrgContext();
+
+  const validation = createOrderSchema.safeParse(data);
+  if (!validation.success) {
+    return { error: validation.error.issues[0].message };
+  }
+
+  const validData = validation.data;
+
+  const subAccess = await getSubscriptionAccess(organization.id);
+
+  if (!subAccess.canAccess) {
+    return { error: "Your subscription is currently inactive. Please update your billing to perform this action." };
+  }
+
+  const limits = getPlanLimits(subAccess.plan || "STARTER");
+
+  if (limits.maxActiveOrders !== Infinity) {
+    const activeOrdersCount = await prisma.order.count({
+      where: {
+        organizationId: organization.id,
+        lineItems: {
+          some: {
+            stageProgress: {
+              none: {
+                stage: "SHIPPED",
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (activeOrdersCount >= limits.maxActiveOrders) {
+      return { error: "You have reached the active order limit for your plan. Upgrade to Growth for unlimited orders." };
+    }
+  }
+
+  try {
+    const order = await prisma.$transaction(async (tx) => {
+      const newOrder = await tx.order.create({
+        data: {
+          organizationId: organization.id,
+          buyerName: validData.buyerName,
+          buyerRepresentative: validData.buyerRepresentative || null,
+          poNumber: validData.poNumber || null,
+          proformaInvoiceNo: validData.proformaInvoiceNo || null,
+          paymentTerms: validData.paymentTerms || null,
+          incoterms: validData.incoterms || null,
+          portOfLoading: validData.portOfLoading || null,
+          deadline: new Date(validData.deadline),
+        },
+      });
+
+      for (const item of validData.lineItems) {
+        // Build sizeBreakdown JSON and compute totalQty from sizes array
+        const sizeBreakdown: Record<string, number> = {};
+        let totalQty = 0;
+
+        for (const sizeRow of item.sizes) {
+          const qty = Number(sizeRow.quantity) || 0;
+          sizeBreakdown[sizeRow.label.trim()] = qty;
+          totalQty += qty;
+        }
+
+        await tx.orderLineItem.create({
+          data: {
+            orderId: newOrder.id,
+            organizationId: organization.id,
+            itemCode: item.itemCode,
+            styleName: item.styleName,
+            fabricType: item.fabricType || null,
+            fabricGsm: item.fabricGsm ? Number(item.fabricGsm) : null,
+            color: item.color || null,
+            printDetails: item.printDetails || null,
+            unitPrice: item.unitPrice ? Number(item.unitPrice) : null,
+            sizeBreakdown,
+            totalQty,
+          },
+        });
+      }
+
+      return newOrder;
+    });
+
+    revalidatePath("/dashboard");
+    revalidatePath("/dashboard/orders");
+    return { success: true, orderId: order.id };
+  } catch (error: unknown) {
+    console.error("Create Order Error:", error);
+    const message = error instanceof Error ? error.message : "Failed to create order.";
+    return { error: message };
+  }
+}
+
+export async function getOrders() {
+  const { organization } = await getOrgContext();
+
+  const orders = await prisma.order.findMany({
+    where: { organizationId: organization.id },
+    orderBy: { createdAt: "desc" },
+    include: {
+      lineItems: {
+        include: {
+          stageProgress: true,
+        },
+      },
+    },
+  });
+
+  return orders;
+}
+
+export async function getOrderById(orderId: string) {
+  const { organization } = await getOrgContext();
+
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    include: {
+      lineItems: {
+        include: {
+          stageProgress: {
+            orderBy: { loggedAt: "desc" },
+          },
+        },
+      },
+      documents: {
+        orderBy: { uploadedAt: "desc" },
+      },
+      buyerInvites: true,
+    },
+  });
+
+  if (!order) {
+    return { error: "Order not found." };
+  }
+
+  // ── TENANT ISOLATION CHECK ──
+  if (order.organizationId !== organization.id) {
+    console.warn(
+      `Cross-org access attempt: user tried to access order ${orderId} belonging to org ${order.organizationId}`
+    );
+    return { error: "Order not found." };
+  }
+
+  return { order };
+}

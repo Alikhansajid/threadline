@@ -1,26 +1,172 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+@custom-variant dark (&:is(.dark *));
+
+/* ─── Stitch Design System: High-Contrast Enterprise Dark ─── */
 
 @theme inline {
+  /* Shadcn defaults */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: 'Inter', sans-serif;
   --font-mono: var(--font-geist-mono);
+  --font-heading: 'Inter', sans-serif;
+
+  /* Shadcn component tokens */
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* ── Stitch Design Tokens (Surface Architecture) ── */
+  --color-surface: #0a1229;
+  --color-surface-dim: #0a1229;
+  --color-surface-bright: #313851;
+  --color-surface-container-lowest: #050d24;
+  --color-surface-container-low: #131b32;
+  --color-surface-container: #171f36;
+  --color-surface-container-high: #222941;
+  --color-surface-container-highest: #2c344c;
+  --color-on-surface: #dbe1ff;
+  --color-on-surface-variant: #d5c0d6;
+
+  /* Stitch Primary (purple/violet accent) */
+  --color-stitch-primary: #efb0ff;
+  --color-on-stitch-primary: #54006e;
+  --color-primary-container: #d458ff;
+  --color-on-primary-container: #490061;
+
+  /* Stitch Secondary (cyan accent) */
+  --color-stitch-secondary: #7bd4ff;
+  --color-on-stitch-secondary: #003547;
+  --color-secondary-container: #00bbf4;
+  --color-on-secondary-container: #00475f;
+
+  /* Stitch Tertiary (amber/gold) */
+  --color-stitch-tertiary: #ffba38;
+  --color-on-stitch-tertiary: #432c00;
+  --color-tertiary-container: #c08600;
+  --color-on-tertiary-container: #3a2600;
+
+  /* Stitch Error */
+  --color-stitch-error: #ffb4ab;
+  --color-on-stitch-error: #690005;
+  --color-error-container: #93000a;
+  --color-on-error-container: #ffdad6;
+
+  /* Stitch Outline */
+  --color-outline: #9d8b9f;
+  --color-outline-variant: #514253;
+
+  /* Stitch Brand Gradient Anchors */
+  --color-brand-from: #CC3CFE;
+  --color-brand-to: #7133D4;
+  --color-brand-cyan: #20C3FC;
+  --color-brand-amber: #FDB62A;
+  --color-brand-green: #22C55E;
+  --color-brand-blue: #0F43FB;
+
+  /* Spacing from design system */
+  --spacing-card-padding: 24px;
+  --spacing-gutter: 24px;
+  --spacing-margin-page: 32px;
+  --spacing-sidebar-width: 280px;
+  --spacing-stack-sm: 8px;
+  --spacing-stack-md: 16px;
+  --spacing-stack-lg: 32px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+:root {
+  --background: #081027;
+  --foreground: #dbe1ff;
+  --card: #0A1739;
+  --card-foreground: #dbe1ff;
+  --popover: #0A1739;
+  --popover-foreground: #dbe1ff;
+  --primary: #CC3CFE;
+  --primary-foreground: #ffffff;
+  --secondary: #20C3FC;
+  --secondary-foreground: #003547;
+  --muted: #171f36;
+  --muted-foreground: #ADB9E1;
+  --accent: #171f36;
+  --accent-foreground: #dbe1ff;
+  --destructive: #ffb4ab;
+  --border: rgba(255, 255, 255, 0.05);
+  --input: rgba(255, 255, 255, 0.1);
+  --ring: #CC3CFE;
+  --chart-1: #CC3CFE;
+  --chart-2: #20C3FC;
+  --chart-3: #FDB62A;
+  --chart-4: #22C55E;
+  --chart-5: #0F43FB;
+  --radius: 0.75rem;
+  --sidebar: #171f36;
+  --sidebar-foreground: #dbe1ff;
+  --sidebar-primary: #CC3CFE;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #222941;
+  --sidebar-accent-foreground: #dbe1ff;
+  --sidebar-border: rgba(255, 255, 255, 0.05);
+  --sidebar-ring: #CC3CFE;
+}
+
+/* ── Glass panel effect (from Stitch) ── */
+.glass-panel {
+  background-color: #0A1739;
+  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+/* ── Custom scrollbar ── */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: #081027; }
+::-webkit-scrollbar-thumb { background: #171f36; border-radius: 10px; }
+::-webkit-scrollbar-thumb:hover { background: #2c344c; }
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
   }
-}
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  body {
+    @apply bg-background text-foreground;
+    font-family: 'Inter', sans-serif;
+  }
+  html {
+    @apply font-sans;
+  }
 }

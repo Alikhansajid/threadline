@@ -1,0 +1,209 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Organization {
+  id          String   @id @default(cuid())
+  clerkOrgId  String   @unique
+  name        String
+  location    String?
+  productType String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  memberships   OrgMembership[]
+  orders        Order[]
+  fabricItems   FabricInventoryItem[]
+  buyerInvites  BuyerInvite[]
+  subscription  Subscription?
+  notifications NotificationLog[]
+  lineItems     OrderLineItem[]
+  stageProgress StageProgressLog[]
+  documents     OrderDocument[]
+}
+
+enum OrgRole {
+  OWNER
+  PRODUCTION_MANAGER
+}
+
+model OrgMembership {
+  id             String       @id @default(cuid())
+  clerkUserId    String
+  organizationId String
+  role           OrgRole
+  createdAt      DateTime     @default(now())
+
+  organization   Organization @relation(fields: [organizationId], references: [id])
+
+  @@unique([clerkUserId, organizationId])
+  @@index([organizationId])
+}
+
+enum OrderStage {
+  CUTTING
+  STITCHING
+  DYEING_PRINTING
+  FINISHING
+  QC
+  PACKED
+  SHIPPED
+}
+
+model Order {
+  id                   String     @id @default(cuid())
+  organizationId       String
+  buyerName            String
+  buyerRepresentative  String?
+  poNumber             String?
+  proformaInvoiceNo    String?
+  paymentTerms         String?
+  incoterms            String?
+  portOfLoading        String?
+  deadline             DateTime
+  createdAt            DateTime   @default(now())
+  updatedAt            DateTime   @updatedAt
+
+  organization   Organization    @relation(fields: [organizationId], references: [id])
+  lineItems      OrderLineItem[]
+  buyerInvites   BuyerInvite[]
+  documents      OrderDocument[]
+
+  @@index([organizationId])
+}
+
+model OrderLineItem {
+  id             String   @id @default(cuid())
+  orderId        String
+  organizationId String
+  itemCode       String
+  styleName      String
+  fabricType     String?
+  fabricGsm      Int?
+  color          String?
+  printDetails   String?
+  unitPrice      Float?
+  sizeBreakdown  Json     // e.g. {"S":150,"M":150,"L":150,"XL":50,"2XL":50}
+  totalQty       Int
+  defectRate     Float?   // percentage, e.g. 0.3 means 0.3%
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  order         Order              @relation(fields: [orderId], references: [id])
+  organization  Organization       @relation(fields: [organizationId], references: [id])
+  stageProgress StageProgressLog[]
+
+  @@index([orderId])
+  @@index([organizationId])
+}
+
+model StageProgressLog {
+  id              String        @id @default(cuid())
+  orderLineItemId String
+  organizationId  String
+  stage           OrderStage
+  quantity        Int
+  loggedByUserId  String
+  loggedAt        DateTime      @default(now())
+  operatorUnit    String?       // e.g. "Cutting Team A", "Stitching Line 3"
+  defectRate      Float?        // defect rate reported at time of logging
+  stageStatus     String        @default("IN_PROGRESS") // IN_PROGRESS | COMPLETED
+
+  orderLineItem   OrderLineItem @relation(fields: [orderLineItemId], references: [id])
+  organization    Organization  @relation(fields: [organizationId], references: [id])
+
+  @@index([orderLineItemId])
+  @@index([organizationId])
+}
+
+model OrderDocument {
+  id             String   @id @default(cuid())
+  orderId        String
+  organizationId String
+  r2Key          String
+  fileName       String
+  uploadedAt     DateTime @default(now())
+
+  order        Order        @relation(fields: [orderId], references: [id])
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([orderId])
+  @@index([organizationId])
+}
+
+model FabricInventoryItem {
+  id             String   @id @default(cuid())
+  organizationId String
+  fabricType     String
+  gsm            Int?
+  color          String?
+  quantityMeters Float
+  updatedAt      DateTime @updatedAt
+
+  organization   Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+}
+
+model BuyerInvite {
+  id             String    @id @default(cuid())
+  organizationId String
+  orderId        String?
+  email          String
+  tokenHash      String    @unique
+  expiresAt      DateTime
+  createdAt      DateTime  @default(now())
+
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  order          Order?       @relation(fields: [orderId], references: [id])
+
+  @@index([organizationId])
+}
+
+enum PlanTier {
+  STARTER
+  GROWTH
+  SCALE
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+}
+
+model Subscription {
+  id                         String             @id @default(cuid())
+  organizationId             String             @unique
+  lemonSqueezyCustomerId     String?
+  lemonSqueezySubscriptionId String?            @unique
+  lemonSqueezyOrderId        String?
+  lemonSqueezyVariantId      String?
+  plan                       PlanTier           @default(STARTER)
+  status                     SubscriptionStatus @default(TRIALING)
+  trialEndsAt                DateTime?
+  currentPeriodEnd           DateTime?
+  updatedAt                  DateTime           @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+}
+
+model NotificationLog {
+  id             String   @id @default(cuid())
+  organizationId String
+  orderId        String?
+  channel        String
+  recipient      String
+  eventType      String
+  sentAt         DateTime @default(now())
+  success        Boolean
+
+  organization   Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+}

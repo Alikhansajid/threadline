@@ -1,0 +1,28 @@
+# Next.js & Dependency Folders (The most critical to block)
+.next/
+node_modules/
+
+# Database (Prisma Migrations & SQLite DBs if local)
+prisma/migrations/
+prisma/*.db
+prisma/*.db-journal
+
+# Root JSON reports and configuration dumps
+eslint-report.json
+components.json
+
+# Local Environment Variables (Protects API keys/secrets)
+.env
+.env.local
+
+# Optional: Documentation (Highly Recommended)
+# Keep CLAUDE.md open so Claude reads your rules, 
+# but ignore large design/PRD assets if token usage runs high.
+# Remove the '#' from the lines below if you want to ignore them:
+# 01_PRD.md
+# 02_TRD.md
+# 03_App_Flow.md
+# 04_UIUX_Design_Brief.md
+# 05_Backend_Schema.md
+# 06_Implementation_Plan.md
+# 07_Security_Concerns.md
