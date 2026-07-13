@@ -32,6 +32,7 @@ export async function getStageDistribution(organizationId?: string) {
   const lineItems = await prisma.orderLineItem.findMany({
     where: {
       organizationId: orgId,
+      deletedAt: null,
     },
     include: {
       stageProgress: true,
@@ -187,9 +188,10 @@ export async function getActiveOrdersWithLineItems() {
   const { organization } = await getOrgContext();
 
   const orders = await prisma.order.findMany({
-    where: { organizationId: organization.id },
+    where: { organizationId: organization.id, deletedAt: null },
     include: {
       lineItems: {
+        where: { deletedAt: null },
         include: {
           stageProgress: true,
         },
@@ -218,7 +220,7 @@ export async function getOrderProgressData(orderId: string) {
     },
   });
 
-  if (!order || order.organizationId !== organization.id) {
+  if (!order || order.organizationId !== organization.id || order.deletedAt !== null) {
     return { error: "Order not found." };
   }
 

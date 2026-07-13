@@ -8,12 +8,14 @@ import {
   Sparkles,
   Package,
   TrendingUp,
+  Pencil,
 } from "lucide-react";
 import { getOrgContextWithRole } from "@/lib/auth-helpers";
 import { getBuyerInvitesForOrder } from "@/app/actions/buyer";
 import { BuyerPortalSection } from "./BuyerPortalSection";
 import { OrderLineItemCard } from "@/components/OrderLineItemCard";
 import { STAGE_ORDER } from "@/lib/stage-order";
+import { OrderDeleteButton } from "@/components/OrderDeleteButton";
 
 export default async function OrderDetailPage({
   params,
@@ -39,8 +41,8 @@ export default async function OrderDetailPage({
     },
   });
 
-  // Tenant isolation
-  if (!order || order.organizationId !== organization.id) {
+  // Tenant isolation + soft delete
+  if (!order || order.organizationId !== organization.id || order.deletedAt !== null) {
     notFound();
   }
 
@@ -93,6 +95,18 @@ export default async function OrderDetailPage({
             <p className="text-[#d5c0d6] mt-1">
               PO Number: <span className="text-[#20C3FC] font-bold">{order.poNumber || "N/A"}</span>
             </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <Link
+              href={`/dashboard/orders/${order.id}/edit`}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-[#1A2340] bg-[#0A1739] text-[#D9E0FA] hover:border-[#CC3CFE]/40 hover:text-white text-sm font-medium transition-colors"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              Edit
+            </Link>
+            {role === "OWNER" && (
+              <OrderDeleteButton orderId={order.id} orderName={order.poNumber || order.buyerName} />
+            )}
           </div>
         </div>
       </div>

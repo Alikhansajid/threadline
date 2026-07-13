@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { updateOrganization, removeMember } from "@/app/actions/settings";
-import { Building2, Users, Loader2, Save, Trash2, Mail, Shield, User } from "lucide-react";
+import { Building2, Users, Loader2, Save, Trash2, Mail, Shield, User, CheckCircle2, AlertCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 export default function SettingsClient({ 
@@ -89,6 +89,13 @@ export default function SettingsClient({
     e.preventDefault();
     setInviting(true);
     setInviteMessage(null);
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(inviteEmail)) {
+      setInviteMessage({ type: "error", text: "Please enter a valid email address." });
+      setInviting(false);
+      return;
+    }
 
     const { inviteMember } = await import("@/app/actions/settings");
     const result = await inviteMember(inviteEmail, inviteRole);
@@ -343,11 +350,16 @@ export default function SettingsClient({
             
             <form onSubmit={handleInvite} className="p-6 space-y-5">
               {inviteMessage && (
-                <div className={`p-3 rounded-lg border text-sm font-medium ${
+                <div className={`p-3 rounded-lg border text-sm font-medium flex items-center gap-2 ${
                   inviteMessage.type === "error" 
                     ? "bg-rose-500/10 border-rose-500/20 text-rose-400"
                     : "bg-green-500/10 border-green-500/20 text-green-400"
                 }`}>
+                  {inviteMessage.type === "error" ? (
+                    <AlertCircle className="h-4 w-4" />
+                  ) : (
+                    <CheckCircle2 className="h-4 w-4" />
+                  )}
                   {inviteMessage.text}
                 </div>
               )}
@@ -390,10 +402,10 @@ export default function SettingsClient({
                 <button 
                   type="submit"
                   disabled={inviting}
-                  className="inline-flex items-center gap-2 px-5 py-2 bg-gradient-to-r from-[#CC3CFE] to-[#7133D4] text-white rounded-xl font-semibold hover:opacity-90 transition-opacity disabled:opacity-50"
+                  className="inline-flex items-center gap-2 px-5 py-2 bg-gradient-to-r from-[#CC3CFE] to-[#7133D4] text-white rounded-xl font-semibold hover:opacity-90 transition-opacity disabled:opacity-50 pointer-events-auto"
                 >
                   {inviting && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Send Invitation
+                  {inviting ? "Sending invitation..." : "Send Invitation"}
                 </button>
               </div>
             </form>

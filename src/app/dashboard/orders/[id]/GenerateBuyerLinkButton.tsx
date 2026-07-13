@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { generateBuyerLink } from "@/app/actions/buyer";
+import { generateBuyerInvite } from "@/app/actions/buyer";
 import { Link2, Copy, Check, Loader2 } from "lucide-react";
 
 export function GenerateBuyerLinkButton({ orderId }: { orderId: string }) {
@@ -20,12 +20,12 @@ export function GenerateBuyerLinkButton({ orderId }: { orderId: string }) {
     setLoading(true);
     setError(null);
 
-    const result = await generateBuyerLink(orderId, email);
+    const result = await generateBuyerInvite(orderId, email);
 
     if (result?.error) {
       setError(result.error);
-    } else if (result?.portalUrl) {
-      setGeneratedUrl(result.portalUrl);
+    } else if (result?.magicLink) {
+      setGeneratedUrl(result.magicLink);
     }
     setLoading(false);
   };

@@ -99,6 +99,12 @@ export async function inviteMember(email: string, role: "OWNER" | "PRODUCTION_MA
     return { error: "Only the organization owner can invite members" };
   }
 
+  const currentUser = await clerkClient().then(c => c.users.getUser(userId));
+  const currentUserEmail = currentUser.emailAddresses[0]?.emailAddress;
+  if (email.toLowerCase() === currentUserEmail?.toLowerCase()) {
+    return { error: "You cannot invite yourself." };
+  }
+
   const subAccess = await getSubscriptionAccess(organization.id);
   
   if (!subAccess.canAccess) {

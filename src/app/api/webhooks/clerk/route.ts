@@ -40,10 +40,33 @@ export async function POST(req: Request) {
     const eventType = payload.type;
     const data = payload.data;
 
-    if (eventType === "organizationMembership.created") {
+    if (eventType === "user.created" || eventType === "user.updated") {
+      await prisma.user.upsert({
+        where: { clerkUserId: data.id },
+        create: {
+          clerkUserId: data.id,
+          email: data.email_addresses?.[0]?.email_address ?? "",
+          firstName: data.first_name,
+          lastName: data.last_name,
+          imageUrl: data.image_url,
+        },
+        update: {
+          email: data.email_addresses?.[0]?.email_address ?? "",
+          firstName: data.first_name,
+          lastName: data.last_name,
+          imageUrl: data.image_url,
+          deletedAt: null,
+        },
+      });
+    } else if (eventType === "user.deleted") {
+      await prisma.user.updateMany({
+        where: { clerkUserId: data.id },
+        data: { deletedAt: new Date() },
+      });
+    } else if (eventType === "organizationMembership.created") {
       const clerkUserId = data.public_user_data.user_id;
       const clerkOrgId = data.organization.id;
-      const clerkRole = data.role; // "org:admin" | "org:member"
+      const clerkRole = data.role;
 
       const role = clerkRole === "org:admin" ? "OWNER" : "PRODUCTION_MANAGER";
 
@@ -52,6 +75,10 @@ export async function POST(req: Request) {
       });
 
       if (organization) {
+        const localUser = await prisma.user.findUnique({
+          where: { clerkUserId },
+        });
+
         await prisma.orgMembership.upsert({
           where: {
             clerkUserId_organizationId: {
@@ -61,11 +88,14 @@ export async function POST(req: Request) {
           },
           create: {
             clerkUserId,
+            userId: localUser?.id,
             organizationId: organization.id,
             role,
           },
           update: {
             role,
+            userId: localUser?.id,
+            deletedAt: null,
           },
         });
       }
@@ -78,11 +108,12 @@ export async function POST(req: Request) {
       });
 
       if (organization) {
-        await prisma.orgMembership.deleteMany({
+        await prisma.orgMembership.updateMany({
           where: {
             clerkUserId,
             organizationId: organization.id,
           },
+          data: { deletedAt: new Date() },
         });
       }
     }

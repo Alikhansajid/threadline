@@ -45,9 +45,14 @@ const createOrderSchema = z.object({
     .min(1, "At least one style line item is required"),
 });
 
+const updateOrderSchema = createOrderSchema.extend({
+  orderId: z.string(),
+});
+
 export type SizeRow = z.infer<typeof sizeRowSchema>;
 export type LineItemPayload = z.infer<typeof lineItemSchema>;
 export type CreateOrderPayload = z.infer<typeof createOrderSchema>;
+export type UpdateOrderPayload = z.infer<typeof updateOrderSchema>;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -71,7 +76,7 @@ async function getOrgContext() {
 // ─── Actions ──────────────────────────────────────────────────────────────────
 
 export async function createOrder(data: CreateOrderPayload) {
-  const { organization } = await getOrgContext();
+  const { userId, organization } = await getOrgContext();
 
   const validation = createOrderSchema.safeParse(data);
   if (!validation.success) {
@@ -114,6 +119,7 @@ export async function createOrder(data: CreateOrderPayload) {
       const newOrder = await tx.order.create({
         data: {
           organizationId: organization.id,
+          createdByUserId: userId,
           buyerName: validData.buyerName,
           buyerRepresentative: validData.buyerRepresentative || null,
           poNumber: validData.poNumber || null,
@@ -170,10 +176,11 @@ export async function getOrders() {
   const { organization } = await getOrgContext();
 
   const orders = await prisma.order.findMany({
-    where: { organizationId: organization.id },
+    where: { organizationId: organization.id, deletedAt: null },
     orderBy: { createdAt: "desc" },
     include: {
       lineItems: {
+        where: { deletedAt: null },
         include: {
           stageProgress: true,
         },
@@ -191,6 +198,7 @@ export async function getOrderById(orderId: string) {
     where: { id: orderId },
     include: {
       lineItems: {
+        where: { deletedAt: null },
         include: {
           stageProgress: {
             orderBy: { loggedAt: "desc" },
@@ -215,6 +223,127 @@ export async function getOrderById(orderId: string) {
     );
     return { error: "Order not found." };
   }
+  
+  if (order.deletedAt !== null) {
+    return { error: "Order not found." };
+  }
 
   return { order };
+}
+
+export async function updateOrder(data: UpdateOrderPayload) {
+  const { organization } = await getOrgContext();
+
+  const validation = updateOrderSchema.safeParse(data);
+  if (!validation.success) {
+    return { error: validation.error.issues[0].message };
+  }
+
+  const validData = validation.data;
+
+  const order = await prisma.order.findUnique({
+    where: { id: validData.orderId },
+    include: { lineItems: { include: { stageProgress: true } } },
+  });
+
+  if (!order || order.organizationId !== organization.id || order.deletedAt !== null) {
+    return { error: "Order not found." };
+  }
+
+  const hasProgress = order.lineItems.some((item) => item.stageProgress.length > 0);
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.order.update({
+        where: { id: order.id },
+        data: {
+          buyerName: validData.buyerName,
+          buyerRepresentative: validData.buyerRepresentative || null,
+          poNumber: validData.poNumber || null,
+          proformaInvoiceNo: validData.proformaInvoiceNo || null,
+          paymentTerms: validData.paymentTerms || null,
+          incoterms: validData.incoterms || null,
+          portOfLoading: validData.portOfLoading || null,
+          deadline: new Date(validData.deadline),
+        },
+      });
+
+      if (!hasProgress) {
+        await tx.orderLineItem.deleteMany({
+          where: { orderId: order.id },
+        });
+
+        for (const item of validData.lineItems) {
+          const sizeBreakdown: Record<string, number> = {};
+          let totalQty = 0;
+
+          for (const sizeRow of item.sizes) {
+            const qty = Number(sizeRow.quantity) || 0;
+            sizeBreakdown[sizeRow.label.trim()] = qty;
+            totalQty += qty;
+          }
+
+          await tx.orderLineItem.create({
+            data: {
+              orderId: order.id,
+              organizationId: organization.id,
+              itemCode: item.itemCode,
+              styleName: item.styleName,
+              fabricType: item.fabricType || null,
+              fabricGsm: item.fabricGsm ? Number(item.fabricGsm) : null,
+              color: item.color || null,
+              printDetails: item.printDetails || null,
+              unitPrice: item.unitPrice ? Number(item.unitPrice) : null,
+              sizeBreakdown,
+              totalQty,
+            },
+          });
+        }
+      }
+    });
+
+    revalidatePath("/dashboard/orders");
+    revalidatePath(`/dashboard/orders/${order.id}`);
+    return { success: true };
+  } catch (error: unknown) {
+    console.error("Update Order Error:", error);
+    const message = error instanceof Error ? error.message : "Failed to update order.";
+    return { error: message };
+  }
+}
+
+export async function deleteOrder(orderId: string) {
+  const { userId, organization } = await getOrgContext();
+
+  const membership = await prisma.orgMembership.findUnique({
+    where: {
+      clerkUserId_organizationId: {
+        clerkUserId: userId,
+        organizationId: organization.id,
+      },
+    },
+  });
+
+  if (membership?.role !== "OWNER") {
+    return { error: "Only the organization owner can delete orders." };
+  }
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.order.update({
+        where: { id: orderId, organizationId: organization.id },
+        data: { deletedAt: new Date() },
+      });
+      await tx.orderLineItem.updateMany({
+        where: { orderId, organizationId: organization.id },
+        data: { deletedAt: new Date() },
+      });
+    });
+
+    revalidatePath("/dashboard/orders");
+    return { success: true };
+  } catch (error: unknown) {
+    console.error("Delete Order Error:", error);
+    return { error: "Failed to delete order." };
+  }
 }
