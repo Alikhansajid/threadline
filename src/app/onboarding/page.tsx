@@ -3,13 +3,14 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { createOrganizationAction, getExistingOrganization } from "./actions";
-import { useOrganizationList } from "@clerk/nextjs";
+import { useOrganizationList, useAuth } from "@clerk/nextjs";
 
 import { SignOutButton } from "@clerk/nextjs";
 import { LogOut, Loader2 } from "lucide-react";
 
 export default function OnboardingPage() {
   const router = useRouter();
+  const { orgId: currentOrgId } = useAuth();
   const { setActive, userMemberships, isLoaded } = useOrganizationList({
     userMemberships: {
       infinite: true,
@@ -22,39 +23,27 @@ export default function OnboardingPage() {
   // On mount, check if user already has a factory → redirect to dashboard
   useEffect(() => {
     async function checkExisting() {
-      // First check if Clerk knows they are in an org (e.g., invited users)
-      if (isLoaded && userMemberships.data && userMemberships.data.length > 0) {
-        try {
-          if (setActive) {
-            await setActive({ organization: userMemberships.data[0].organization.id });
-          }
-        } catch (e) {
-          console.error("Failed to set active organization:", e);
-        }
-        router.replace("/dashboard");
-        return;
-      }
+      if (!isLoaded) return;
 
-      // If Clerk doesn't have it, fallback to checking our DB
-      if (isLoaded) {
-        try {
-          const result = await getExistingOrganization();
-          if (result?.orgId) {
-            try {
-              if (setActive) {
-                await setActive({ organization: result.orgId });
-              }
-            } catch (e) {
-              console.error("Failed to set active organization from DB:", e);
+      try {
+        // Always check our DB first. If they have a Clerk org but no DB record (desync),
+        // they must stay on this page to create a new one.
+        const result = await getExistingOrganization();
+        if (result?.orgId) {
+          try {
+            if (setActive && result.orgId !== currentOrgId) {
+              await setActive({ organization: result.orgId });
             }
-            router.replace("/dashboard");
-            return;
+          } catch (e) {
+            console.error("Failed to set active organization from DB:", e);
           }
-        } catch (err) {
-          console.error("Failed to check existing org:", err);
+          router.replace("/dashboard");
+          return;
         }
-        setChecking(false);
+      } catch (err) {
+        console.error("Failed to check existing org:", err);
       }
+      setChecking(false);
     }
     checkExisting();
   }, [setActive, router, isLoaded, userMemberships.data]);

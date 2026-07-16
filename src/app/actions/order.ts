@@ -1,6 +1,6 @@
 "use server";
 
-import { auth } from "@clerk/nextjs/server";
+import { auth, currentUser } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
@@ -68,6 +68,26 @@ async function getOrgContext() {
 
   if (!organization) {
     throw new Error("Organization not found in database. Please complete onboarding.");
+  }
+
+  // Ensure the user exists in our local cache to prevent foreign key errors
+  const localUser = await prisma.user.findUnique({
+    where: { clerkUserId: userId }
+  });
+
+  if (!localUser) {
+    const clerkUser = await currentUser();
+    if (clerkUser) {
+      await prisma.user.create({
+        data: {
+          clerkUserId: clerkUser.id,
+          email: clerkUser.emailAddresses[0]?.emailAddress || "no-email@example.com",
+          firstName: clerkUser.firstName,
+          lastName: clerkUser.lastName,
+          imageUrl: clerkUser.imageUrl,
+        }
+      });
+    }
   }
 
   return { userId, orgId, organization };
