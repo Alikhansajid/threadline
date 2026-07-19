@@ -59,10 +59,12 @@ export default async function BuyerPortalPage({
   const result = await verifyBuyerToken(token);
 
   if ("error" in result) {
-    return <ExpiredPage message={result.error} />;
+    return <ExpiredPage message={result.error as string} />;
   }
 
-  const { invite, order, organization } = result;
+  const invite = result.invite!;
+  const order = result.order!;
+  const organization = result.organization!;
 
   // ── Compute metrics ──────────────────────────────────────────────────────
   let totalQty = 0;

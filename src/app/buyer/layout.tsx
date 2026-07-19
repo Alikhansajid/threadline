@@ -6,17 +6,11 @@ export const metadata: Metadata = {
 };
 
 export default function BuyerLayout({ children }: { children: React.ReactNode }) {
-  // Minimal public layout — no Clerk, no dashboard chrome
+  // Minimal public layout — no dashboard chrome.
+  // Note: RootLayout already provides <html> and <body>.
   return (
-    <html lang="en">
-      <head>
-        <meta charSet="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="robots" content="noindex, nofollow" />
-      </head>
-      <body style={{ margin: 0, padding: 0, background: "#060e22" }}>
-        {children}
-      </body>
-    </html>
+    <>
+      {children}
+    </>
   );
 }
