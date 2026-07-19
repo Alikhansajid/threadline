@@ -13,6 +13,7 @@ export default function SidebarNav() {
     { href: "/dashboard/fabric", label: "Fabric Inventory", icon: "inventory_2" },
     { href: "/dashboard/billing", label: "Billing", icon: "credit_card" },
     { href: "/dashboard/settings", label: "Settings", icon: "settings" },
+    { href: "/dashboard/settings/notifications", label: "Notification Log", icon: "notifications" },
   ];
 
   return (

@@ -129,10 +129,10 @@ export default function ProgressClient({ initialOrders, userMap = {} }: { initia
   }
 
   return (
-    <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6 min-h-0 overflow-hidden pb-6">
+    <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6 pb-6">
       
       {/* LEFT COLUMN: Order List */}
-      <div className="lg:col-span-3 flex flex-col bg-[#171f36] rounded-2xl border border-white/5 overflow-hidden shadow-lg h-[calc(100vh-14rem)]">
+      <div className="lg:col-span-3 flex flex-col bg-[#171f36] rounded-2xl border border-white/5 overflow-hidden shadow-lg h-full">
         <div className="p-4 border-b border-white/5 bg-[#222941]/50 shrink-0">
           <h3 className="font-bold text-[#dbe1ff] mb-3">Active Production</h3>
           <div className="relative">
@@ -147,7 +147,7 @@ export default function ProgressClient({ initialOrders, userMap = {} }: { initia
           </div>
         </div>
         
-        <div className="flex-1 overflow-y-auto p-3 space-y-3 custom-scrollbar">
+        <div className="flex-1 p-3 space-y-3">
           {filteredItems.map(item => {
             const { stagesDone, cumulative } = calculateStageData(item);
             const isSelected = item.id === selectedLineItemId;
@@ -198,7 +198,7 @@ export default function ProgressClient({ initialOrders, userMap = {} }: { initia
       </div>
 
       {/* MIDDLE COLUMN: Stage Details */}
-      <div className="lg:col-span-6 flex flex-col bg-[#171f36] rounded-2xl border border-white/5 overflow-hidden shadow-lg h-[calc(100vh-14rem)]">
+      <div className="lg:col-span-6 flex flex-col bg-[#171f36] rounded-2xl border border-white/5 overflow-hidden shadow-lg h-full">
         {selectedItem ? (
           <>
             <div className="p-5 border-b border-white/5 bg-[#222941]/50 shrink-0 flex justify-between items-center">
@@ -214,7 +214,7 @@ export default function ProgressClient({ initialOrders, userMap = {} }: { initia
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-6 space-y-4 custom-scrollbar">
+            <div className="flex-1 p-6 space-y-4">
               {STAGE_ORDER.map((stage, i) => {
                 const { cumulative, getUnitsAtStage, latestLogs } = calculateStageData(selectedItem);
                 const currentCumulative = cumulative[stage];
@@ -313,13 +313,13 @@ export default function ProgressClient({ initialOrders, userMap = {} }: { initia
       </div>
 
       {/* RIGHT COLUMN: Yield Report Form */}
-      <div className="lg:col-span-3 flex flex-col bg-[#171f36] rounded-2xl border border-white/5 overflow-hidden shadow-lg h-[calc(100vh-14rem)]">
+      <div className="lg:col-span-3 flex flex-col bg-[#171f36] rounded-2xl border border-white/5 overflow-hidden shadow-lg h-full">
         <div className="p-5 border-b border-white/5 bg-[#222941]/50 shrink-0 flex items-center gap-2">
           <Wrench className="h-5 w-5 text-[#CC3CFE]" />
           <h3 className="font-bold text-[#dbe1ff]">Report Yield Output</h3>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 custom-scrollbar relative">
+        <div className="flex-1 p-5 relative">
           {showConfirm ? (
              <div className="absolute inset-0 bg-[#0A1330]/95 backdrop-blur-sm flex items-center justify-center p-6 z-10 flex-col text-center">
                 <AlertCircle className="h-10 w-10 text-[#FDB62A] mb-4" />

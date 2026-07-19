@@ -186,8 +186,12 @@ model BuyerInvite {
   organizationId String
   orderId        String?
   email          String
+  buyerName      String?
   tokenHash      String    @unique
   expiresAt      DateTime
+  portalUrl      String?   // stored at creation/resend so notification emails can include the link
+  lastViewedAt   DateTime?
+  viewCount      Int       @default(0)
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @default(now()) @updatedAt
   deletedAt      DateTime?
@@ -196,6 +200,7 @@ model BuyerInvite {
   order          Order?       @relation(fields: [orderId], references: [id])
 
   @@index([organizationId])
+  @@index([orderId])
 }
 
 enum PlanTier {
@@ -231,15 +236,19 @@ model NotificationLog {
   id             String   @id @default(cuid())
   organizationId String
   orderId        String?
-  channel        String
+  buyerInviteId  String?
+  channel        String   // "email"
   recipient      String
-  eventType      String
-  sentAt         DateTime @default(now())
+  eventType      String   // "INVITE_SENT" | "INVITE_RESENT" | "PROGRESS_UPDATE" | "ORDER_UPDATED"
+  subject        String?
   success        Boolean
+  errorMessage   String?
+  sentAt         DateTime @default(now())
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
   organization   Organization @relation(fields: [organizationId], references: [id])
 
   @@index([organizationId])
+  @@index([orderId])
 }

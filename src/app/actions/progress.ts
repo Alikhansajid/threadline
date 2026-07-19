@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { STAGE_ORDER, type OrderStageType } from "@/lib/stage-order";
 import { getOrgContextWithRole } from "@/lib/auth-helpers";
+import { notifyBuyersOfProgress } from "@/app/actions/buyer";
 
 export async function getOrgContext() {
   const { userId, orgId } = await auth();
@@ -173,6 +174,9 @@ export async function logProductionProgress(data: {
         loggedByUserId: userId,
       },
     });
+
+    // Fire-and-forget — email failure must never block the progress log
+    notifyBuyersOfProgress(lineItem.orderId, { stageName: data.stage }).catch(console.error);
 
     revalidatePath("/dashboard");
     revalidatePath("/dashboard/progress");

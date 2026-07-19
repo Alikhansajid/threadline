@@ -1,0 +1,206 @@
+# Buyer Invite & Notification System — Implementation Plan
+
+## Background
+
+Threadline already has partial infrastructure for this feature:
+- `BuyerInvite` model exists (missing: `buyerName`, `lastViewedAt`, `viewCount`, `portalUrl`)
+- `NotificationLog` model exists (missing: `buyerInviteId`, `subject`, `errorMessage`)
+- `buyer.ts` server action exists with basic invite/resend/revoke — needs major upgrades
+- Buyer portal page `/buyer/[token]/page.tsx` exists — needs full redesign
+- `BuyerPortalSection.tsx` exists but is missing `buyerName` field, view stats, `Copy Link` button
+
+---
+
+## Schema Gaps (Prisma)
+
+> [!IMPORTANT]
+> `db push --force-reset` will wipe all data. This is fine for dev, but confirm if there's prod data you want to preserve.
+
+### `BuyerInvite` — add 4 fields:
+- `buyerName String?`
+- `lastViewedAt DateTime?`
+- `viewCount Int @default(0)`
+- `portalUrl String?` ← critical: stores the magic URL for notification emails
+
+### `NotificationLog` — add 3 fields:
+- `buyerInviteId String?`
+- `subject String?`
+- `errorMessage String?`
+
+---
+
+## Environment Variables
+
+Already present in `.env.local`:
+- `RESEND_API_KEY` ✓
+- `NEXT_PUBLIC_APP_URL` ✓
+
+**Missing — need to add:**
+- `RESEND_FROM_EMAIL` (currently hardcoded in actions)
+- `RESEND_FROM_NAME`
+- `BUYER_INVITE_SECRET` (already in `.env.example` but not in `.env.local` — code falls back to `LEMONSQUEEZY_WEBHOOK_SECRET`)
+
+**Action:** Add missing vars to `.env.local` and `.env.example`.
+
+---
+
+## Proposed Changes
+
+### 1. Prisma Schema
+
+#### [MODIFY] [schema.prisma](file:///d:/Nextjs/order-tracking-saas/prisma/schema.prisma)
+- Add 4 fields to `BuyerInvite`
+- Add 3 fields to `NotificationLog`
+
+---
+
+### 2. Environment Variables
+
+#### [MODIFY] [.env.local](file:///d:/Nextjs/order-tracking-saas/.env.local)
+Add `RESEND_FROM_EMAIL`, `RESEND_FROM_NAME`, `BUYER_INVITE_SECRET`.
+
+#### [MODIFY] [.env.example](file:///d:/Nextjs/order-tracking-saas/.env.example)
+Add same variables.
+
+---
+
+### 3. Email Templates
+
+#### [NEW] `src/lib/email-templates.ts`
+Four HTML email templates with inline styles, dark-purple Threadline brand:
+1. `buyerInviteEmail` — initial invite
+2. `progressUpdateEmail` — production progress logged
+3. `orderUpdatedEmail` — order header changed
+4. `inviteResendEmail` — reminder (same as invite but different subject)
+
+---
+
+### 4. Email Sending Helper
+
+#### [NEW] `src/lib/send-email.ts`
+Wraps Resend SDK. Logs every attempt (success + failure) to `NotificationLog`. Returns `{ success, error? }`.
+
+---
+
+### 5. Buyer Server Actions
+
+#### [MODIFY] [buyer.ts](file:///d:/Nextjs/order-tracking-saas/src/app/actions/buyer.ts)
+
+**`generateBuyerInvite(orderId, email, buyerName?)`:**
+- OWNER-only (currently allows PRODUCTION_MANAGER — fixing to spec)
+- Stores `portalUrl` in the DB row at creation time
+- Stores `buyerName`
+- Extends expiry to 30 days (currently 14)
+- Sends rich HTML email using `buyerInviteEmail` template
+- Logs to `NotificationLog`
+
+**`resendBuyerInvite(buyerInviteId)`:**
+- Generates new token, updates `portalUrl` in DB
+- Sends `inviteResendEmail` template
+- Returns new `magicLink`
+
+**`revokeBuyerInvite(buyerInviteId)`:**
+- Currently hard-deletes — changing to soft-expire (`expiresAt = now()`) per spec
+
+**`getBuyerInvitesForOrder(orderId)`:**
+- Add computed `status` field (`active` | `expired`)
+- Include new fields: `viewCount`, `lastViewedAt`, `buyerName`, `portalUrl`
+
+**NEW: `notifyBuyersOfProgress(orderId, stageInfo)`:**
+- Fetches active invites with `portalUrl`
+- Rate-limiting: skip if a `PROGRESS_UPDATE` email was sent in last 2 hours
+- Sends `progressUpdateEmail` to all buyers
+
+**NEW: `notifyBuyersOfOrderUpdate(orderId, changedFields)`:**
+- Fetches active invites
+- Sends `orderUpdatedEmail`
+
+---
+
+### 6. Order Actions — Trigger Notifications
+
+#### [MODIFY] [order.ts](file:///d:/Nextjs/order-tracking-saas/src/app/actions/order.ts)
+
+**`updateOrder`:**
+- Capture old order values before update
+- After update, compute `changedFields` (deadline, paymentTerms, incoterms, portOfLoading, buyerName, buyerRepresentative)
+- Fire `notifyBuyersOfOrderUpdate(orderId, changedFields)` — no await
+
+#### [MODIFY] [progress.ts](file:///d:/Nextjs/order-tracking-saas/src/app/actions/progress.ts)
+
+**`logProductionProgress`:**
+- After successful insert, fire `notifyBuyersOfProgress(lineItem.orderId, {...})` — no await
+
+---
+
+### 7. Buyer Portal Page
+
+#### [MODIFY] [/buyer/[token]/page.tsx](file:///d:/Nextjs/order-tracking-saas/src/app/buyer/%5Btoken%5D/page.tsx)
+
+Full redesign per spec:
+- Hash token server-side, look up invite directly (don't go through `verifyBuyerToken` action)
+- Update `viewCount` / `lastViewedAt` (fire and forget)
+- Minimal branded header (factory name left, "Powered by Threadline" right)
+- Order summary card with countdown ("23 days remaining" / "URGENT" if ≤7 days)
+- Overall completion ring/bar
+- Per-style stage progress cards with 7 stage bars
+- Last updated timestamp
+- Footer with expiry date
+- `ExpiredPage` component for invalid/expired/deleted
+
+#### [NEW] `src/app/buyer/layout.tsx`
+Minimal public layout — no Clerk, no dashboard chrome.
+
+---
+
+### 8. Buyer Portal Section (Order Detail)
+
+#### [MODIFY] [BuyerPortalSection.tsx](file:///d:/Nextjs/order-tracking-saas/src/app/dashboard/orders/%5Bid%5D/BuyerPortalSection.tsx)
+
+Full redesign per spec:
+- Modal with `Buyer Email` + `Buyer Name` (optional) inputs
+- Table showing all invites with columns: Email, Name, Status, Views, Last Viewed, Expires, Actions
+- "Copy Link" button (uses `invite.portalUrl` stored in DB — available on all rows)
+- "Resend Email" with spinner → "Sent!" feedback
+- "Revoke" with confirmation dialog
+
+#### [MODIFY] [/dashboard/orders/[id]/page.tsx](file:///d:/Nextjs/order-tracking-saas/src/app/dashboard/orders/%5Bid%5D/page.tsx)
+- Make Buyer Portal section OWNER-only (currently OWNER + PM)
+
+---
+
+### 9. Notification Log Page
+
+#### [NEW] `src/app/dashboard/settings/notifications/page.tsx`
+OWNER-only page showing last 100 notification emails sent. Table: Date, Event Type, Recipient, PO#, Status, Subject.
+
+#### [MODIFY] [SidebarNav.tsx](file:///d:/Nextjs/order-tracking-saas/src/components/SidebarNav.tsx)
+Add "Notifications" nav item pointing to `/dashboard/settings/notifications`.
+
+---
+
+## Execution Order
+
+1. Schema migration
+2. Generate Prisma client
+3. `src/lib/email-templates.ts`
+4. `src/lib/send-email.ts`
+5. `src/app/actions/buyer.ts` (full rewrite)
+6. `src/app/actions/order.ts` (add change detection + notification trigger)
+7. `src/app/actions/progress.ts` (add notification trigger)
+8. `src/app/buyer/layout.tsx` (new)
+9. `src/app/buyer/[token]/page.tsx` (redesign)
+10. `src/app/dashboard/orders/[id]/BuyerPortalSection.tsx` (redesign)
+11. `src/app/dashboard/orders/[id]/page.tsx` (role guard fix)
+12. `src/app/dashboard/settings/notifications/page.tsx` (new)
+13. Add notifications to `SidebarNav`
+14. `.env.local` + `.env.example` updates
+
+## Verification Plan
+
+### Automated
+- `npx prisma db push` (schema validates)
+- `npm run build` (TypeScript compile check)
+
+### Manual
+- Full testing checklist from spec (10 items)

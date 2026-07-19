@@ -6,6 +6,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { getSubscriptionAccess } from "@/lib/subscription-gate";
 import { getPlanLimits } from "@/lib/plan-limits";
+import { notifyBuyersOfOrderUpdate } from "@/app/actions/buyer";
 
 // ─── Zod Schemas ──────────────────────────────────────────────────────────────
 
@@ -272,6 +273,18 @@ export async function updateOrder(data: UpdateOrderPayload) {
 
   const hasProgress = order.lineItems.some((item) => item.stageProgress.length > 0);
 
+  // Capture old header values for change-detection before update
+  const oldValues = {
+    buyerName: order.buyerName,
+    buyerRepresentative: order.buyerRepresentative,
+    poNumber: order.poNumber,
+    proformaInvoiceNo: order.proformaInvoiceNo,
+    paymentTerms: order.paymentTerms,
+    incoterms: order.incoterms,
+    portOfLoading: order.portOfLoading,
+    deadline: order.deadline,
+  };
+
   try {
     await prisma.$transaction(async (tx) => {
       await tx.order.update({
@@ -321,6 +334,31 @@ export async function updateOrder(data: UpdateOrderPayload) {
         }
       }
     });
+
+    // ── Compute changed fields for buyer notification ──
+    const newDeadline = new Date(validData.deadline);
+    const changedFields: Array<{ field: string; from: string; to: string }> = [];
+
+    const fmt = (d: Date) => d.toLocaleDateString("en-US", { dateStyle: "medium" });
+    const str = (v: string | null | undefined) => v ?? "(none)";
+
+    if (oldValues.buyerName !== validData.buyerName)
+      changedFields.push({ field: "Buyer Company", from: str(oldValues.buyerName), to: str(validData.buyerName) });
+    if (str(oldValues.buyerRepresentative) !== str(validData.buyerRepresentative || null))
+      changedFields.push({ field: "Buyer Representative", from: str(oldValues.buyerRepresentative), to: str(validData.buyerRepresentative || null) });
+    if (str(oldValues.paymentTerms) !== str(validData.paymentTerms || null))
+      changedFields.push({ field: "Payment Terms", from: str(oldValues.paymentTerms), to: str(validData.paymentTerms || null) });
+    if (str(oldValues.incoterms) !== str(validData.incoterms || null))
+      changedFields.push({ field: "Incoterms", from: str(oldValues.incoterms), to: str(validData.incoterms || null) });
+    if (str(oldValues.portOfLoading) !== str(validData.portOfLoading || null))
+      changedFields.push({ field: "Port of Loading", from: str(oldValues.portOfLoading), to: str(validData.portOfLoading || null) });
+    if (oldValues.deadline.toDateString() !== newDeadline.toDateString())
+      changedFields.push({ field: "Delivery Deadline", from: fmt(oldValues.deadline), to: fmt(newDeadline) });
+
+    // Fire-and-forget — don't let email failure block the order update response
+    if (changedFields.length > 0) {
+      notifyBuyersOfOrderUpdate(order.id, changedFields).catch(console.error);
+    }
 
     revalidatePath("/dashboard/orders");
     revalidatePath(`/dashboard/orders/${order.id}`);
