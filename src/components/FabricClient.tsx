@@ -230,9 +230,8 @@ export default function FabricClient({ initialItems }: { initialItems: FabricIte
         />
       </div>
 
-      {/* Fabric Table */}
-      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
-        <table className="w-full text-left border-collapse text-sm">
+      <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-sm">
+        <table className="w-full text-left border-collapse text-sm min-w-[600px]">
           <thead>
             <tr className="bg-slate-50 border-b border-slate-200">
               <th className="px-6 py-4 font-semibold text-slate-500 uppercase tracking-wider text-xs">Fabric Type</th>

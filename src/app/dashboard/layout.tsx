@@ -8,6 +8,7 @@ import SidebarNav from "@/components/SidebarNav";
 import { getSubscriptionAccess } from "@/lib/subscription-gate";
 import { SubscriptionProvider } from "@/components/SubscriptionContext";
 import { SubscriptionGate } from "@/components/SubscriptionGate";
+import { MobileSidebar } from "@/components/MobileSidebar";
 
 export default async function DashboardLayout({
   children,
@@ -27,9 +28,12 @@ export default async function DashboardLayout({
   const subAccess = await getSubscriptionAccess(organization.id);
 
   return (
-    <div className="flex h-screen bg-slate-50 text-slate-900 overflow-hidden">
-      {/* Sidebar */}
-      <aside className="w-[var(--spacing-sidebar-width)] bg-slate-50 border-r border-slate-200 flex flex-col justify-between p-6 shrink-0 z-10">
+    <div className="flex h-screen bg-slate-50 text-slate-900 overflow-hidden flex-col md:flex-row">
+      {/* Mobile Sidebar & Header */}
+      <MobileSidebar />
+
+      {/* Desktop Sidebar */}
+      <aside className="w-[var(--spacing-sidebar-width)] bg-slate-50 border-r border-slate-200 hidden md:flex flex-col justify-between p-6 shrink-0 z-10">
         <div className="space-y-8">
           {/* Logo */}
           <Link href="/dashboard" className="block px-4">
@@ -57,7 +61,7 @@ export default async function DashboardLayout({
       {/* Main Workspace */}
       <main className="flex-1 flex flex-col overflow-y-auto bg-white">
         {/* Top Header */}
-        <header className="h-16 px-8 flex items-center justify-between shrink-0 border-b border-slate-200 bg-white">
+        <header className="h-16 px-4 md:px-8 flex items-center justify-between shrink-0 border-b border-slate-200 bg-white">
           <div className="flex items-center space-x-4">
             <OrganizationSwitcher
               afterCreateOrganizationUrl="/onboarding"
@@ -110,7 +114,7 @@ export default async function DashboardLayout({
           isTrialing: subAccess.isTrialing,
         }}>
           <SubscriptionGate canAccess={subAccess.canAccess} reason={subAccess.reason}>
-            <div className="p-8">
+            <div className="p-4 md:p-8">
               {children}
             </div>
           </SubscriptionGate>
