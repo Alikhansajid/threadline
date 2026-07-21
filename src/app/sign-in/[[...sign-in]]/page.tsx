@@ -2,32 +2,32 @@ import { SignIn } from "@clerk/nextjs";
 
 export default function SignInPage() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#081027] px-4 py-12 sm:px-6 lg:px-8">
+    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12 sm:px-6 lg:px-8">
       <div className="w-full max-w-md space-y-8 flex flex-col items-center">
         <div className="text-center">
-          <h1 className="text-4xl font-extrabold tracking-tight bg-gradient-to-r from-[#CC3CFE] to-[#7133D4] bg-clip-text text-transparent">
+          <h1 className="text-4xl font-extrabold tracking-tight text-blue-600">
             Threadline
           </h1>
-          <p className="mt-2 text-sm text-[#7F89AC]">
+          <p className="mt-2 text-sm text-slate-500">
             Fabric & Order Management SaaS
           </p>
         </div>
         <SignIn
           appearance={{
             elements: {
-              card: "border border-[#0A1330] bg-[#0A1739] shadow-2xl rounded-2xl",
-              headerTitle: "text-[#D9E0FA] font-bold",
-              headerSubtitle: "text-[#7F89AC]",
+              card: "border border-slate-200 bg-white shadow-lg rounded-2xl",
+              headerTitle: "text-slate-900 font-bold",
+              headerSubtitle: "text-slate-500",
               socialButtonsBlockButton:
-                "bg-[#081027] border border-[#0A1330] hover:bg-[#0A1330] text-[#D9E0FA]",
-              formFieldLabel: "text-[#D9E0FA]",
+                "bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700",
+              formFieldLabel: "text-slate-700",
               formFieldInput:
-                "bg-[#081027] border border-[#0A1330] text-[#D9E0FA] focus:border-[#CC3CFE] focus:ring-[#CC3CFE]",
+                "bg-white border border-slate-300 text-slate-900 focus:border-blue-500 focus:ring-blue-500",
               formButtonPrimary:
-                "bg-gradient-to-r from-[#CC3CFE] to-[#7133D4] hover:opacity-90 transition-opacity text-white",
-              footerActionLink: "text-[#CC3CFE] hover:text-[#7133D4]",
-              dividerText: "text-[#7F89AC]",
-              dividerLine: "bg-[#0A1330]",
+                "bg-blue-600 hover:bg-blue-700 transition-colors text-white",
+              footerActionLink: "text-blue-600 hover:text-blue-800",
+              dividerText: "text-slate-400",
+              dividerLine: "bg-slate-200",
             },
           }}
         />

@@ -80,26 +80,26 @@ export default async function OrderDetailPage({
     <div className="space-y-8 max-w-7xl mx-auto w-full">
       {/* Breadcrumbs & Header */}
       <div>
-        <div className="flex items-center gap-2 text-[#d5c0d6] mb-2 text-xs">
-          <Link href="/dashboard/orders" className="hover:text-[#dbe1ff] transition-colors">
+        <div className="flex items-center gap-2 text-slate-500 mb-2 text-xs font-medium">
+          <Link href="/dashboard/orders" className="hover:text-slate-900 transition-colors">
             Orders
           </Link>
           <span>/</span>
-          <span className="text-[#CC3CFE] font-semibold">#{order.id.slice(-6).toUpperCase()}</span>
+          <span className="text-blue-600 font-semibold">#{order.id.slice(-6).toUpperCase()}</span>
         </div>
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div>
-            <h2 className="text-3xl font-bold text-[#dbe1ff] tracking-tight">
+            <h2 className="text-3xl font-bold text-slate-900 tracking-tight">
               Client: {order.buyerName}
             </h2>
-            <p className="text-[#d5c0d6] mt-1">
-              PO Number: <span className="text-[#20C3FC] font-bold">{order.poNumber || "N/A"}</span>
+            <p className="text-slate-500 mt-1">
+              PO Number: <span className="text-blue-600 font-bold">{order.poNumber || "N/A"}</span>
             </p>
           </div>
           <div className="flex items-center gap-3">
             <Link
               href={`/dashboard/orders/${order.id}/edit`}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-[#1A2340] bg-[#0A1739] text-[#D9E0FA] hover:border-[#CC3CFE]/40 hover:text-white text-sm font-medium transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 text-sm font-medium transition-colors shadow-sm"
             >
               <Pencil className="h-3.5 w-3.5" />
               Edit
@@ -119,23 +119,23 @@ export default async function OrderDetailPage({
       {/* Bento Stats Grid */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* Completion */}
-        <div className="bg-[#171f36] rounded-2xl p-6 border border-white/5 flex flex-col justify-between">
+        <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm flex flex-col justify-between">
           <div className="flex justify-between items-start mb-4">
-            <span className="p-2 rounded-lg bg-[#20C3FC]/10 text-[#20C3FC]">
+            <span className="p-2 rounded-lg bg-emerald-50 text-emerald-500">
               <TrendingUp className="h-5 w-5" />
             </span>
-            <span className="text-[10px] bg-[#20C3FC]/10 text-[#20C3FC] px-2 py-0.5 rounded-full font-bold uppercase">
+            <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase border ${isCompleted ? "bg-emerald-50 text-emerald-600 border-emerald-100" : "bg-blue-50 text-blue-600 border-blue-100"}`}>
               {isCompleted ? "Completed" : "In Progress"}
             </span>
           </div>
           <div>
-            <p className="text-[#d5c0d6] text-xs font-semibold uppercase tracking-wider mb-1">Total Shipped</p>
-            <h3 className="text-2xl font-bold text-[#dbe1ff]">
+            <p className="text-slate-500 text-xs font-semibold uppercase tracking-wider mb-1">Total Shipped</p>
+            <h3 className="text-2xl font-bold text-slate-900">
               {completionPercentage}%
             </h3>
-            <div className="w-full bg-[#2c344c] rounded-full h-1.5 mt-3 overflow-hidden">
+            <div className="w-full bg-slate-100 rounded-full h-1.5 mt-3 overflow-hidden">
               <div
-                className="bg-[#20C3FC] h-full rounded-full transition-all duration-500"
+                className="bg-emerald-500 h-full rounded-full transition-all duration-500"
                 style={{ width: `${completionPercentage}%` }}
               ></div>
             </div>
@@ -143,41 +143,41 @@ export default async function OrderDetailPage({
         </div>
 
         {/* Days Remaining */}
-        <div className="bg-[#171f36] rounded-2xl p-6 border border-white/5 flex flex-col justify-between">
+        <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm flex flex-col justify-between">
           <div className="flex justify-between items-start mb-4">
-            <span className="p-2 rounded-lg bg-[#FDB62A]/10 text-[#FDB62A]">
+            <span className="p-2 rounded-lg bg-amber-50 text-amber-500">
               <Clock className="h-5 w-5" />
             </span>
           </div>
           <div>
-            <p className="text-[#d5c0d6] text-xs font-semibold uppercase tracking-wider mb-1">Days Remaining</p>
-            <h3 className="text-2xl font-bold text-[#dbe1ff]">
+            <p className="text-slate-500 text-xs font-semibold uppercase tracking-wider mb-1">Days Remaining</p>
+            <h3 className="text-2xl font-bold text-slate-900">
               {isCompleted ? "Completed" : diffDays > 0 ? `${diffDays} Days` : "Overdue"}
             </h3>
-            <p className="text-[10px] text-[#d5c0d6] mt-2 italic">
+            <p className="text-[10px] text-slate-400 mt-2 italic">
               Target: {new Date(order.deadline).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
             </p>
           </div>
         </div>
 
         {/* Total Quantity */}
-        <div className="bg-[#171f36] rounded-2xl p-6 border border-white/5 flex flex-col justify-between">
+        <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm flex flex-col justify-between">
           <div className="flex justify-between items-start mb-4">
-            <span className="p-2 rounded-lg bg-[#CC3CFE]/10 text-[#CC3CFE]">
+            <span className="p-2 rounded-lg bg-blue-50 text-blue-600">
               <Package className="h-5 w-5" />
             </span>
           </div>
           <div>
-            <p className="text-[#d5c0d6] text-xs font-semibold uppercase tracking-wider mb-1">Total Order Units</p>
-            <h3 className="text-2xl font-bold text-[#dbe1ff]">{totalOrderQty.toLocaleString()}</h3>
-            <p className="text-[10px] text-[#d5c0d6] mt-2">Across {order.lineItems.length} styles</p>
+            <p className="text-slate-500 text-xs font-semibold uppercase tracking-wider mb-1">Total Order Units</p>
+            <h3 className="text-2xl font-bold text-slate-900">{totalOrderQty.toLocaleString()}</h3>
+            <p className="text-[10px] text-slate-400 mt-2">Across {order.lineItems.length} styles</p>
           </div>
         </div>
       </div>
 
       {/* Line Items */}
       <div>
-        <h3 className="text-xl font-bold text-[#dbe1ff] mb-4">Style Line Items</h3>
+        <h3 className="text-xl font-bold text-slate-900 mb-4">Style Line Items</h3>
         <div className="space-y-4">
           {order.lineItems.map((item) => (
             <OrderLineItemCard key={item.id} orderId={order.id} lineItem={item} />
@@ -186,28 +186,28 @@ export default async function OrderDetailPage({
       </div>
 
       {/* Stage History */}
-      <div className="glass-panel p-card-padding rounded-2xl">
-        <h3 className="text-lg font-bold text-[#dbe1ff] mb-6">Recent Progress Logs</h3>
+      <div className="bg-white border border-slate-200 shadow-sm p-6 rounded-2xl">
+        <h3 className="text-lg font-bold text-slate-900 mb-6">Recent Progress Logs</h3>
         {allLogs.length === 0 ? (
-          <p className="text-[#d5c0d6] text-sm">No progress logged yet.</p>
+          <p className="text-slate-500 text-sm">No progress logged yet.</p>
         ) : (
           <div className="space-y-4">
             {allLogs.map((entry) => (
               <div
                 key={entry.id}
-                className="flex items-start space-x-4 p-4 bg-[#131b32] rounded-xl border border-white/5"
+                className="flex items-start space-x-4 p-4 bg-white rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow"
               >
-                <div className="h-9 w-9 rounded-lg bg-[#CC3CFE]/10 flex items-center justify-center text-[#CC3CFE] shrink-0 mt-0.5">
+                <div className="h-9 w-9 rounded-lg bg-blue-50 flex items-center justify-center text-blue-600 shrink-0 mt-0.5 border border-blue-100">
                   <Sparkles className="h-4 w-4" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-[#dbe1ff]">
-                    Logged <span className="font-bold text-[#CC3CFE]">{entry.quantity} units</span> at {entry.stage.replace("_", " ")}
+                  <p className="text-sm font-medium text-slate-900">
+                    Logged <span className="font-bold text-blue-600">{entry.quantity} units</span> at {entry.stage.replace("_", " ")}
                   </p>
-                  <p className="text-xs text-[#d5c0d6] mt-0.5">
+                  <p className="text-xs text-slate-500 mt-0.5">
                     For style: {entry.itemCode} - {entry.styleName}
                   </p>
-                  <p className="text-[10px] text-[#7F89AC] mt-1">
+                  <p className="text-[10px] text-slate-400 mt-1">
                     {new Date(entry.loggedAt).toLocaleString("en-US", {
                       month: "short",
                       day: "numeric",
@@ -217,7 +217,7 @@ export default async function OrderDetailPage({
                     })}
                   </p>
                 </div>
-                <div className="flex items-center space-x-1.5 text-xs text-[#d5c0d6] shrink-0">
+                <div className="flex items-center space-x-1.5 text-xs text-slate-400 shrink-0">
                   <User className="h-3.5 w-3.5" />
                   <span className="truncate max-w-[120px]">{entry.loggedByUserId}</span>
                 </div>

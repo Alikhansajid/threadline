@@ -40,26 +40,26 @@ export function GenerateBuyerLinkButton({ orderId }: { orderId: string }) {
 
   if (generatedUrl) {
     return (
-      <div className="bg-[#081027] border border-[#0A1330] rounded-xl p-4 space-y-3">
-        <p className="text-sm font-medium text-white">Buyer Portal Link Generated!</p>
+      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 shadow-sm">
+        <p className="text-sm font-medium text-slate-900">Buyer Portal Link Generated!</p>
         <div className="flex items-center space-x-2">
           <input
             type="text"
             readOnly
             value={generatedUrl}
-            className="flex-1 px-3 py-2 bg-[#0A1739] border border-[#0A1330] rounded-lg text-xs text-[#D9E0FA] font-mono truncate"
+            className="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 font-mono truncate"
           />
           <button
             onClick={handleCopy}
-            className="shrink-0 px-3 py-2 rounded-lg bg-[#CC3CFE]/20 text-[#CC3CFE] hover:bg-[#CC3CFE]/30 transition-colors"
+            className="shrink-0 px-3 py-2 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 transition-colors"
           >
             {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
           </button>
         </div>
-        <p className="text-xs text-[#7F89AC]">Share this link with the buyer. It expires in 30 days.</p>
+        <p className="text-xs text-slate-500">Share this link with the buyer. It expires in 30 days.</p>
         <button
           onClick={() => { setGeneratedUrl(null); setEmail(""); setShowForm(false); }}
-          className="text-xs text-[#CC3CFE] hover:text-white transition-colors"
+          className="text-xs text-blue-600 hover:text-blue-800 transition-colors"
         >
           Generate another link
         </button>
@@ -71,7 +71,7 @@ export function GenerateBuyerLinkButton({ orderId }: { orderId: string }) {
     return (
       <button
         onClick={() => setShowForm(true)}
-        className="inline-flex items-center space-x-2 px-4 py-2 rounded-lg border border-[#0A1330] text-[#D9E0FA] text-sm font-medium hover:bg-[#0A1330] transition-colors"
+        className="inline-flex items-center space-x-2 px-4 py-2 rounded-lg border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50 transition-colors"
       >
         <Link2 className="h-4 w-4" />
         <span>Generate Buyer Link</span>
@@ -80,27 +80,27 @@ export function GenerateBuyerLinkButton({ orderId }: { orderId: string }) {
   }
 
   return (
-    <div className="bg-[#081027] border border-[#0A1330] rounded-xl p-4 space-y-3">
-      <p className="text-sm font-medium text-white">Generate Buyer Portal Link</p>
+    <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 shadow-sm">
+      <p className="text-sm font-medium text-slate-900">Generate Buyer Portal Link</p>
       <input
         type="email"
         value={email}
         onChange={(e) => setEmail(e.target.value)}
         placeholder="buyer@example.com"
-        className="w-full px-3 py-2 bg-[#0A1739] border border-[#0A1330] rounded-lg text-sm text-[#D9E0FA] placeholder-[#555] focus:outline-none focus:ring-1 focus:ring-[#CC3CFE]"
+        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
       />
-      {error && <p className="text-xs text-rose-400">{error}</p>}
+      {error && <p className="text-xs text-red-500">{error}</p>}
       <div className="flex items-center space-x-2">
         <button
           onClick={handleGenerate}
           disabled={loading}
-          className="px-4 py-2 rounded-lg bg-gradient-to-r from-[#CC3CFE] to-[#7133D4] text-white text-sm font-medium hover:opacity-95 disabled:opacity-50 transition-all"
+          className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 disabled:opacity-50 transition-all"
         >
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Generate Link"}
         </button>
         <button
           onClick={() => setShowForm(false)}
-          className="px-4 py-2 rounded-lg text-[#7F89AC] text-sm hover:text-white transition-colors"
+          className="px-4 py-2 rounded-lg text-slate-500 text-sm hover:text-slate-900 transition-colors"
         >
           Cancel
         </button>

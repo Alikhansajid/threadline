@@ -7,7 +7,7 @@ import { configureLemonSqueezy } from "@/lib/lemonsqueezy";
 import { createCheckout } from "@lemonsqueezy/lemonsqueezy.js";
 
 export async function createCheckoutSession(
-  planId: "STARTER" | "GROWTH" | "SCALE"
+  planId: "PRO"
 ) {
   configureLemonSqueezy();
 
@@ -27,9 +27,7 @@ export async function createCheckoutSession(
 
   // Ensure variants exist in .env
   const variantIdMap = {
-    STARTER: process.env.LEMONSQUEEZY_STARTER_ANNUAL_VARIANT_ID,
-    GROWTH: process.env.LEMONSQUEEZY_GROWTH_ANNUAL_VARIANT_ID,
-    SCALE: process.env.LEMONSQUEEZY_SCALE_ANNUAL_VARIANT_ID,
+    PRO: process.env.LEMONSQUEEZY_PRO_MONTHLY_VARIANT_ID || process.env.LEMONSQUEEZY_GROWTH_ANNUAL_VARIANT_ID, // fallback for now
   };
 
   const variantId = variantIdMap[planId];
@@ -37,9 +35,6 @@ export async function createCheckoutSession(
     throw new Error(`Missing LemonSqueezy variant ID for plan ${planId}`);
   }
 
-  // Need user email for checkout (ideally passed, or retrieved from clerk, but let's just pass a placeholder or get it)
-  // The user said: "get from Clerk user object"
-  // Let's import clerkClient
   const { clerkClient } = await import("@clerk/nextjs/server");
   const clerk = await clerkClient();
   const user = await clerk.users.getUser(userId);
@@ -87,10 +82,7 @@ export async function createCustomerPortalSession() {
     throw new Error("Organization or subscription not found");
   }
 
-  // The instructions specify:
-  // LemonSqueezy customer portal URL format: https://app.lemonsqueezy.com/my-orders
   const customerPortalUrl = "https://app.lemonsqueezy.com/my-orders";
   
-  // Could deep-link if needed, but the instructions just say redirect there.
   redirect(customerPortalUrl);
 }

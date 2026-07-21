@@ -1,493 +1,664 @@
-// import Link from "next/link";
-// import { Factory, CheckCircle2, ShieldCheck, Zap } from "lucide-react";
-// import { SignOutButton } from "@clerk/nextjs";
-// import { auth } from "@clerk/nextjs/server";
-
-// export default async function Home() {
-//   const { userId } = await auth();
-
-//   return (
-//     <div className="flex flex-col min-h-screen bg-[#081027] text-[#D9E0FA] font-sans">
-//       {/* Navigation */}
-//       <header className="border-b border-[#0A1330] bg-[#0A1739]/50 backdrop-blur-md sticky top-0 z-50">
-//         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-//           <div className="flex items-center space-x-2">
-//             <div className="h-8 w-8 rounded-lg bg-gradient-to-tr from-[#CC3CFE] to-[#7133D4] flex items-center justify-center">
-//               <span className="font-extrabold text-white text-sm">T</span>
-//             </div>
-//             <span className="text-xl font-bold tracking-tight text-white">
-//               Threadline
-//             </span>
-//           </div>
-//           <div className="flex items-center space-x-4">
-//             {!userId ? (
-//               <>
-//                 <Link
-//                   href="/sign-in"
-//                   className="text-[#7F89AC] hover:text-white transition-colors text-sm font-medium"
-//                 >
-//                   Sign In
-//                 </Link>
-//                 <Link
-//                   href="/sign-up"
-//                   className="px-4 py-2 rounded-lg bg-gradient-to-r from-[#CC3CFE] to-[#7133D4] text-white text-sm font-medium hover:opacity-90 transition-opacity"
-//                 >
-//                   Start Free Trial
-//                 </Link>
-//               </>
-//             ) : (
-//               <>
-//                 <Link
-//                   href="/dashboard"
-//                   className="text-[#7F89AC] hover:text-white transition-colors text-sm font-medium"
-//                 >
-//                   Dashboard
-//                 </Link>
-//                 <SignOutButton>
-//                   <button className="px-4 py-2 rounded-lg border border-[#0A1330] hover:bg-[#0A1330] text-[#D9E0FA] text-sm font-medium transition-colors">
-//                     Log Out
-//                   </button>
-//                 </SignOutButton>
-//               </>
-//             )}
-//           </div>
-//         </div>
-//       </header>
-
-//       {/* Hero Section */}
-//       <main className="flex-grow flex flex-col justify-center py-20 px-4 sm:px-6 lg:px-8">
-//         <div className="max-w-4xl mx-auto text-center space-y-8">
-//           <div className="inline-flex items-center space-x-2 bg-gradient-to-r from-[#CC3CFE]/15 to-[#7133D4]/15 border border-[#CC3CFE]/30 px-3 py-1 rounded-full text-xs font-medium text-[#CC3CFE]">
-//             <Zap className="h-3.5 w-3.5" />
-//             <span>Next-Gen Order Tracking for Factories & Buying Houses</span>
-//           </div>
-
-//           <h1 className="text-4xl sm:text-6xl font-extrabold tracking-tight text-white leading-tight">
-//             Stop Chasing Status on WhatsApp. <br />
-//             <span className="bg-gradient-to-r from-[#CC3CFE] to-[#7133D4] bg-clip-text text-transparent">
-//               Streamline Fabric & Orders.
-//             </span>
-//           </h1>
-
-//           <p className="text-lg text-[#7F89AC] max-w-2xl mx-auto">
-//             Threadline provides a real-time production pipeline for textile factories
-//             and buying houses, keeping export buyers updated automatically without endless manual follow-ups.
-//           </p>
-
-//           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
-//             <Link
-//               href="/sign-up"
-//               className="w-full sm:w-auto px-8 py-4 rounded-xl bg-gradient-to-r from-[#CC3CFE] to-[#7133D4] text-white font-semibold text-lg hover:shadow-[0_0_20px_rgba(204,60,254,0.3)] hover:opacity-95 transition-all"
-//             >
-//               Start 14-Day Free Trial
-//             </Link>
-//             <Link
-//               href="/sign-in"
-//               className="w-full sm:w-auto px-8 py-4 rounded-xl border border-[#0A1330] bg-[#0A1739] hover:bg-[#0A1330] text-[#D9E0FA] font-semibold text-lg transition-colors"
-//             >
-//               Request a Demo
-//             </Link>
-//           </div>
-
-//           {/* Features Grid */}
-//           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-16 text-left">
-//             <div className="bg-[#0A1739] border border-[#0A1330] p-6 rounded-2xl shadow-xl space-y-3">
-//               <div className="h-10 w-10 rounded-lg bg-[#20C3FC]/10 flex items-center justify-center text-[#20C3FC]">
-//                 <Factory className="h-5 w-5" />
-//               </div>
-//               <h3 className="text-lg font-bold text-white">Live Production Stepper</h3>
-//               <p className="text-sm text-[#7F89AC]">
-//                 Track order stages from confirmation to fabric sourcing, stitching, dyeing, and shipping with single-tap updates.
-//               </p>
-//             </div>
-
-//             <div className="bg-[#0A1739] border border-[#0A1330] p-6 rounded-2xl shadow-xl space-y-3">
-//               <div className="h-10 w-10 rounded-lg bg-green-500/10 flex items-center justify-center text-green-500">
-//                 <CheckCircle2 className="h-5 w-5" />
-//               </div>
-//               <h3 className="text-lg font-bold text-white">Realtime Buyer Portal</h3>
-//               <p className="text-sm text-[#7F89AC]">
-//                 Provide buyers with isolated, passwordless invite links to check order status and download QC documents in real time.
-//               </p>
-//             </div>
-
-//             <div className="bg-[#0A1739] border border-[#0A1330] p-6 rounded-2xl shadow-xl space-y-3">
-//               <div className="h-10 w-10 rounded-lg bg-[#CC3CFE]/10 flex items-center justify-center text-[#CC3CFE]">
-//                 <ShieldCheck className="h-5 w-5" />
-//               </div>
-//               <h3 className="text-lg font-bold text-white">Multi-Tenant Isolation</h3>
-//               <p className="text-sm text-[#7F89AC]">
-//                 Built from the ground up to ensure strict, server-side data isolation between factories and individual buyer houses.
-//               </p>
-//             </div>
-//           </div>
-//         </div>
-//       </main>
-
-//       {/* Footer */}
-//       <footer className="border-t border-[#0A1330] py-8 text-center text-xs text-[#7F89AC]">
-//         <div className="max-w-7xl mx-auto px-4">
-//           <p>© {new Date().getFullYear()} Threadline. All rights reserved.</p>
-//         </div>
-//       </footer>
-//     </div>
-//   );
-// }
-
-
-
-
-
-
-
-
-
-
-
-
-
+"use client";
 
 import Link from "next/link";
-import { SignOutButton } from "@clerk/nextjs";
-import { auth } from "@clerk/nextjs/server";
-import { Menu, PlayCircle } from "lucide-react";
+import { motion } from "framer-motion";
+import { 
+  ArrowRight, CheckCircle2, MessageSquareX, FileSpreadsheet, FileWarning,
+  ClipboardList, Activity, Link2, Eye, BarChart3, Upload, Mail, Scissors, Lock,
+  ChevronDown
+} from "lucide-react";
+import { useState } from "react";
 
-export default async function Home() {
-  const { userId } = await auth();
-
+// ─── FAQ Component ───
+function FAQItem({ q, a }: { q: string; a: string }) {
+  const [open, setOpen] = useState(false);
   return (
-    <div className="bg-[#081027] text-[#dbe1ff] font-sans min-h-screen overflow-x-hidden">
-      {/* Header */}
-      <header className="fixed top-0 left-0 right-0 z-50 flex justify-between items-center h-16 px-6 md:px-8 bg-[#0a1229]/80 backdrop-blur-md transition-all border-b border-[#0a1330]">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 bg-gradient-to-br from-[#CC3CFE] to-[#7133D4] rounded-lg flex items-center justify-center">
-            <span className="text-white text-xl font-bold">T</span>
-          </div>
-          <span className="font-bold text-2xl tracking-tighter text-white">Threadline</span>
+    <div className="border-b border-slate-200">
+      <button 
+        className="w-full py-6 flex items-center justify-between text-left focus:outline-none"
+        onClick={() => setOpen(!open)}
+      >
+        <span className="font-semibold text-slate-900 text-lg">{q}</span>
+        <ChevronDown className={`w-5 h-5 text-slate-500 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div className="pb-6 text-slate-700 leading-relaxed">
+          {a}
         </div>
+      )}
+    </div>
+  );
+}
 
-        <nav className="hidden md:flex items-center gap-10">
-          <Link href="#features" className="font-medium text-sm text-[#a5b0d0] hover:text-white transition-colors">
-            Features
-          </Link>
-          <Link href="#pricing" className="font-medium text-sm text-[#a5b0d0] hover:text-white transition-colors">
-            Pricing
-          </Link>
-          <Link href="#" className="font-medium text-sm text-[#a5b0d0] hover:text-white transition-colors">
-            Resources
-          </Link>
-          <Link
-            href={userId ? "/dashboard" : "/sign-up"}
-            className="px-6 py-2.5 rounded-full bg-gradient-to-r from-[#CC3CFE] to-[#7133D4] font-semibold text-white text-sm hover:brightness-110 transition-all active:scale-95"
+export default function LandingPage() {
+  return (
+    <div className="min-h-screen bg-white text-slate-900 font-sans">
+      
+      {/* ─── SECTION 1: NAVIGATION ─── */}
+      <nav className="sticky top-0 z-50 bg-white/80 backdrop-blur-md border-b border-slate-200">
+        <div className="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <span className="text-2xl font-extrabold text-blue-800 tracking-tight">Threadline</span>
+            <span className="hidden md:inline-block px-2.5 py-1 bg-blue-50 text-blue-600 text-[10px] font-bold uppercase tracking-wider rounded-md">
+              For Textile Exports
+            </span>
+          </div>
+          <div className="hidden md:flex items-center gap-8 text-sm font-medium text-slate-600">
+            <a href="#features" className="hover:text-blue-600 transition-colors">Features</a>
+            <a href="#how-it-works" className="hover:text-blue-600 transition-colors">How It Works</a>
+            <a href="#pricing" className="hover:text-blue-600 transition-colors">Pricing</a>
+            <a href="#buyers" className="hover:text-blue-600 transition-colors">For Buyers</a>
+          </div>
+          <div className="flex items-center gap-4">
+            <Link href="/sign-in" className="hidden sm:block text-sm font-semibold text-blue-600 hover:text-blue-800 transition-colors">
+              Sign In
+            </Link>
+            <Link href="/sign-up" className="bg-blue-600 text-white px-5 py-2.5 rounded-lg text-sm font-semibold hover:bg-blue-700 active:scale-95 transition-all shadow-sm">
+              Start Free Trial
+            </Link>
+          </div>
+        </div>
+      </nav>
+
+      {/* ─── SECTION 2: HERO ─── */}
+      <section className="relative pt-20 pb-32 overflow-hidden">
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-blue-50 via-white to-white -z-10" />
+        <div className="max-w-7xl mx-auto px-6 grid lg:grid-cols-2 gap-16 items-center">
+          
+          <motion.div 
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5 }}
+            className="max-w-xl"
           >
-            Get Started
-          </Link>
-        </nav>
-
-        <div className="flex items-center gap-4 md:hidden">
-          <button className="text-[#a5b0d0]">
-            <Menu className="w-6 h-6" />
-          </button>
-        </div>
-
-        {/* Desktop Auth Buttons */}
-        <div className="hidden md:flex items-center gap-4">
-          {!userId ? (
-            <>
-              <Link
-                href="/sign-in"
-                className="text-sm font-medium text-[#a5b0d0] hover:text-white transition-colors"
-              >
-                Sign In
-              </Link>
-              <Link
-                href="/sign-up"
-                className="px-6 py-2.5 rounded-full bg-gradient-to-r from-[#CC3CFE] to-[#7133D4] font-semibold text-white text-sm hover:brightness-110 transition-all active:scale-95"
-              >
-                Start Free Trial
-              </Link>
-            </>
-          ) : (
-            <>
-              <Link
-                href="/dashboard"
-                className="text-sm font-medium text-[#a5b0d0] hover:text-white transition-colors"
-              >
-                Dashboard
-              </Link>
-              <SignOutButton>
-                <button className="px-6 py-2.5 rounded-full border border-[#1f2a4a] hover:bg-[#1f2a4a] text-sm font-medium transition-all">
-                  Log Out
-                </button>
-              </SignOutButton>
-            </>
-          )}
-        </div>
-      </header>
-
-      <main>
-        {/* Hero Section */}
-        <section className="relative pt-28 md:pt-40 pb-20 px-6 md:px-8 overflow-hidden">
-          <div className="absolute top-0 right-0 -mr-20 -mt-20 w-96 h-96 bg-[#CC3CFE]/10 blur-[120px] rounded-full" />
-          <div className="absolute bottom-0 left-0 -ml-20 -mb-20 w-80 h-80 bg-[#20C3FC]/10 blur-[100px] rounded-full" />
-
-          <div className="max-w-6xl mx-auto text-center relative z-10">
-            <div className="inline-flex items-center gap-2 px-5 py-1.5 rounded-full border border-[#4a3f5a] bg-[#131b32] mb-8">
-              <div className="w-2 h-2 rounded-full bg-[#ffba38] animate-pulse" />
-              <span className="text-xs font-semibold uppercase tracking-widest text-[#d5c0d6]">New: AI Inventory Forecasting</span>
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-50 border border-blue-100 text-blue-700 text-sm font-medium mb-8">
+              <span>🇵🇰</span> Built for Pakistani Textile Exports
             </div>
-
-            <h1 className="text-5xl md:text-7xl font-bold tracking-tighter leading-tight max-w-5xl mx-auto">
-              Stop tracking orders <br className="hidden md:block" />
-              over <span className="bg-gradient-to-r from-[#CC3CFE] via-[#b14cff] to-[#7133D4] bg-clip-text text-transparent">WhatsApp</span>
+            <h1 className="text-5xl lg:text-6xl font-extrabold text-slate-900 leading-[1.1] tracking-tight mb-6">
+              Stop Managing Export Orders Over WhatsApp
             </h1>
-
-            <p className="mt-6 text-lg md:text-xl text-[#a5b0d0] max-w-2xl mx-auto">
-              Live production tracking for buyers and manufacturers. Bring clarity to your fabric supply chain with automated real-time status updates.
+            <p className="text-xl text-slate-600 leading-relaxed mb-10 max-w-[520px]">
+              Threadline gives your buyers live production visibility — automatic updates, no daily messages, no Excel chaos. Built for knitwear and apparel factories in Pakistan.
             </p>
-
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mt-10">
-              <Link
-                href={userId ? "/dashboard" : "/sign-up"}
-                className="w-full sm:w-auto px-10 py-4 rounded-2xl bg-gradient-to-r from-[#CC3CFE] to-[#7133D4] font-semibold text-lg text-white shadow-xl shadow-[#CC3CFE]/30 hover:scale-105 active:scale-95 transition-all"
-              >
-                Start Free Trial
+            <div className="flex flex-col sm:flex-row gap-4 mb-10">
+              <Link href="/sign-up" className="inline-flex items-center justify-center bg-blue-600 text-white px-8 h-14 rounded-xl text-base font-bold hover:bg-blue-700 shadow-lg hover:shadow-blue-600/20 active:scale-95 transition-all">
+                Start 14-Day Free Trial
               </Link>
-
-              <button className="w-full sm:w-auto flex items-center justify-center gap-3 px-8 py-4 rounded-2xl border border-[#33415a] hover:bg-[#1f2a4a] font-semibold text-lg transition-all">
-                <PlayCircle className="w-6 h-6" />
-                Watch Demo
-              </button>
+              <a href="#how-it-works" className="inline-flex items-center justify-center bg-white text-slate-700 border border-slate-200 px-8 h-14 rounded-xl text-base font-semibold hover:bg-slate-50 transition-colors">
+                <PlayIcon className="w-5 h-5 mr-2" /> See How It Works
+              </a>
             </div>
-
-            {/* Hero Image */}
-            <div className="mt-16 relative group max-w-5xl mx-auto">
-              <div className="absolute inset-0 bg-gradient-to-t from-[#081027] via-transparent to-transparent z-10 rounded-3xl" />
-              <div className="rounded-3xl overflow-hidden border border-[#33415a] shadow-2xl transition-transform duration-700 group-hover:scale-[1.01]">
-                <img
-                  src="https://lh3.googleusercontent.com/aida-public/AB6AXuC8FyxoLH5tD6lwXbK0puBROdCdgVLh97GEOhUEtaTMOHBY8xHl_6mrCtjzQvQ3BGO5kRRT2_LziVGzkxvAYvk0jTkq23oJbn2VYtsWSjlA4EmYgS_cz4ggFJ4WYro_5JY1X6zBGp-6Lb-G9oclVhAnX1hc4nWOkxGJNRzWKs2rVXUv_MtzxhabxW4rhPNE5gi5fuiZGOBz0O2n2-BLho7QtjnLjtUCxSWrgWMgQx7C1YVeWZnAugHbych6OHRAAy6B3VAmx9ZOpJY"
-                  alt="Threadline Dashboard"
-                  className="w-full h-auto object-cover"
-                />
-              </div>
+            <div className="flex flex-col sm:flex-row sm:items-center gap-y-2 gap-x-6 text-sm text-slate-500 font-medium">
+              <span className="flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> No credit card required</span>
+              <span className="flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> Setup in 10 minutes</span>
+              <span className="flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> Cancel anytime</span>
             </div>
-          </div>
-        </section>
+          </motion.div>
 
-        {/* Features Section */}
-        <section id="features" className="py-24 px-6 md:px-8 bg-[#0a1229]">
-          <div className="max-w-6xl mx-auto">
-            <div className="text-center mb-16">
-              <h2 className="text-4xl md:text-5xl font-bold tracking-tight">Built for Scale</h2>
-              <p className="mt-4 text-lg text-[#a5b0d0] max-w-xl mx-auto">
-                Precision tools designed for the complexities of modern textile manufacturing and global procurement.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-              {/* Feature 1 */}
-              <div className="bg-[#131b32]/70 backdrop-blur-xl border border-[#1f2a4a] p-8 rounded-3xl group hover:border-[#CC3CFE]/40 transition-all">
-                <div className="w-14 h-14 rounded-2xl bg-[#CC3CFE]/10 flex items-center justify-center mb-8 group-hover:bg-[#CC3CFE] group-hover:text-white transition-all text-[#CC3CFE]">
-                  <span className="text-3xl">📍</span>
+          <motion.div 
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.6, delay: 0.2 }}
+            className="relative lg:h-[600px] flex items-center justify-center"
+          >
+            {/* Mockup UI */}
+            <div className="w-full bg-white border border-slate-200 rounded-2xl shadow-2xl shadow-blue-900/5 overflow-hidden flex flex-col relative z-10">
+              <div className="h-12 border-b border-slate-100 bg-slate-50 flex items-center px-4 gap-2">
+                <div className="flex gap-1.5">
+                  <div className="w-3 h-3 rounded-full bg-slate-300" />
+                  <div className="w-3 h-3 rounded-full bg-slate-300" />
+                  <div className="w-3 h-3 rounded-full bg-slate-300" />
                 </div>
-                <h3 className="text-2xl font-semibold mb-4">Live Order Tracking</h3>
-                <p className="text-[#a5b0d0]">
-                  Monitor every stitch in real-time. Automated status updates directly from the factory floor to your buyer&apos;s dashboard.
-                </p>
               </div>
-
-              {/* Feature 2 */}
-              <div className="bg-[#131b32]/70 backdrop-blur-xl border border-[#1f2a4a] p-8 rounded-3xl group hover:border-[#20C3FC]/40 transition-all">
-                <div className="w-14 h-14 rounded-2xl bg-[#20C3FC]/10 flex items-center justify-center mb-8 group-hover:bg-[#20C3FC] group-hover:text-white transition-all text-[#20C3FC]">
-                  <span className="text-3xl">👥</span>
-                </div>
-                <h3 className="text-2xl font-semibold mb-4">Buyer Portal</h3>
-                <p className="text-[#a5b0d0]">
-                  A dedicated, white-labeled space for your clients to view order history, approve samples, and download documentation.
-                </p>
-              </div>
-
-              {/* Feature 3 */}
-              <div className="bg-[#131b32]/70 backdrop-blur-xl border border-[#1f2a4a] p-8 rounded-3xl group hover:border-[#ffba38]/40 transition-all">
-                <div className="w-14 h-14 rounded-2xl bg-[#ffba38]/10 flex items-center justify-center mb-8 group-hover:bg-[#ffba38] group-hover:text-white transition-all text-[#ffba38]">
-                  <span className="text-3xl">📦</span>
-                </div>
-                <h3 className="text-2xl font-semibold mb-4">Fabric Inventory</h3>
-                <p className="text-[#a5b0d0]">
-                  Comprehensive management for raw materials. Track rolls, dyes, and defects with surgical precision across multiple warehouses.
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Pricing Section */}
-        <section id="pricing" className="py-24 px-6 md:px-8">
-          <div className="max-w-6xl mx-auto">
-            <div className="text-center mb-16">
-              <h2 className="text-4xl md:text-5xl font-bold tracking-tight">Simple, Transparent Pricing</h2>
-              <p className="mt-4 text-lg text-[#a5b0d0] max-w-xl mx-auto">
-                Scale your production tracking from small boutiques to global enterprise networks.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-              {/* Starter */}
-              <div className="bg-[#131b32]/70 backdrop-blur-xl border border-[#1f2a4a] rounded-3xl p-8 flex flex-col">
-                <div className="mb-8">
-                  <span className="uppercase text-xs font-semibold tracking-widest text-[#a5b0d0]">Starter</span>
-                  <div className="flex items-baseline mt-3">
-                    <span className="text-5xl font-bold">$19</span>
-                    <span className="text-[#a5b0d0] ml-2">/mo</span>
+              <div className="p-6 bg-slate-50/50 flex-1">
+                {/* Order Card Mockup */}
+                <div className="bg-white border border-slate-200 rounded-xl p-5 mb-4 shadow-sm">
+                  <div className="flex justify-between items-start mb-6">
+                    <div>
+                      <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">PO Number</p>
+                      <h3 className="text-2xl font-bold text-slate-900">PO#3262</h3>
+                      <p className="text-sm text-slate-600 mt-1">ECOSTITCH · 1,500 pcs</p>
+                    </div>
+                    <div className="px-3 py-1 bg-emerald-50 text-emerald-600 rounded-full text-xs font-bold border border-emerald-100">
+                      ON TRACK
+                    </div>
                   </div>
-                  <p className="mt-3 text-[#a5b0d0]">Perfect for emerging brands.</p>
-                </div>
-
-                <ul className="space-y-4 mb-auto">
-                  <li className="flex items-center gap-3 text-sm">✅ Up to 5 active orders</li>
-                  <li className="flex items-center gap-3 text-sm">✅ Basic Fabric Inventory</li>
-                  <li className="flex items-center gap-3 text-sm">✅ Shared Buyer Portal</li>
-                  <li className="flex items-center gap-3 text-sm text-[#a5b0d0]/50">❌ API Access</li>
-                </ul>
-
-                <Link
-                  href="/sign-up"
-                  className="mt-10 block w-full py-4 text-center rounded-2xl border border-[#33415a] hover:bg-[#1f2a4a] font-semibold transition-all"
-                >
-                  Choose Plan
-                </Link>
-              </div>
-
-              {/* Growth - Popular */}
-              <div className="bg-[#131b32]/90 backdrop-blur-xl border border-[#CC3CFE] rounded-3xl p-8 flex flex-col relative scale-105 shadow-2xl shadow-[#CC3CFE]/20 z-10">
-                <div className="absolute -top-4 right-8 bg-gradient-to-r from-[#CC3CFE] to-[#7133D4] text-white text-xs font-semibold px-5 py-1 rounded-full">
-                  Most Popular
-                </div>
-
-                <div className="mb-8">
-                  <span className="uppercase text-xs font-semibold tracking-widest text-[#CC3CFE]">Growth</span>
-                  <div className="flex items-baseline mt-3">
-                    <span className="text-5xl font-bold">$39</span>
-                    <span className="text-[#a5b0d0] ml-2">/mo</span>
+                  
+                  <div className="space-y-4">
+                    <div>
+                      <div className="flex justify-between text-xs font-semibold mb-1.5">
+                        <span className="text-slate-700">Cutting</span>
+                        <span className="text-emerald-600">100%</span>
+                      </div>
+                      <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                        <div className="h-full bg-emerald-500 w-full" />
+                      </div>
+                    </div>
+                    <div>
+                      <div className="flex justify-between text-xs font-semibold mb-1.5">
+                        <span className="text-slate-700">Stitching</span>
+                        <span className="text-blue-600">65%</span>
+                      </div>
+                      <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                        <div className="h-full bg-blue-500 w-[65%]" />
+                      </div>
+                      <p className="text-[10px] text-slate-500 mt-1">975 / 1,500 units</p>
+                    </div>
                   </div>
-                  <p className="mt-3 text-[#a5b0d0]">Streamline your full operation.</p>
                 </div>
 
-                <ul className="space-y-4 mb-auto">
-                  <li className="flex items-center gap-3 text-sm">✅ Unlimited active orders</li>
-                  <li className="flex items-center gap-3 text-sm">✅ Advanced Inventory Management</li>
-                  <li className="flex items-center gap-3 text-sm">✅ Custom Branding for Portal</li>
-                  <li className="flex items-center gap-3 text-sm">✅ Priority Chat Support</li>
-                </ul>
-
-                <Link
-                  href="/sign-up"
-                  className="mt-10 block w-full py-4 text-center rounded-2xl bg-gradient-to-r from-[#CC3CFE] to-[#7133D4] text-white font-semibold hover:brightness-110 transition-all"
-                >
-                  Choose Plan
-                </Link>
-              </div>
-
-              {/* Scale */}
-              <div className="bg-[#131b32]/70 backdrop-blur-xl border border-[#1f2a4a] rounded-3xl p-8 flex flex-col">
-                <div className="mb-8">
-                  <span className="uppercase text-xs font-semibold tracking-widest text-[#a5b0d0]">Scale</span>
-                  <div className="flex items-baseline mt-3">
-                    <span className="text-5xl font-bold">$69</span>
-                    <span className="text-[#a5b0d0] ml-2">/mo</span>
+                {/* Buyer Portal Widget Mockup */}
+                <div className="bg-blue-900 rounded-xl p-5 shadow-lg relative overflow-hidden">
+                  <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500/20 rounded-full blur-2xl -mr-10 -mt-10" />
+                  <div className="flex items-center gap-3 relative z-10">
+                    <div className="w-10 h-10 rounded-full bg-blue-800 flex items-center justify-center">
+                      <Eye className="w-5 h-5 text-blue-200" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold text-white">Umar Farooq</p>
+                      <p className="text-xs text-blue-300 flex items-center gap-1.5 mt-0.5">
+                        <span className="relative flex h-2 w-2">
+                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                          <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                        </span>
+                        Viewing portal now
+                      </p>
+                    </div>
                   </div>
-                  <p className="mt-3 text-[#a5b0d0]">Enterprise-grade performance.</p>
                 </div>
-
-                <ul className="space-y-4 mb-auto">
-                  <li className="flex items-center gap-3 text-sm">✅ Multiple Warehouse Tracking</li>
-                  <li className="flex items-center gap-3 text-sm">✅ Full API access &amp; Webhooks</li>
-                  <li className="flex items-center gap-3 text-sm">✅ Dedicated Account Manager</li>
-                  <li className="flex items-center gap-3 text-sm">✅ Multi-currency invoicing</li>
-                </ul>
-
-                <Link
-                  href="/sign-up"
-                  className="mt-10 block w-full py-4 text-center rounded-2xl border border-[#33415a] hover:bg-[#1f2a4a] font-semibold transition-all"
-                >
-                  Choose Plan
-                </Link>
               </div>
             </div>
-          </div>
-        </section>
+            
+            {/* Decorative background elements */}
+            <div className="absolute -inset-4 bg-gradient-to-tr from-blue-100 to-blue-50 opacity-50 blur-2xl -z-10 rounded-[3rem]" />
+          </motion.div>
+        </div>
+      </section>
 
-        {/* CTA Section */}
-        <section className="py-24 px-6 md:px-8">
-          <div className="max-w-4xl mx-auto bg-[#131b32]/70 backdrop-blur-xl border border-[#CC3CFE]/30 rounded-[3rem] p-16 text-center relative overflow-hidden">
-            <div className="absolute -top-24 -left-24 w-64 h-64 bg-[#CC3CFE]/20 blur-[80px] rounded-full" />
-
-            <h2 className="text-4xl md:text-5xl font-bold tracking-tight mb-6">
-              Ready to modernize your production?
+      {/* ─── SECTION 3: PROBLEM STATEMENT ─── */}
+      <section className="py-24 bg-slate-50 border-y border-slate-200">
+        <div className="max-w-7xl mx-auto px-6">
+          <div className="text-center mb-16">
+            <h2 className="text-3xl md:text-4xl font-bold text-slate-900 tracking-tight">
+              Every Pakistani factory owner knows this problem
             </h2>
-            <p className="text-xl text-[#a5b0d0] mb-10 max-w-lg mx-auto">
-              Join 500+ global textile manufacturers who have ditched manual tracking for Threadline.
-            </p>
-
-            <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <Link
-                href={userId ? "/dashboard" : "/sign-up"}
-                className="px-10 py-4 rounded-2xl bg-gradient-to-r from-[#CC3CFE] to-[#7133D4] font-semibold text-lg text-white hover:scale-105 active:scale-95 transition-all"
-              >
-                Get Started for Free
-              </Link>
-              <button className="px-10 py-4 rounded-2xl border border-[#33415a] hover:bg-[#1f2a4a] font-semibold text-lg transition-all">
-                Book a Sales Call
-              </button>
-            </div>
           </div>
-        </section>
-      </main>
-
-      {/* Footer */}
-      <footer className="bg-[#0a1229] border-t border-[#1f2a4a] pt-20 pb-12 px-6 md:px-8">
-        <div className="max-w-6xl mx-auto">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-12 mb-16">
-            <div className="col-span-2">
-              <div className="flex items-center gap-3 mb-6">
-                <div className="w-8 h-8 bg-gradient-to-br from-[#CC3CFE] to-[#7133D4] rounded-lg flex items-center justify-center">
-                  <span className="text-white text-xl font-bold">T</span>
-                </div>
-                <span className="font-bold text-xl">Threadline Systems</span>
+          
+          <div className="grid md:grid-cols-3 gap-8">
+            <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
+              <div className="w-12 h-12 bg-red-50 text-red-500 rounded-xl flex items-center justify-center mb-6">
+                <MessageSquareX className="w-6 h-6" />
               </div>
-              <p className="text-[#a5b0d0] max-w-xs">
-                The definitive operating system for the textile industry. Revolutionizing fabric supply chains through data and transparency.
+              <h3 className="text-xl font-bold text-slate-900 mb-3">50+ "Any update?" messages per week</h3>
+              <p className="text-slate-600 leading-relaxed">
+                Your buyers message you every day asking for status. You stop production to reply. Then reply again. Then again.
               </p>
             </div>
+            
+            <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
+              <div className="w-12 h-12 bg-amber-50 text-amber-500 rounded-xl flex items-center justify-center mb-6">
+                <FileSpreadsheet className="w-6 h-6" />
+              </div>
+              <h3 className="text-xl font-bold text-slate-900 mb-3">Excel files no one can read in real time</h3>
+              <p className="text-slate-600 leading-relaxed">
+                Your order tracker is on your laptop. Your buyer is in New York. By the time they get an update, the numbers are already wrong.
+              </p>
+            </div>
+            
+            <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
+              <div className="w-12 h-12 bg-red-50 text-red-500 rounded-xl flex items-center justify-center mb-6">
+                <FileWarning className="w-6 h-6" />
+              </div>
+              <h3 className="text-xl font-bold text-slate-900 mb-3">No record when disputes happen</h3>
+              <p className="text-slate-600 leading-relaxed">
+                A shipment is late. Your buyer says you never told them. You have no proof of what you communicated or when.
+              </p>
+            </div>
+          </div>
+          
+          <div className="mt-16 text-center">
+            <p className="inline-flex px-6 py-3 bg-blue-50 text-blue-700 font-semibold rounded-full border border-blue-100">
+              Threadline solves all three. One platform. One link. Zero daily messages.
+            </p>
+          </div>
+        </div>
+      </section>
 
-            <div>
-              <h4 className="font-semibold mb-6 text-white">Company</h4>
-              <div className="space-y-4 text-sm text-[#a5b0d0]">
-                <p>Features</p>
-                <p>Pricing</p>
-                <p>Case Studies</p>
+      {/* ─── SECTION 4: HOW IT WORKS ─── */}
+      <section id="how-it-works" className="py-24 bg-white">
+        <div className="max-w-7xl mx-auto px-6">
+          <div className="text-center mb-16">
+            <h2 className="text-3xl md:text-4xl font-bold text-slate-900 tracking-tight mb-4">Up and running in 3 steps</h2>
+            <p className="text-lg text-slate-600">No IT department needed. No training required.</p>
+          </div>
+          
+          <div className="grid md:grid-cols-3 gap-12 relative">
+            {/* Desktop connecting line */}
+            <div className="hidden md:block absolute top-12 left-1/6 right-1/6 h-0.5 border-t-2 border-dashed border-blue-200 z-0" />
+            
+            <div className="relative z-10 text-center">
+              <div className="w-24 h-24 mx-auto bg-blue-50 border-4 border-white shadow-sm rounded-2xl flex items-center justify-center mb-6 text-blue-600 font-extrabold text-3xl">
+                01
+              </div>
+              <div className="w-12 h-12 mx-auto bg-blue-600 text-white rounded-full flex items-center justify-center -mt-12 mb-6 border-4 border-white shadow-sm">
+                <ClipboardList className="w-5 h-5" />
+              </div>
+              <h3 className="text-xl font-bold text-slate-900 mb-3">Import or enter your PO</h3>
+              <p className="text-slate-600">Upload your buyer's Excel PO file and Threadline auto-fills everything — styles, sizes, quantities, delivery terms. Or type it in manually.</p>
+            </div>
+            
+            <div className="relative z-10 text-center">
+              <div className="w-24 h-24 mx-auto bg-blue-50 border-4 border-white shadow-sm rounded-2xl flex items-center justify-center mb-6 text-blue-600 font-extrabold text-3xl">
+                02
+              </div>
+              <div className="w-12 h-12 mx-auto bg-blue-600 text-white rounded-full flex items-center justify-center -mt-12 mb-6 border-4 border-white shadow-sm">
+                <Activity className="w-5 h-5" />
+              </div>
+              <h3 className="text-xl font-bold text-slate-900 mb-3">Log production progress daily</h3>
+              <p className="text-slate-600">Your production manager updates how many units completed each stage — cutting, stitching, finishing. Takes 30 seconds. Works on any phone.</p>
+            </div>
+            
+            <div className="relative z-10 text-center">
+              <div className="w-24 h-24 mx-auto bg-blue-50 border-4 border-white shadow-sm rounded-2xl flex items-center justify-center mb-6 text-blue-600 font-extrabold text-3xl">
+                03
+              </div>
+              <div className="w-12 h-12 mx-auto bg-blue-600 text-white rounded-full flex items-center justify-center -mt-12 mb-6 border-4 border-white shadow-sm">
+                <Link2 className="w-5 h-5" />
+              </div>
+              <h3 className="text-xl font-bold text-slate-900 mb-3">Your buyer tracks it live</h3>
+              <p className="text-slate-600">One link sent to your buyer. They open it anytime and see exactly where their units are. No login. No app. No messages needed.</p>
+            </div>
+          </div>
+          
+          <div className="mt-20 max-w-3xl mx-auto bg-blue-50 border border-blue-100 rounded-2xl p-6 sm:p-8 text-center shadow-sm">
+            <p className="font-medium text-slate-700 leading-relaxed">
+              <strong className="text-blue-800">Real example:</strong> SMK Sons (Faisalabad) shipped PO#3262 for ECOSTITCH — 1,500 T-shirts across 9 production stages. Their US buyer tracked it live without a single status call.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* ─── SECTION 5: FEATURES ─── */}
+      <section id="features" className="py-24 bg-slate-50 border-y border-slate-200">
+        <div className="max-w-7xl mx-auto px-6">
+          <div className="text-center max-w-3xl mx-auto mb-16">
+            <h2 className="text-3xl md:text-4xl font-bold text-slate-900 tracking-tight mb-4">
+              Everything your factory needs to run export orders professionally
+            </h2>
+            <p className="text-lg text-slate-600">
+              Built specifically for knitwear and apparel. Not a generic project management tool.
+            </p>
+          </div>
+          
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
+            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+              <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center mb-4">
+                <Eye className="w-5 h-5" />
+              </div>
+              <h3 className="text-lg font-bold text-slate-900 mb-2">Live Buyer Portal</h3>
+              <p className="text-sm text-slate-600 leading-relaxed">Your buyer gets a private link showing real-time production progress per style, per stage. Updates the moment you log progress.</p>
+            </div>
+            
+            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+              <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center mb-4">
+                <BarChart3 className="w-5 h-5" />
+              </div>
+              <h3 className="text-lg font-bold text-slate-900 mb-2">Real Production Tracking</h3>
+              <p className="text-sm text-slate-600 leading-relaxed">Track 500 units in Cutting while 300 are already in Stitching. Because that's how production actually works — not one status for the whole order.</p>
+            </div>
+            
+            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+              <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center mb-4">
+                <Upload className="w-5 h-5" />
+              </div>
+              <h3 className="text-lg font-bold text-slate-900 mb-2">Import Buyer POs Instantly</h3>
+              <p className="text-sm text-slate-600 leading-relaxed">Upload your buyer's Excel PO and all styles, sizes, and quantities are auto-populated. No manual re-entry.</p>
+            </div>
+            
+            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+              <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center mb-4">
+                <Mail className="w-5 h-5" />
+              </div>
+              <h3 className="text-lg font-bold text-slate-900 mb-2">Buyers Get Notified Automatically</h3>
+              <p className="text-sm text-slate-600 leading-relaxed">When production progresses or deadlines change, your buyer gets an email update. You never need to message them manually again.</p>
+            </div>
+            
+            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+              <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center mb-4">
+                <Scissors className="w-5 h-5" />
+              </div>
+              <h3 className="text-lg font-bold text-slate-900 mb-2">Fabric Stock Alerts</h3>
+              <p className="text-sm text-slate-600 leading-relaxed">Track fabric by type, GSM, and color. Get alerted before you run out mid-production instead of after.</p>
+            </div>
+            
+            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+              <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center mb-4">
+                <Lock className="w-5 h-5" />
+              </div>
+              <h3 className="text-lg font-bold text-slate-900 mb-2">Complete Audit Trail</h3>
+              <p className="text-sm text-slate-600 leading-relaxed">Every stage update is logged with a timestamp and the name of who made it. Full paper trail for every dispute.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ─── SECTION 6: FOR BUYERS ─── */}
+      <section id="buyers" className="py-24 bg-white">
+        <div className="max-w-7xl mx-auto px-6">
+          <div className="bg-blue-900 rounded-3xl p-8 lg:p-16 flex flex-col lg:flex-row items-center gap-12 overflow-hidden shadow-2xl relative">
+            <div className="absolute top-0 right-0 w-96 h-96 bg-blue-600 opacity-20 blur-3xl rounded-full" />
+            
+            <div className="lg:w-1/2 relative z-10">
+              <span className="inline-block px-3 py-1 bg-white/10 text-white text-xs font-bold uppercase tracking-wider rounded-md mb-6 border border-white/20">
+                For Export Buyers
+              </span>
+              <h2 className="text-3xl md:text-4xl font-bold text-white tracking-tight mb-6">
+                Your Pakistani supplier's orders, visible in real time
+              </h2>
+              <p className="text-lg text-blue-200 mb-10 leading-relaxed">
+                No more chasing your Faisalabad factory for updates. One link, updated live, works on any device. Tell your supplier to use Threadline — you get access free.
+              </p>
+              <button className="bg-transparent border-2 border-white text-white hover:bg-white hover:text-blue-900 px-6 py-3 rounded-xl font-bold transition-colors">
+                Tell Your Supplier About Threadline
+              </button>
+            </div>
+            
+            <div className="lg:w-1/2 w-full max-w-sm mx-auto relative z-10">
+              {/* Phone Mockup */}
+              <div className="bg-slate-900 p-2 rounded-[2.5rem] shadow-2xl border-4 border-slate-800">
+                <div className="bg-white rounded-[2rem] h-[500px] overflow-hidden flex flex-col relative">
+                  <div className="h-6 bg-slate-100 border-b border-slate-200 flex justify-center items-center">
+                    <div className="w-16 h-1.5 bg-slate-300 rounded-full" />
+                  </div>
+                  <div className="p-4 flex-1">
+                    <div className="mb-4">
+                      <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">PO Number</p>
+                      <h4 className="text-xl font-black text-slate-900">PO#3262</h4>
+                    </div>
+                    <div className="border border-slate-200 rounded-xl p-3 mb-3">
+                      <div className="flex justify-between items-center mb-2">
+                        <span className="text-xs font-bold text-slate-900">Mens Basic Tee</span>
+                        <span className="text-xs font-bold text-blue-600">65%</span>
+                      </div>
+                      <div className="h-1.5 bg-slate-100 rounded-full w-full mb-2">
+                        <div className="h-full bg-blue-500 w-[65%] rounded-full" />
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <div className="w-2 h-2 rounded-full bg-emerald-500" />
+                        <span className="text-[10px] text-slate-500">Stitching: 975 completed</span>
+                      </div>
+                    </div>
+                    <div className="border border-slate-200 rounded-xl p-3">
+                      <div className="flex justify-between items-center mb-2">
+                        <span className="text-xs font-bold text-slate-900">Womens Polo</span>
+                        <span className="text-xs font-bold text-emerald-500">100%</span>
+                      </div>
+                      <div className="h-1.5 bg-slate-100 rounded-full w-full mb-2">
+                        <div className="h-full bg-emerald-500 w-full rounded-full" />
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <div className="w-2 h-2 rounded-full bg-emerald-500" />
+                        <span className="text-[10px] text-slate-500">Shipped: 500 units</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
+            
+          </div>
+        </div>
+      </section>
 
+      {/* ─── SECTION 7: WHAT FACTORIES TRACK ─── */}
+      <section className="py-24 bg-white border-t border-slate-200">
+        <div className="max-w-7xl mx-auto px-6">
+          <div className="text-center mb-16">
+            <h2 className="text-3xl md:text-4xl font-bold text-slate-900 tracking-tight">Built around real knitwear production</h2>
+          </div>
+          
+          <div className="grid md:grid-cols-2 gap-16 items-center">
+            {/* Left: Pipeline */}
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-8 relative">
+              <div className="absolute top-8 bottom-8 left-[3.25rem] w-0.5 bg-slate-200" />
+              <ul className="space-y-6 relative z-10">
+                {[
+                  { i: "🧶", t: "Yarn Inspection" },
+                  { i: "✂️", t: "Cutting", active: true },
+                  { i: "🖨️", t: "Printing / Embroidery", active: true },
+                  { i: "🧵", t: "Stitching", active: true },
+                  { i: "🫧", t: "Washing" },
+                  { i: "👕", t: "Finishing" },
+                  { i: "✅", t: "QC & AQL Audit" },
+                  { i: "📦", t: "Packing" },
+                  { i: "🚢", t: "Shipped" },
+                ].map((item, idx) => (
+                  <li key={idx} className="flex items-center gap-4">
+                    <div className={`w-10 h-10 rounded-full flex items-center justify-center text-lg shadow-sm border ${item.active ? 'bg-blue-600 border-blue-700 text-white z-10 shadow-blue-500/30' : 'bg-white border-slate-200'}`}>
+                      {item.i}
+                    </div>
+                    <span className={`font-semibold ${item.active ? 'text-blue-700' : 'text-slate-600'}`}>{item.t}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-8 text-xs text-slate-500 text-center italic">
+                * Stages are fully customizable — add, remove, or rename for your factory
+              </p>
+            </div>
+            
+            {/* Right: Text */}
             <div>
-              <h4 className="font-semibold mb-6 text-white">Support</h4>
-              <div className="space-y-4 text-sm text-[#a5b0d0]">
-                <p>Help Center</p>
-                <p>Privacy</p>
-                <p>Terms</p>
+              <h3 className="text-3xl font-bold text-slate-900 mb-6">Every factory is different. Threadline adapts.</h3>
+              <p className="text-lg text-slate-600 leading-relaxed mb-10">
+                Cut & sew T-shirts go through different stages than fully fashioned sweaters. Threadline lets you define your own production pipeline. Your stages, your order, your workflow.
+              </p>
+              
+              <div className="space-y-4">
+                <div className="flex items-center gap-4 bg-white border border-slate-200 p-4 rounded-xl shadow-sm">
+                  <div className="w-2 h-10 bg-blue-500 rounded-full" />
+                  <p className="font-semibold text-slate-800">9 default stages for cut & sew</p>
+                </div>
+                <div className="flex items-center gap-4 bg-white border border-slate-200 p-4 rounded-xl shadow-sm">
+                  <div className="w-2 h-10 bg-emerald-500 rounded-full" />
+                  <p className="font-semibold text-slate-800">12 stages for fully fashioned knitwear</p>
+                </div>
+                <div className="flex items-center gap-4 bg-white border border-slate-200 p-4 rounded-xl shadow-sm">
+                  <div className="w-2 h-10 bg-purple-500 rounded-full" />
+                  <p className="font-semibold text-slate-800">Fully customizable for any garment type</p>
+                </div>
               </div>
             </div>
           </div>
+        </div>
+      </section>
 
-          <div className="pt-8 border-t border-[#1f2a4a] flex flex-col md:flex-row justify-between items-center gap-6 text-sm text-[#a5b0d0]">
-            <p>© {new Date().getFullYear()} Threadline Systems. All rights reserved.</p>
-            <div className="flex gap-8">
-              <span className="hover:text-white cursor-pointer transition-colors">Privacy Policy</span>
-              <span className="hover:text-white cursor-pointer transition-colors">Cookie Settings</span>
+      {/* ─── SECTION 8: PRICING ─── */}
+      <section id="pricing" className="py-24 bg-slate-50 border-y border-slate-200">
+        <div className="max-w-7xl mx-auto px-6">
+          <div className="text-center mb-12">
+            <h2 className="text-3xl md:text-4xl font-bold text-slate-900 tracking-tight mb-4">
+              Simple pricing. No tiers. No confusion.
+            </h2>
+            <p className="text-lg text-slate-600">
+              One plan that includes everything. Cancel anytime.
+            </p>
+          </div>
+          
+          <div className="max-w-md mx-auto bg-white rounded-3xl border border-blue-200 shadow-xl overflow-hidden relative">
+            <div className="absolute top-0 inset-x-0 h-2 bg-blue-600" />
+            <div className="p-8 sm:p-10 text-center border-b border-slate-100">
+              <h3 className="text-blue-600 font-bold uppercase tracking-widest text-sm mb-4">Pro</h3>
+              <div className="flex items-baseline justify-center gap-1 mb-2">
+                <span className="text-6xl font-extrabold text-slate-900 tracking-tight">$99</span>
+                <span className="text-lg text-slate-500 font-medium">/month</span>
+              </div>
+              <p className="text-sm text-slate-500 font-medium">14-day free trial — no credit card required</p>
             </div>
+            <div className="p-8 sm:p-10 bg-slate-50/50">
+              <ul className="space-y-4 mb-10 text-slate-700 text-sm font-medium">
+                <li className="flex items-center gap-3"><CheckCircle2 className="w-5 h-5 text-blue-600" /> Unlimited active orders</li>
+                <li className="flex items-center gap-3"><CheckCircle2 className="w-5 h-5 text-blue-600" /> Unlimited team members</li>
+                <li className="flex items-center gap-3"><CheckCircle2 className="w-5 h-5 text-blue-600" /> Unlimited buyer portal invites</li>
+                <li className="flex items-center gap-3"><CheckCircle2 className="w-5 h-5 text-blue-600" /> Excel / PO import</li>
+                <li className="flex items-center gap-3"><CheckCircle2 className="w-5 h-5 text-blue-600" /> Fabric inventory & stock alerts</li>
+                <li className="flex items-center gap-3"><CheckCircle2 className="w-5 h-5 text-blue-600" /> Real-time buyer portal updates</li>
+                <li className="flex items-center gap-3"><CheckCircle2 className="w-5 h-5 text-blue-600" /> Automatic buyer email notifications</li>
+                <li className="flex items-center gap-3"><CheckCircle2 className="w-5 h-5 text-blue-600" /> Production progress tracking</li>
+                <li className="flex items-center gap-3"><CheckCircle2 className="w-5 h-5 text-blue-600" /> Custom production pipeline stages</li>
+                <li className="flex items-center gap-3"><CheckCircle2 className="w-5 h-5 text-blue-600" /> Full audit trail</li>
+                <li className="flex items-center gap-3"><CheckCircle2 className="w-5 h-5 text-blue-600" /> Email support</li>
+              </ul>
+              <Link href="/sign-up" className="block w-full py-4 text-center bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-md transition-colors text-lg">
+                Start 14-Day Free Trial
+              </Link>
+              <p className="text-center text-xs text-slate-500 mt-4">Then $99/month. Cancel anytime.</p>
+            </div>
+          </div>
+          
+          <div className="mt-16 max-w-4xl mx-auto grid md:grid-cols-3 gap-8">
+            <div className="text-center">
+              <h4 className="font-bold text-slate-900 mb-2">Is my data safe?</h4>
+              <p className="text-sm text-slate-600">Hosted on Supabase with row-level security. Your data is isolated.</p>
+            </div>
+            <div className="text-center">
+              <h4 className="font-bold text-slate-900 mb-2">Can I cancel?</h4>
+              <p className="text-sm text-slate-600">Yes, any time. Your data is preserved if you ever return.</p>
+            </div>
+            <div className="text-center">
+              <h4 className="font-bold text-slate-900 mb-2">Do buyers need accounts?</h4>
+              <p className="text-sm text-slate-600">No. They get a link. Nothing to install, no passwords to remember.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ─── SECTION 9: FAQ ─── */}
+      <section className="py-24 bg-white">
+        <div className="max-w-3xl mx-auto px-6">
+          <h2 className="text-3xl font-bold text-slate-900 tracking-tight mb-10 text-center">
+            Frequently asked questions
+          </h2>
+          
+          <div className="border-t border-slate-200">
+            <FAQItem 
+              q="Is Threadline available in Pakistan?" 
+              a="Yes. Threadline is built specifically for Pakistani textile factories. Payments are processed through LemonSqueezy which supports Pakistani bank accounts and international cards. Billing is in USD." 
+            />
+            <FAQItem 
+              q="Do my buyers need to create an account?" 
+              a="No. Buyers receive a private link by email. They click it and immediately see live production progress — no signup, no app download, no login." 
+            />
+            <FAQItem 
+              q="How is this different from WhatsApp?" 
+              a="WhatsApp is one-to-one messaging. Threadline gives your buyer a live dashboard that updates automatically every time you log progress. You stop answering messages because the buyer already has the answer before they ask." 
+            />
+            <FAQItem 
+              q="Can I import my existing Excel PO files?" 
+              a="Yes. Upload your buyer's Excel PO and Threadline reads the styles, sizes, quantities, and delivery terms automatically. We've tuned the parser for common Pakistani buying house PO formats." 
+            />
+            <FAQItem 
+              q="What if my factory uses different production stages?" 
+              a="Threadline's production pipeline is fully customizable. Add stages like 'Yarn Inspection' or 'Embroidery' or remove stages you don't use. You can also choose from three preset templates: Cut & Sew, Fully Fashioned Knitwear, or Woven Apparel." 
+            />
+            <FAQItem 
+              q="What happens after the 14-day trial?" 
+              a="You'll be prompted to enter a payment method to continue. If you don't, your dashboard locks but your data is preserved. You can reactivate at any time and everything is exactly as you left it." 
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* ─── SECTION 10: FINAL CTA ─── */}
+      <section className="py-24 bg-blue-900 text-center px-6">
+        <div className="max-w-3xl mx-auto">
+          <h2 className="text-4xl font-bold text-white tracking-tight mb-6">
+            Start tracking your orders like a professional factory
+          </h2>
+          <p className="text-xl text-blue-200 mb-10">
+            14-day free trial. No credit card. Setup in 10 minutes.
+          </p>
+          <div className="flex flex-col sm:flex-row justify-center gap-4">
+            <Link href="/sign-up" className="bg-white text-blue-900 px-8 py-4 rounded-xl text-lg font-bold hover:bg-blue-50 transition-colors shadow-lg">
+              Start Free Trial
+            </Link>
+            <button className="bg-transparent border-2 border-blue-400 text-white px-8 py-4 rounded-xl text-lg font-bold hover:bg-blue-800 transition-colors">
+              See a Live Demo
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* ─── SECTION 11: FOOTER ─── */}
+      <footer className="bg-slate-50 border-t border-slate-200 pt-16 pb-8">
+        <div className="max-w-7xl mx-auto px-6">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-12 mb-16">
+            <div className="col-span-2 md:col-span-1">
+              <span className="text-2xl font-extrabold text-blue-800 tracking-tight block mb-4">Threadline</span>
+              <p className="text-sm text-slate-500 mb-6 max-w-xs">
+                Production tracking for Pakistani textile exports.
+              </p>
+              <div className="flex gap-4">
+                <a href="#" className="w-8 h-8 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center hover:bg-blue-100 hover:text-blue-600 transition-colors">
+                  in
+                </a>
+              </div>
+            </div>
+            
+            <div>
+              <h4 className="font-bold text-slate-900 mb-4">Product</h4>
+              <ul className="space-y-3 text-sm text-slate-600">
+                <li><a href="#features" className="hover:text-blue-600">Features</a></li>
+                <li><a href="#how-it-works" className="hover:text-blue-600">How It Works</a></li>
+                <li><a href="#pricing" className="hover:text-blue-600">Pricing</a></li>
+                <li><a href="#" className="hover:text-blue-600">Changelog</a></li>
+              </ul>
+            </div>
+            
+            <div>
+              <h4 className="font-bold text-slate-900 mb-4">Support</h4>
+              <ul className="space-y-3 text-sm text-slate-600">
+                <li><a href="#" className="hover:text-blue-600">Help Center</a></li>
+                <li><a href="#" className="hover:text-blue-600">Contact</a></li>
+                <li><a href="#" className="hover:text-blue-600">Status</a></li>
+              </ul>
+            </div>
+            
+            <div>
+              <h4 className="font-bold text-slate-900 mb-4">Company</h4>
+              <ul className="space-y-3 text-sm text-slate-600">
+                <li><a href="#" className="hover:text-blue-600">About</a></li>
+                <li><a href="#" className="hover:text-blue-600">Privacy Policy</a></li>
+                <li><a href="#" className="hover:text-blue-600">Terms of Service</a></li>
+              </ul>
+            </div>
+          </div>
+          
+          <div className="border-t border-slate-200 pt-8 flex flex-col md:flex-row justify-between items-center gap-4">
+            <p className="text-sm text-slate-500">© 2026 Threadline. Built in Faisalabad, Pakistan.</p>
           </div>
         </div>
       </footer>
+      
     </div>
   );
+}
+
+// Temporary icon component for Play since it's not exported directly as PlayIcon in this exact form by lucide-react sometimes
+function PlayIcon(props: any) {
+  return (
+    <svg
+      {...props}
+      xmlns="http://www.w3.org/2000/svg"
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <polygon points="5 3 19 12 5 21 5 3" />
+    </svg>
+  )
 }

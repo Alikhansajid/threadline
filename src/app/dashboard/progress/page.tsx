@@ -60,8 +60,8 @@ export default async function GarmentProgressPage() {
   return (
     <div className="space-y-6 max-w-[1600px] mx-auto w-full h-[calc(100vh-8rem)] flex flex-col">
       <div>
-        <h2 className="text-3xl font-bold text-[#dbe1ff] tracking-tight">Garment Progress</h2>
-        <p className="text-[#d5c0d6] mt-1">
+        <h2 className="text-3xl font-bold text-slate-900 tracking-tight">Garment Progress</h2>
+        <p className="text-slate-600 mt-1">
           Track production stages and report yield output in real-time.
         </p>
       </div>

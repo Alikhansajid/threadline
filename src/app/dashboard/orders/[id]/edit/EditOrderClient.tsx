@@ -51,9 +51,9 @@ const INCOTERMS_OPTIONS = ["FOB", "CIF", "EXW", "CFR", "DDP", "FCA", "Custom"];
 // ─── Small shared input class ─────────────────────────────────────────────────
 
 const inputCls =
-  "w-full px-3 py-2.5 bg-[#081027] border border-[#1A2340] rounded-lg text-[#D9E0FA] placeholder-[#3d4a6b] focus:outline-none focus:ring-1 focus:ring-[#CC3CFE] focus:border-[#CC3CFE] text-sm transition-colors";
+  "w-full px-3 py-2.5 bg-white border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-sm transition-colors";
 
-const labelCls = "block text-xs font-semibold uppercase tracking-wider text-[#7F89AC] mb-1.5";
+const labelCls = "block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5";
 
 // ─── Excel Import (SheetJS lazy loaded) ──────────────────────────────────────
 
@@ -352,22 +352,22 @@ export default function EditOrderClient({ initialOrder, hasProgress }: { initial
       {/* Back */}
       <Link
         href="/dashboard/orders"
-        className="inline-flex items-center gap-2 text-[#7F89AC] hover:text-white transition-colors text-sm mb-6"
+        className="inline-flex items-center gap-2 text-slate-500 hover:text-slate-900 transition-colors text-sm mb-6"
       >
         <ArrowLeft className="h-4 w-4" />
         Back to Orders
       </Link>
 
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-white">Edit Order {initialOrder.poNumber}</h1>
-        <p className="text-[#7F89AC] text-sm mt-1">
+        <h1 className="text-2xl font-bold text-slate-900">Edit Order {initialOrder.poNumber}</h1>
+        <p className="text-slate-500 text-sm mt-1">
           Update order details below.{hasProgress ? " Style details are locked after production progress." : ""}
         </p>
       </div>
 
       {error && (
-        <div className="rounded-lg bg-rose-500/10 border border-rose-500/30 p-4 mb-6">
-          <p className="text-sm font-medium text-[#F43F5E]">{error}</p>
+        <div className="rounded-lg bg-red-50 border border-red-200 p-4 mb-6">
+          <p className="text-sm font-medium text-red-600">{error}</p>
         </div>
       )}
 
@@ -376,12 +376,12 @@ export default function EditOrderClient({ initialOrder, hasProgress }: { initial
         {/* ══════════════════════════════════════════════════════
             SECTION 1 — Order Header Parameters
         ════════════════════════════════════════════════════════ */}
-        <div className="bg-[#0A1739] border border-[#1A2340] rounded-2xl p-6 space-y-6">
-          <div className="flex items-center gap-3 border-b border-[#1A2340] pb-4">
-            <span className="flex items-center justify-center w-7 h-7 rounded-full bg-[#CC3CFE]/20 text-[#CC3CFE] text-xs font-bold shrink-0">
+        <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-6 shadow-sm">
+          <div className="flex items-center gap-3 border-b border-slate-200 pb-4">
+            <span className="flex items-center justify-center w-7 h-7 rounded-full bg-blue-50 text-blue-600 text-xs font-bold shrink-0">
               1
             </span>
-            <h2 className="text-base font-bold text-[#D9E0FA] uppercase tracking-wider">
+            <h2 className="text-base font-bold text-slate-900 uppercase tracking-wider">
               Order Header Parameters
             </h2>
           </div>
@@ -390,7 +390,7 @@ export default function EditOrderClient({ initialOrder, hasProgress }: { initial
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className={labelCls}>
-                Buyer Company Name <span className="text-[#CC3CFE]">*</span>
+                Buyer Company Name <span className="text-red-500">*</span>
               </label>
               <input
                 type="text"
@@ -403,7 +403,7 @@ export default function EditOrderClient({ initialOrder, hasProgress }: { initial
             </div>
             <div>
               <label className={labelCls}>
-                Buyer Representative <span className="text-[#CC3CFE]">*</span>
+                Buyer Representative <span className="text-red-500">*</span>
               </label>
               <input
                 type="text"
@@ -416,7 +416,7 @@ export default function EditOrderClient({ initialOrder, hasProgress }: { initial
             </div>
             <div>
               <label className={labelCls}>
-                PO Number <span className="text-[#CC3CFE]">*</span>
+                PO Number <span className="text-red-500">*</span>
               </label>
               <input
                 type="text"
@@ -433,14 +433,14 @@ export default function EditOrderClient({ initialOrder, hasProgress }: { initial
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className={labelCls}>
-                Delivery Deadline <span className="text-[#CC3CFE]">*</span>
+                Delivery Deadline <span className="text-red-500">*</span>
               </label>
               <input
                 type="date"
                 required
                 value={deadline}
                 onChange={(e) => setDeadline(e.target.value)}
-                className={`${inputCls} [color-scheme:dark]`}
+                className={inputCls}
               />
             </div>
             <div>
@@ -517,12 +517,12 @@ export default function EditOrderClient({ initialOrder, hasProgress }: { initial
             </div>
             <div>
               <label className={labelCls}>Calculated Total Quantity</label>
-              <div className="flex items-center gap-2 px-3 py-2.5 bg-[#0d1b3e] border border-[#1A2340] rounded-lg">
-                <span className="text-white font-bold text-base tabular-nums">
+              <div className="flex items-center gap-2 px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-lg">
+                <span className="text-slate-900 font-bold text-base tabular-nums">
                   {grandTotal.toLocaleString()}
                 </span>
-                <span className="text-[#7F89AC] text-xs">pcs</span>
-                <span className="ml-auto bg-[#CC3CFE]/15 text-[#CC3CFE] text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
+                <span className="text-slate-500 text-xs">pcs</span>
+                <span className="ml-auto bg-blue-50 text-blue-600 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
                   Standard Unit: PCS
                 </span>
               </div>
@@ -543,10 +543,10 @@ export default function EditOrderClient({ initialOrder, hasProgress }: { initial
           )}
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <span className="flex items-center justify-center w-7 h-7 rounded-full bg-[#CC3CFE]/20 text-[#CC3CFE] text-xs font-bold shrink-0">
+              <span className="flex items-center justify-center w-7 h-7 rounded-full bg-blue-50 text-blue-600 text-xs font-bold shrink-0">
                 2
               </span>
-              <h2 className="text-base font-bold text-[#D9E0FA] uppercase tracking-wider">
+              <h2 className="text-base font-bold text-slate-900 uppercase tracking-wider">
                 Style Line Items &amp; Size Breakdowns
               </h2>
             </div>
@@ -565,7 +565,7 @@ export default function EditOrderClient({ initialOrder, hasProgress }: { initial
               {limits.excelImport ? (
                 <label
                   htmlFor="excel-import"
-                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[#1A2340] bg-[#0A1739] text-[#7F89AC] hover:text-[#D9E0FA] hover:border-[#CC3CFE]/40 text-xs font-medium cursor-pointer transition-colors"
+                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-slate-900 hover:border-blue-400 text-xs font-medium cursor-pointer transition-colors"
                 >
                   {importLoading ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -582,12 +582,12 @@ export default function EditOrderClient({ initialOrder, hasProgress }: { initial
                       router.push("/dashboard/billing");
                     }
                   }}
-                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[#1A2340] bg-[#0A1739] text-[#7F89AC] opacity-80 hover:opacity-100 text-xs font-medium transition-colors cursor-pointer"
-                  title="Excel import is available on Growth and Scale plans"
+                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-400 opacity-80 hover:opacity-100 text-xs font-medium transition-colors cursor-pointer"
+                  title="Excel import is available on the Pro plan"
                 >
-                  <Lock className="w-3.5 h-3.5 text-[#FDB62A]" />
+                  <Lock className="w-3.5 h-3.5 text-amber-500" />
                   Import from Excel
-                  <span className="ml-1 bg-[#FDB62A]/20 text-[#FDB62A] px-1.5 py-0.5 rounded text-[9px] uppercase font-bold tracking-wider">Growth+</span>
+                  <span className="ml-1 bg-amber-50 text-amber-600 px-1.5 py-0.5 rounded text-[9px] uppercase font-bold tracking-wider">Pro</span>
                 </button>
               )}
             </div>
@@ -597,18 +597,18 @@ export default function EditOrderClient({ initialOrder, hasProgress }: { initial
           {styles.map((style, styleIdx) => (
             <div
               key={styleIdx}
-              className="bg-[#0A1739] border border-[#1A2340] rounded-2xl p-6 space-y-5 relative"
+              className="bg-white border border-slate-200 rounded-2xl p-6 space-y-5 relative shadow-sm"
             >
               {/* Card Header */}
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-widest text-[#CC3CFE]">
+                <span className="text-xs font-bold uppercase tracking-widest text-blue-600">
                   Style #{styleIdx + 1} Specifications
                 </span>
                 {styles.length > 1 && !hasProgress && (
                   <button
                     type="button"
                     onClick={() => removeStyle(styleIdx)}
-                    className="inline-flex items-center gap-1 text-xs text-[#7F89AC] hover:text-rose-400 transition-colors border border-[#1A2340] hover:border-rose-400/40 px-2.5 py-1 rounded-md"
+                    className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-red-500 transition-colors border border-slate-200 hover:border-red-300 px-2.5 py-1 rounded-md"
                   >
                     <X className="w-3 h-3" />
                     Remove Style
@@ -620,7 +620,7 @@ export default function EditOrderClient({ initialOrder, hasProgress }: { initial
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                 <div>
                   <label className={labelCls}>
-                    Item Code <span className="text-[#CC3CFE]">*</span>
+                    Item Code <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
@@ -634,7 +634,7 @@ export default function EditOrderClient({ initialOrder, hasProgress }: { initial
                 </div>
                 <div>
                   <label className={labelCls}>
-                    Product Name <span className="text-[#CC3CFE]">*</span>
+                    Product Name <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
@@ -711,14 +711,14 @@ export default function EditOrderClient({ initialOrder, hasProgress }: { initial
               </div>
 
               {/* Size Breakdown */}
-              <div className="bg-[#06102a] border border-[#1A2340] rounded-xl p-4 space-y-3">
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-widest text-[#7F89AC]">
+                  <span className="text-xs font-bold uppercase tracking-widest text-slate-500">
                     Size Breakdown
                   </span>
-                  <span className="text-xs text-[#7F89AC]">
+                  <span className="text-xs text-slate-500">
                     Style #{styleIdx + 1} Total:{" "}
-                    <span className="text-[#D9E0FA] font-semibold tabular-nums">
+                    <span className="text-slate-900 font-semibold tabular-nums">
                       {styleTotals[styleIdx].toLocaleString()} pcs
                     </span>
                   </span>
@@ -733,9 +733,9 @@ export default function EditOrderClient({ initialOrder, hasProgress }: { initial
                         value={sizeRow.label}
                         onChange={(e) => updateSizeRow(styleIdx, sizeIdx, "label", e.target.value)}
                         placeholder="Size"
-                        className="w-24 px-3 py-2 bg-[#081027] border border-[#1A2340] rounded-lg text-[#D9E0FA] placeholder-[#3d4a6b] focus:outline-none focus:ring-1 focus:ring-[#CC3CFE] text-sm font-medium text-center disabled:opacity-50"
+                        className="w-24 px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-sm font-medium text-center disabled:opacity-50"
                       />
-                      <span className="text-[#3d4a6b] text-lg font-light">×</span>
+                      <span className="text-slate-400 text-lg font-light">×</span>
                       <input
                         type="number"
                         disabled={hasProgress}
@@ -743,13 +743,13 @@ export default function EditOrderClient({ initialOrder, hasProgress }: { initial
                         onChange={(e) => updateSizeRow(styleIdx, sizeIdx, "quantity", e.target.value)}
                         placeholder="Qty"
                         min={0}
-                        className="flex-1 px-3 py-2 bg-[#081027] border border-[#1A2340] rounded-lg text-[#D9E0FA] placeholder-[#3d4a6b] focus:outline-none focus:ring-1 focus:ring-[#CC3CFE] text-sm tabular-nums disabled:opacity-50"
+                        className="flex-1 px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-sm tabular-nums disabled:opacity-50"
                       />
                       <button
                         type="button"
                         onClick={() => removeSizeRow(styleIdx, sizeIdx)}
                         disabled={hasProgress || style.sizes.length === 1}
-                        className="w-8 h-8 flex items-center justify-center rounded-lg text-[#7F89AC] hover:text-rose-400 hover:bg-rose-400/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                        className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -761,7 +761,7 @@ export default function EditOrderClient({ initialOrder, hasProgress }: { initial
                   <button
                     type="button"
                     onClick={() => addSizeRow(styleIdx)}
-                    className="text-xs text-[#CC3CFE] hover:text-[#aa22dd] font-medium flex items-center gap-1 transition-colors"
+                    className="text-xs text-blue-600 hover:text-blue-800 font-medium flex items-center gap-1 transition-colors"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     Add Size Row
@@ -776,7 +776,7 @@ export default function EditOrderClient({ initialOrder, hasProgress }: { initial
             <button
               type="button"
               onClick={addStyle}
-              className="w-full py-3.5 border-2 border-dashed border-[#1A2340] hover:border-[#CC3CFE]/40 text-[#7F89AC] hover:text-[#CC3CFE] rounded-2xl text-sm font-medium flex items-center justify-center gap-2 transition-colors"
+              className="w-full py-3.5 border-2 border-dashed border-slate-200 hover:border-blue-400 text-slate-500 hover:text-blue-600 rounded-2xl text-sm font-medium flex items-center justify-center gap-2 transition-colors"
             >
               <Plus className="w-4 h-4" />
               Add Another Style Card
@@ -788,7 +788,7 @@ export default function EditOrderClient({ initialOrder, hasProgress }: { initial
         <button
           type="submit"
           disabled={loading}
-          className="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#CC3CFE] to-[#7133D4] text-white font-semibold hover:opacity-95 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#CC3CFE] disabled:opacity-50 transition-all flex items-center justify-center gap-2 shadow-lg shadow-[#CC3CFE]/20 text-sm"
+          className="w-full py-3.5 rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 transition-all flex items-center justify-center gap-2 shadow-sm text-sm"
         >
           {loading ? (
             <>
@@ -803,45 +803,45 @@ export default function EditOrderClient({ initialOrder, hasProgress }: { initial
 
       {/* ── Excel Preview Modal ── */}
       {showPreview && previewData && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="bg-[#0A1739] border border-[#1A2340] rounded-2xl p-6 w-full max-w-lg shadow-2xl space-y-5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 w-full max-w-lg shadow-xl space-y-5">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-white">Excel Import Preview</h3>
+              <h3 className="text-base font-bold text-slate-900">Excel Import Preview</h3>
               <button
                 onClick={() => setShowPreview(false)}
-                className="w-8 h-8 flex items-center justify-center rounded-lg text-[#7F89AC] hover:text-white hover:bg-white/10 transition-colors"
+                className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="text-xs text-[#7F89AC] space-y-2 bg-[#06102a] rounded-xl p-4 max-h-72 overflow-y-auto">
+            <div className="text-xs text-slate-500 space-y-2 bg-slate-50 rounded-xl p-4 max-h-72 overflow-y-auto">
               {previewData.buyerName && (
-                <p><span className="text-[#D9E0FA]">Buyer:</span> {previewData.buyerName}</p>
+                <p><span className="text-slate-900">Buyer:</span> {previewData.buyerName}</p>
               )}
               {previewData.buyerRepresentative && (
-                <p><span className="text-[#D9E0FA]">Rep:</span> {previewData.buyerRepresentative}</p>
+                <p><span className="text-slate-900">Rep:</span> {previewData.buyerRepresentative}</p>
               )}
               {previewData.poNumber && (
-                <p><span className="text-[#D9E0FA]">PO#:</span> {previewData.poNumber}</p>
+                <p><span className="text-slate-900">PO#:</span> {previewData.poNumber}</p>
               )}
               {previewData.deadline && (
-                <p><span className="text-[#D9E0FA]">Deadline:</span> {previewData.deadline}</p>
+                <p><span className="text-slate-900">Deadline:</span> {previewData.deadline}</p>
               )}
               {previewData.paymentTerms && (
-                <p><span className="text-[#D9E0FA]">Payment Terms:</span> {previewData.paymentTerms}</p>
+                <p><span className="text-slate-900">Payment Terms:</span> {previewData.paymentTerms}</p>
               )}
               {previewData.incoterms && (
-                <p><span className="text-[#D9E0FA]">Incoterms:</span> {previewData.incoterms}</p>
+                <p><span className="text-slate-900">Incoterms:</span> {previewData.incoterms}</p>
               )}
               {previewData.portOfLoading && (
-                <p><span className="text-[#D9E0FA]">Port:</span> {previewData.portOfLoading}</p>
+                <p><span className="text-slate-900">Port:</span> {previewData.portOfLoading}</p>
               )}
-              <div className="border-t border-[#1A2340] pt-2 mt-2">
-                <p className="text-[#D9E0FA] font-semibold mb-1">{previewData.styles.length} style(s) detected:</p>
+              <div className="border-t border-slate-200 pt-2 mt-2">
+                <p className="text-slate-900 font-semibold mb-1">{previewData.styles.length} style(s) detected:</p>
                 {previewData.styles.map((s, i) => (
                   <div key={i} className="mb-1">
-                    <span className="text-[#CC3CFE]">#{i + 1}</span> {s.itemCode} — {s.styleName} (
+                    <span className="text-blue-600">#{i + 1}</span> {s.itemCode} — {s.styleName} (
                     {s.sizes.reduce((a, b) => a + b.quantity, 0).toLocaleString()} pcs)
                   </div>
                 ))}
@@ -851,13 +851,13 @@ export default function EditOrderClient({ initialOrder, hasProgress }: { initial
             <div className="flex gap-3">
               <button
                 onClick={() => setShowPreview(false)}
-                className="flex-1 py-2.5 rounded-lg border border-[#1A2340] text-[#7F89AC] hover:text-white text-sm font-medium transition-colors"
+                className="flex-1 py-2.5 rounded-lg border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-50 text-sm font-medium transition-colors"
               >
                 Cancel
               </button>
               <button
                 onClick={confirmImport}
-                className="flex-1 py-2.5 rounded-lg bg-gradient-to-r from-[#CC3CFE] to-[#7133D4] text-white text-sm font-semibold hover:opacity-95 transition-opacity"
+                className="flex-1 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-colors"
               >
                 Confirm Import
               </button>

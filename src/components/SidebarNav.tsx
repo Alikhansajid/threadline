@@ -28,10 +28,10 @@ export default function SidebarNav() {
           <Link
             key={item.href}
             href={item.href}
-            className={`flex items-center px-6 py-3 gap-4 rounded-full transition-transform duration-200 scale-95 active:scale-90 ${
+            className={`flex items-center px-6 py-3 gap-4 transition-all duration-200 border-l-4 ${
               isActive
-                ? "bg-gradient-to-r from-[#CC3CFE] to-[#7133D4] text-white shadow-lg font-semibold"
-                : "text-[#d5c0d6] hover:text-[#dbe1ff] hover:bg-[#2c344c]/50"
+                ? "bg-blue-50 text-blue-600 font-semibold border-blue-600"
+                : "text-slate-500 hover:text-slate-700 hover:bg-slate-100 border-transparent"
             }`}
           >
             <span

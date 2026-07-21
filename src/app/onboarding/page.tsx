@@ -70,38 +70,38 @@ export default function OnboardingPage() {
   // Show a loading state while checking for existing org
   if (checking) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#081027]">
+      <div className="flex min-h-screen items-center justify-center bg-slate-50">
         <div className="flex flex-col items-center gap-3">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#CC3CFE] border-t-transparent" />
-          <p className="text-sm text-[#7F89AC]">Checking your account...</p>
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
+          <p className="text-sm text-slate-500">Checking your account...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#081027] px-4 py-12 sm:px-6 lg:px-8 relative">
+    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12 sm:px-6 lg:px-8 relative">
       <div className="absolute top-4 right-4">
         <SignOutButton redirectUrl="/sign-in">
-          <button className="text-sm text-[#7F89AC] hover:text-[#dbe1ff] flex items-center gap-2 transition-colors">
+          <button className="text-sm text-slate-500 hover:text-slate-900 flex items-center gap-2 transition-colors">
             <LogOut className="h-4 w-4" />
             Sign Out
           </button>
         </SignOutButton>
       </div>
-      <div className="w-full max-w-md space-y-8 bg-[#0A1739] p-8 rounded-2xl border border-[#0A1330] shadow-2xl">
+      <div className="w-full max-w-md space-y-8 bg-white p-8 rounded-2xl border border-slate-200 shadow-xl">
         <div className="text-center">
-          <h2 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-[#CC3CFE] to-[#7133D4] bg-clip-text text-transparent">
+          <h2 className="text-3xl font-extrabold tracking-tight text-slate-900">
             Welcome to Threadline
           </h2>
-          <p className="mt-2 text-sm text-[#7F89AC]">
+          <p className="mt-2 text-sm text-slate-500">
             Let's set up your factory profile to get started.
           </p>
         </div>
 
         {error && (
-          <div className="rounded-md bg-rose-500/10 border border-rose-500/30 p-4">
-            <p className="text-sm font-medium text-[#F43F5E]">{error}</p>
+          <div className="rounded-md bg-red-50 border border-red-200 p-4">
+            <p className="text-sm font-medium text-red-600">{error}</p>
           </div>
         )}
 
@@ -110,7 +110,7 @@ export default function OnboardingPage() {
             <div>
               <label
                 htmlFor="name"
-                className="block text-sm font-medium text-[#D9E0FA]"
+                className="block text-sm font-medium text-slate-700"
               >
                 Factory / Organization Name
               </label>
@@ -120,14 +120,14 @@ export default function OnboardingPage() {
                 type="text"
                 required
                 placeholder="e.g., SMK Sons Fabrics"
-                className="mt-1 block w-full px-3 py-2 bg-[#081027] border border-[#0A1330] rounded-md text-[#D9E0FA] placeholder-[#555] focus:outline-none focus:ring-1 focus:ring-[#CC3CFE] focus:border-[#CC3CFE] sm:text-sm"
+                className="mt-1 block w-full px-3 py-2 bg-white border border-slate-300 rounded-md text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 sm:text-sm shadow-sm"
               />
             </div>
 
             <div>
               <label
                 htmlFor="location"
-                className="block text-sm font-medium text-[#D9E0FA]"
+                className="block text-sm font-medium text-slate-700"
               >
                 Location
               </label>
@@ -137,14 +137,14 @@ export default function OnboardingPage() {
                 type="text"
                 required
                 placeholder="e.g., Sialkot, Pakistan"
-                className="mt-1 block w-full px-3 py-2 bg-[#081027] border border-[#0A1330] rounded-md text-[#D9E0FA] placeholder-[#555] focus:outline-none focus:ring-1 focus:ring-[#CC3CFE] focus:border-[#CC3CFE] sm:text-sm"
+                className="mt-1 block w-full px-3 py-2 bg-white border border-slate-300 rounded-md text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 sm:text-sm shadow-sm"
               />
             </div>
 
             <div>
               <label
                 htmlFor="productType"
-                className="block text-sm font-medium text-[#D9E0FA]"
+                className="block text-sm font-medium text-slate-700"
               >
                 Primary Product Type
               </label>
@@ -154,7 +154,7 @@ export default function OnboardingPage() {
                 type="text"
                 required
                 placeholder="e.g., Knitwear & Apparel"
-                className="mt-1 block w-full px-3 py-2 bg-[#081027] border border-[#0A1330] rounded-md text-[#D9E0FA] placeholder-[#555] focus:outline-none focus:ring-1 focus:ring-[#CC3CFE] focus:border-[#CC3CFE] sm:text-sm"
+                className="mt-1 block w-full px-3 py-2 bg-white border border-slate-300 rounded-md text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 sm:text-sm shadow-sm"
               />
             </div>
           </div>
@@ -163,7 +163,7 @@ export default function OnboardingPage() {
             <button
               type="submit"
               disabled={loading}
-              className="group relative w-full flex justify-center items-center gap-2 py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-gradient-to-r from-[#CC3CFE] to-[#7133D4] hover:opacity-95 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#CC3CFE] disabled:opacity-50 transition-opacity"
+              className="group relative w-full flex justify-center items-center gap-2 py-2.5 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 transition-colors shadow-sm"
             >
               {loading && <Loader2 className="h-4 w-4 animate-spin" />}
               {loading ? "Creating workspace..." : "Complete Setup"}
