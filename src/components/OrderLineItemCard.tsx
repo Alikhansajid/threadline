@@ -2,31 +2,41 @@
 
 import { useState } from "react";
 import { LogProgressModal } from "./LogProgressModal";
-import { PlusCircle, Info, ArrowRight } from "lucide-react";
-import { STAGE_ORDER } from "@/lib/stage-order";
+import { PlusCircle } from "lucide-react";
 
-export function OrderLineItemCard({ orderId, lineItem, readOnly = false }: { orderId: string; lineItem: any; readOnly?: boolean }) {
+interface ProductionStage {
+  id: string;
+  name: string;
+  color: string;
+  sequence: number;
+  isFinal: boolean;
+}
+
+export function OrderLineItemCard({ orderId, lineItem, stages, readOnly = false }: { orderId: string; lineItem: any; stages: ProductionStage[]; readOnly?: boolean }) {
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  // Calculate cumulative by stage
+  // Calculate cumulative by stage ID
   const cumulative: Record<string, number> = {};
-  STAGE_ORDER.forEach(s => cumulative[s] = 0);
+  stages.forEach(s => cumulative[s.id] = 0);
 
   lineItem.stageProgress.forEach((log: any) => {
-    cumulative[log.stage] += log.quantity;
+    if (cumulative[log.orderStageId] !== undefined) {
+      cumulative[log.orderStageId] += log.quantity;
+    }
   });
 
-  const getUnitsAtStage = (stage: string, index: number) => {
-    const nextStage = STAGE_ORDER[index + 1];
-    const currentCumulative = cumulative[stage];
-    const nextCumulative = nextStage ? cumulative[nextStage] : 0;
+  const getUnitsAtStage = (stageId: string, index: number) => {
+    const nextStage = stages[index + 1];
+    const currentCumulative = cumulative[stageId] || 0;
+    const nextCumulative = nextStage ? cumulative[nextStage.id] || 0 : 0;
     return Math.max(0, currentCumulative - nextCumulative);
   };
 
-  const shippedQty = cumulative["SHIPPED"];
+  const finalStage = stages.find(s => s.isFinal);
+  const shippedQty = finalStage ? cumulative[finalStage.id] || 0 : 0;
   const isCompleted = shippedQty >= lineItem.totalQty;
 
-  const totalActive = STAGE_ORDER.reduce((sum, stage, index) => sum + getUnitsAtStage(stage, index), 0);
+  const totalActive = stages.reduce((sum, stage, index) => sum + getUnitsAtStage(stage.id, index), 0);
   const sourcingUnits = Math.max(0, lineItem.totalQty - totalActive);
 
   return (
@@ -59,16 +69,16 @@ export function OrderLineItemCard({ orderId, lineItem, readOnly = false }: { ord
       </div>
 
       {/* Breakdown */}
-      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-2">
+      <div className={`grid grid-cols-2 md:grid-cols-4 gap-2 ${stages.length > 6 ? "lg:grid-cols-8" : `lg:grid-cols-${stages.length + 1}`}`}>
         <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex flex-col items-center text-center">
           <span className="text-[10px] font-medium text-slate-500 mb-1">Sourcing</span>
           <span className="text-sm font-bold text-slate-600">{sourcingUnits}</span>
         </div>
-        {STAGE_ORDER.map((stage, i) => {
-          const units = getUnitsAtStage(stage, i);
+        {stages.map((stage, i) => {
+          const units = getUnitsAtStage(stage.id, i);
           return (
-            <div key={stage} className={`p-3 rounded-xl border flex flex-col items-center text-center transition-colors ${units > 0 ? "bg-blue-50 border-blue-200" : "bg-slate-50 border-slate-200"}`}>
-              <span className={`text-[10px] font-medium mb-1 truncate w-full ${units > 0 ? "text-blue-800" : "text-slate-500"}`}>{stage.replace("_", " ")}</span>
+            <div key={stage.id} className={`p-3 rounded-xl border flex flex-col items-center text-center transition-colors ${units > 0 ? "bg-blue-50 border-blue-200" : "bg-slate-50 border-slate-200"}`}>
+              <span className={`text-[10px] font-medium mb-1 truncate w-full ${units > 0 ? "text-blue-800" : "text-slate-500"}`}>{stage.name}</span>
               <span className={`text-sm font-bold ${units > 0 ? "text-blue-600" : "text-slate-400"}`}>{units}</span>
             </div>
           );

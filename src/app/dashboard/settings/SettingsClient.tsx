@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { updateOrganization, removeMember } from "@/app/actions/settings";
-import { Building2, Users, Loader2, Save, Trash2, Mail, Shield, User, CheckCircle2, AlertCircle } from "lucide-react";
+import { updateOrganization, removeMember, resendInvitation, cancelInviteAction, inviteMember } from "@/app/actions/settings";
+import { Building2, Users, Loader2, Save, Trash2, Mail, Shield, User, CheckCircle2, AlertCircle, RefreshCw, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 export default function SettingsClient({ 
@@ -22,14 +22,15 @@ export default function SettingsClient({
 
   // Profile State
   const [name, setName] = useState(organization.name);
-  const [location, setLocation] = useState(organization.location);
-  const [productType, setProductType] = useState(organization.productType);
+  const [location, setLocation] = useState(organization.location || "");
+  const [productType, setProductType] = useState(organization.productType || "");
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileMessage, setProfileMessage] = useState<{type: "success" | "error", text: string} | null>(null);
 
   // Members State
   const [removingId, setRemovingId] = useState<string | null>(null);
-  const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [resendingId, setResendingId] = useState<string | null>(null);
   
   // Invite Modal State
   const [showInviteModal, setShowInviteModal] = useState(false);
@@ -70,19 +71,31 @@ export default function SettingsClient({
     setRemovingId(null);
   };
 
-  const handleRevokeInvitation = async (invitationId: string) => {
-    if (!isOwner || !confirm("Are you sure you want to revoke this invitation?")) return;
+  const handleCancelInvitation = async (inviteId: string) => {
+    if (!isOwner || !confirm("Are you sure you want to cancel this invitation?")) return;
 
-    setRevokingId(invitationId);
-    const { revokeInvitation } = await import("@/app/actions/settings");
-    const result = await revokeInvitation(invitationId);
-    
+    setCancellingId(inviteId);
+    const result = await cancelInviteAction(inviteId);
     if (result.error) {
       alert(result.error);
     } else {
       router.refresh();
     }
-    setRevokingId(null);
+    setCancellingId(null);
+  };
+
+  const handleResendInvitation = async (inviteId: string, email: string) => {
+    if (!isOwner) return;
+
+    setResendingId(inviteId);
+    const result = await resendInvitation(inviteId);
+    if (result.error) {
+      alert(result.error);
+    } else {
+      alert(`Invitation resent to ${email}`);
+      router.refresh();
+    }
+    setResendingId(null);
   };
 
   const handleInvite = async (e: React.FormEvent) => {
@@ -97,7 +110,6 @@ export default function SettingsClient({
       return;
     }
 
-    const { inviteMember } = await import("@/app/actions/settings");
     const result = await inviteMember(inviteEmail, inviteRole);
 
     if (result.error) {
@@ -106,8 +118,10 @@ export default function SettingsClient({
       setInviteMessage({ type: "success", text: `Invitation sent to ${inviteEmail}` });
       setInviteEmail("");
       router.refresh();
-      // Optional: hide modal after success delay
-      setTimeout(() => setShowInviteModal(false), 2000);
+      setTimeout(() => {
+        setShowInviteModal(false);
+        setInviteMessage(null);
+      }, 1500);
     }
     setInviting(false);
   };
@@ -115,14 +129,14 @@ export default function SettingsClient({
   return (
     <div className="space-y-8 pb-20">
       {/* Organization Profile */}
-      <div className="bg-[#171f36] rounded-2xl border border-white/5 overflow-hidden shadow-lg">
-        <div className="p-6 border-b border-white/5 bg-[#222941]/50 flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-[#CC3CFE]/10 text-[#CC3CFE]">
+      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+        <div className="p-6 border-b border-slate-200 bg-slate-50 flex items-center gap-3">
+          <div className="p-2 rounded-lg bg-blue-50 text-blue-600">
             <Building2 className="h-5 w-5" />
           </div>
           <div>
-            <h3 className="font-bold text-[#dbe1ff] text-lg">Organization Profile</h3>
-            <p className="text-xs text-[#d5c0d6]">Basic information about your factory.</p>
+            <h3 className="font-bold text-slate-900 text-lg">Organization Profile</h3>
+            <p className="text-xs text-slate-500">Basic information about your factory workspace.</p>
           </div>
         </div>
 
@@ -131,8 +145,8 @@ export default function SettingsClient({
             {profileMessage && (
               <div className={`p-3 rounded-lg border text-sm font-medium ${
                 profileMessage.type === "error" 
-                  ? "bg-rose-500/10 border-rose-500/20 text-rose-400"
-                  : "bg-green-500/10 border-green-500/20 text-green-400"
+                  ? "bg-red-50 border-red-200 text-red-600"
+                  : "bg-emerald-50 border-emerald-200 text-emerald-600"
               }`}>
                 {profileMessage.text}
               </div>
@@ -140,50 +154,57 @@ export default function SettingsClient({
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-2">
-                <label className="text-sm font-medium text-[#d5c0d6]">Organization Name</label>
+                <label className="text-sm font-medium text-slate-700">Organization Name</label>
                 <input 
                   type="text" 
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   disabled={!isOwner}
-                  className="w-full px-4 py-2.5 bg-[#0A1330] border border-white/5 rounded-xl text-[#dbe1ff] focus:outline-none focus:ring-1 focus:ring-[#CC3CFE] disabled:opacity-50"
+                  className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 disabled:opacity-50 text-sm"
                   required
                 />
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium text-[#d5c0d6]">Location</label>
+                <label className="text-sm font-medium text-slate-700">Location</label>
                 <input 
                   type="text" 
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
                   disabled={!isOwner}
-                  className="w-full px-4 py-2.5 bg-[#0A1330] border border-white/5 rounded-xl text-[#dbe1ff] focus:outline-none focus:ring-1 focus:ring-[#CC3CFE] disabled:opacity-50"
+                  className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 disabled:opacity-50 text-sm"
                   required
                 />
               </div>
               <div className="space-y-2 md:col-span-2">
-                <label className="text-sm font-medium text-[#d5c0d6]">Primary Product Type</label>
+                <label className="text-sm font-medium text-slate-700">Primary Product Type</label>
                 <input 
                   type="text" 
                   value={productType}
                   onChange={(e) => setProductType(e.target.value)}
                   disabled={!isOwner}
-                  className="w-full px-4 py-2.5 bg-[#0A1330] border border-white/5 rounded-xl text-[#dbe1ff] focus:outline-none focus:ring-1 focus:ring-[#CC3CFE] disabled:opacity-50"
+                  className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 disabled:opacity-50 text-sm"
                   required
                 />
               </div>
             </div>
 
             {isOwner && (
-              <div className="pt-2">
+              <div className="pt-2 flex items-center justify-between border-t border-slate-100 pt-4">
                 <button 
                   type="submit"
                   disabled={savingProfile}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-[#CC3CFE] to-[#7133D4] text-white rounded-xl font-semibold hover:opacity-90 transition-opacity disabled:opacity-50"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 text-white rounded-xl font-semibold hover:bg-blue-700 transition-colors disabled:opacity-50 text-sm shadow-sm"
                 >
                   {savingProfile ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                   Save Changes
                 </button>
+
+                <a
+                  href="/dashboard/settings/stages"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 border border-slate-200 bg-slate-50 text-slate-700 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 rounded-xl text-xs font-semibold transition-colors"
+                >
+                  Manage Master Stage Library &rarr;
+                </a>
               </div>
             )}
           </form>
@@ -192,84 +213,80 @@ export default function SettingsClient({
 
       {/* Team Members - Only shown to Owners */}
       {isOwner && (
-        <div className="bg-[#171f36] rounded-2xl border border-white/5 overflow-hidden shadow-lg">
-          <div className="p-6 border-b border-white/5 bg-[#222941]/50 flex items-center justify-between">
+        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+          <div className="p-6 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-[#20C3FC]/10 text-[#20C3FC]">
+              <div className="p-2 rounded-lg bg-blue-50 text-blue-600">
                 <Users className="h-5 w-5" />
               </div>
               <div>
-                <h3 className="font-bold text-[#dbe1ff] text-lg">Team Members</h3>
-                <p className="text-xs text-[#d5c0d6]">Manage who has access to your workspace.</p>
+                <h3 className="font-bold text-slate-900 text-lg">Team Members</h3>
+                <p className="text-xs text-slate-500">Manage access and role permissions for your factory team.</p>
               </div>
             </div>
             <button 
               onClick={() => setShowInviteModal(true)}
-              className="px-4 py-2 bg-gradient-to-r from-[#CC3CFE] to-[#7133D4] text-white rounded-lg text-sm font-semibold hover:opacity-90 transition-opacity"
+              className="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 transition-colors shadow-sm"
             >
               Invite Member
             </button>
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-[#131b32] border-b border-white/5">
+            <table className="w-full text-left text-sm min-w-[640px]">
+              <thead className="bg-slate-50 border-b border-slate-200">
                 <tr>
-                  <th className="px-6 py-4 font-semibold text-[#d5c0d6] uppercase tracking-wider text-xs">User</th>
-                  <th className="px-6 py-4 font-semibold text-[#d5c0d6] uppercase tracking-wider text-xs">Status</th>
-                  <th className="px-6 py-4 font-semibold text-[#d5c0d6] uppercase tracking-wider text-xs">Role</th>
-                  <th className="px-6 py-4 font-semibold text-[#d5c0d6] uppercase tracking-wider text-xs text-right">Actions</th>
+                  <th className="px-6 py-4 font-semibold text-slate-500 uppercase tracking-wider text-xs">User</th>
+                  <th className="px-6 py-4 font-semibold text-slate-500 uppercase tracking-wider text-xs">Joined</th>
+                  <th className="px-6 py-4 font-semibold text-slate-500 uppercase tracking-wider text-xs">Role</th>
+                  <th className="px-6 py-4 font-semibold text-slate-500 uppercase tracking-wider text-xs text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/5">
+              <tbody className="divide-y divide-slate-100">
                 {/* Active Members */}
                 {memberships.map((m) => {
                   const isMe = m.clerkUserId === currentUserId;
                   return (
-                    <tr key={m.id} className="hover:bg-white/[0.02] transition-colors">
+                    <tr key={m.id} className="hover:bg-slate-50/50 transition-colors">
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
-                          <div className="h-10 w-10 rounded-full bg-[#2c344c] flex items-center justify-center text-[#dbe1ff]">
+                          <div className="h-10 w-10 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
                             <User className="h-5 w-5" />
                           </div>
                           <div>
-                            <p className="font-bold text-[#dbe1ff] flex items-center gap-2">
+                            <p className="font-bold text-slate-900 flex items-center gap-2">
                               {m.name}
-                              {isMe && <span className="text-[10px] bg-white/10 px-2 py-0.5 rounded-full font-normal">You</span>}
+                              {isMe && <span className="text-[10px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full font-normal">You</span>}
                             </p>
-                            <p className="text-xs text-[#7F89AC] flex items-center gap-1 mt-0.5">
+                            <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
                               <Mail className="h-3 w-3" />
                               {m.email}
                             </p>
                           </div>
                         </div>
                       </td>
-                      <td className="px-6 py-4">
-                        <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-green-500/10 text-green-400">
-                          {m.status}
-                        </span>
+                      <td className="px-6 py-4 text-xs text-slate-400">
+                        {m.createdAt ? new Date(m.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—"}
                       </td>
                       <td className="px-6 py-4">
-                        <div className="flex items-center gap-2">
-                          {m.role === "OWNER" ? (
-                            <>
-                              <Shield className="h-4 w-4 text-[#CC3CFE]" />
-                              <span className="font-semibold text-[#CC3CFE]">Owner</span>
-                            </>
-                          ) : (
-                            <>
-                              <User className="h-4 w-4 text-[#20C3FC]" />
-                              <span className="text-[#20C3FC]">Production Manager</span>
-                            </>
-                          )}
-                        </div>
+                        {m.role === "OWNER" ? (
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-600 text-white shadow-sm">
+                            <Shield className="h-3.5 w-3.5" />
+                            Owner
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-blue-50 text-blue-800 border border-blue-100">
+                            <User className="h-3.5 w-3.5" />
+                            Production Manager
+                          </span>
+                        )}
                       </td>
                       <td className="px-6 py-4 text-right">
                         {!isMe && (
                           <button
                             onClick={() => handleRemoveMember(m.id)}
                             disabled={removingId === m.id}
-                            className="p-2 text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors disabled:opacity-50"
+                            className="p-2 text-red-500 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-50"
                             title="Remove Member"
                           >
                             {removingId === m.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
@@ -280,71 +297,93 @@ export default function SettingsClient({
                   );
                 })}
                 
-                {/* Pending Invitations */}
-                {(pendingInvitations || []).map((inv: any) => (
-                  <tr key={inv.id} className="hover:bg-white/[0.02] transition-colors opacity-70">
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-3">
-                        <div className="h-10 w-10 rounded-full border border-dashed border-[#3d4a6b] flex items-center justify-center text-[#7F89AC]">
-                          <User className="h-5 w-5" />
-                        </div>
-                        <div>
-                          <p className="font-bold text-[#7F89AC] italic">Awaiting Acceptance</p>
-                          <p className="text-xs text-[#7F89AC] flex items-center gap-1 mt-0.5">
-                            <Mail className="h-3 w-3" />
-                            {inv.email}
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                        {inv.status}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-2">
-                        {inv.role === "OWNER" ? (
-                          <>
-                            <Shield className="h-4 w-4 text-[#CC3CFE]" />
-                            <span className="font-semibold text-[#CC3CFE]">Owner</span>
-                          </>
-                        ) : (
-                          <>
-                            <User className="h-4 w-4 text-[#20C3FC]" />
-                            <span className="text-[#20C3FC]">Production Manager</span>
-                          </>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 text-right">
-                      <button
-                        onClick={() => handleRevokeInvitation(inv.id)}
-                        disabled={revokingId === inv.id}
-                        className="px-3 py-1.5 text-xs border border-rose-500/30 text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors disabled:opacity-50"
-                      >
-                        {revokingId === inv.id ? "Revoking..." : "Cancel Invite"}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
               </tbody>
             </table>
           </div>
+
+          {/* Pending Invitations Table */}
+          {pendingInvitations && pendingInvitations.length > 0 && (
+            <>
+              <div className="px-6 py-3 border-t border-slate-100 bg-amber-50/40 flex items-center gap-2">
+                <Mail className="h-4 w-4 text-amber-600" />
+                <span className="text-sm font-semibold text-amber-800">
+                  {pendingInvitations.length} Pending Invitation{pendingInvitations.length !== 1 ? "s" : ""}
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm min-w-[640px]">
+                  <thead className="bg-amber-50/60 border-b border-amber-100">
+                    <tr>
+                      <th className="px-6 py-3 font-semibold text-amber-700 uppercase tracking-wider text-xs">Invited Email</th>
+                      <th className="px-6 py-3 font-semibold text-amber-700 uppercase tracking-wider text-xs">Sent</th>
+                      <th className="px-6 py-3 font-semibold text-amber-700 uppercase tracking-wider text-xs">Expires</th>
+                      <th className="px-6 py-3 font-semibold text-amber-700 uppercase tracking-wider text-xs">Role</th>
+                      <th className="px-6 py-3 font-semibold text-amber-700 uppercase tracking-wider text-xs text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-amber-50">
+                    {pendingInvitations.map((inv: any) => (
+                      <tr key={inv.id} className="hover:bg-amber-50/30 transition-colors">
+                        <td className="px-6 py-4">
+                          <div className="flex items-center gap-2">
+                            <div className="h-8 w-8 rounded-full border border-dashed border-slate-300 flex items-center justify-center text-slate-400">
+                              <Mail className="h-4 w-4" />
+                            </div>
+                            <span className="text-sm text-slate-700 font-medium">{inv.email}</span>
+                          </div>
+                        </td>
+                        <td className="px-6 py-4 text-xs text-slate-400">
+                          {inv.createdAt ? new Date(inv.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "—"}
+                        </td>
+                        <td className="px-6 py-4 text-xs text-amber-700 font-medium">
+                          {inv.expiresAt ? new Date(inv.expiresAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—"}
+                        </td>
+                        <td className="px-6 py-4">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-blue-50 text-blue-800 border border-blue-100">
+                            <User className="h-3.5 w-3.5" />
+                            {inv.role === "OWNER" ? "Owner" : "Production Manager"}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4 text-right">
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              onClick={() => handleResendInvitation(inv.id, inv.email)}
+                              disabled={resendingId === inv.id}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs border border-slate-200 bg-white text-slate-600 hover:text-blue-600 hover:border-blue-300 rounded-lg transition-colors disabled:opacity-50"
+                            >
+                              <RefreshCw className={`h-3 w-3 ${resendingId === inv.id ? "animate-spin" : ""}`} />
+                              Resend
+                            </button>
+                            <button
+                              onClick={() => handleCancelInvitation(inv.id)}
+                              disabled={cancellingId === inv.id}
+                              className="px-2.5 py-1 text-xs border border-red-200 bg-white text-red-600 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-50"
+                            >
+                              {cancellingId === inv.id ? "Cancelling..." : "Cancel"}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
         </div>
       )}
 
       {/* Invite Modal */}
       {showInviteModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div className="bg-[#171f36] border border-white/10 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden">
-            <div className="p-6 border-b border-white/5 flex items-center justify-between">
-              <h3 className="font-bold text-[#dbe1ff] text-xl">Invite Team Member</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-md shadow-xl overflow-hidden">
+            <div className="p-6 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+              <h3 className="font-bold text-slate-900 text-xl">Invite Team Member</h3>
               <button 
                 onClick={() => setShowInviteModal(false)}
-                className="text-[#7F89AC] hover:text-white"
+                className="text-slate-400 hover:text-slate-700"
               >
-                &times;
+                <X className="h-5 w-5" />
               </button>
             </div>
             
@@ -352,57 +391,56 @@ export default function SettingsClient({
               {inviteMessage && (
                 <div className={`p-3 rounded-lg border text-sm font-medium flex items-center gap-2 ${
                   inviteMessage.type === "error" 
-                    ? "bg-rose-500/10 border-rose-500/20 text-rose-400"
-                    : "bg-green-500/10 border-green-500/20 text-green-400"
+                    ? "bg-red-50 border-red-200 text-red-600"
+                    : "bg-emerald-50 border-emerald-200 text-emerald-600"
                 }`}>
                   {inviteMessage.type === "error" ? (
-                    <AlertCircle className="h-4 w-4" />
+                    <AlertCircle className="h-4 w-4 shrink-0" />
                   ) : (
-                    <CheckCircle2 className="h-4 w-4" />
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
                   )}
                   {inviteMessage.text}
                 </div>
               )}
               
               <div className="space-y-2">
-                <label className="text-sm font-medium text-[#d5c0d6]">Email Address</label>
+                <label className="text-sm font-medium text-slate-700">Email Address *</label>
                 <input 
                   type="email" 
                   value={inviteEmail}
                   onChange={(e) => setInviteEmail(e.target.value)}
-                  placeholder="colleague@example.com"
-                  className="w-full px-4 py-2.5 bg-[#0A1330] border border-white/5 rounded-xl text-[#dbe1ff] focus:outline-none focus:ring-1 focus:ring-[#CC3CFE]"
+                  placeholder="colleague@factory.com"
+                  className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-sm"
                   required
                 />
               </div>
               
               <div className="space-y-2">
-                <label className="text-sm font-medium text-[#d5c0d6]">Role</label>
+                <label className="text-sm font-medium text-slate-700">Role</label>
                 <select 
                   value={inviteRole}
                   onChange={(e) => setInviteRole(e.target.value as "OWNER" | "PRODUCTION_MANAGER")}
-                  className="w-full px-4 py-2.5 bg-[#0A1330] border border-white/5 rounded-xl text-[#dbe1ff] focus:outline-none focus:ring-1 focus:ring-[#CC3CFE]"
+                  className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-sm"
                 >
                   <option value="PRODUCTION_MANAGER">Production Manager</option>
-                  <option value="OWNER">Owner</option>
                 </select>
-                <p className="text-xs text-[#7F89AC] mt-1">
-                  {inviteRole === "OWNER" ? "Owners have full access, including billing and team management." : "Production Managers can log progress but cannot manage settings or billing."}
+                <p className="text-xs text-slate-500 mt-1">
+                  Production Managers can manage export orders, log progress, and track fabric inventory.
                 </p>
               </div>
               
-              <div className="pt-4 flex justify-end gap-3">
+              <div className="pt-4 flex justify-end gap-3 border-t border-slate-100">
                 <button 
                   type="button"
                   onClick={() => setShowInviteModal(false)}
-                  className="px-4 py-2 rounded-xl text-[#dbe1ff] hover:bg-white/5 font-medium transition-colors"
+                  className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-medium text-sm transition-colors"
                 >
                   Cancel
                 </button>
                 <button 
                   type="submit"
                   disabled={inviting}
-                  className="inline-flex items-center gap-2 px-5 py-2 bg-gradient-to-r from-[#CC3CFE] to-[#7133D4] text-white rounded-xl font-semibold hover:opacity-90 transition-opacity disabled:opacity-50 pointer-events-auto"
+                  className="inline-flex items-center gap-2 px-5 py-2 bg-blue-600 text-white rounded-xl font-semibold hover:bg-blue-700 transition-colors disabled:opacity-50 text-sm shadow-sm"
                 >
                   {inviting && <Loader2 className="h-4 w-4 animate-spin" />}
                   {inviting ? "Sending invitation..." : "Send Invitation"}

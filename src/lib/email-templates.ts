@@ -299,3 +299,44 @@ export function orderUpdatedEmail(params: {
 
   return { subject, html: body };
 }
+
+// ─── Template 5 — Team Invite ──────────────────────────────────────────────────
+
+export function teamInviteEmail(params: {
+  ownerName: string;
+  factoryName: string;
+  acceptUrl: string;
+}): { subject: string; html: string } {
+  const { ownerName, factoryName, acceptUrl } = params;
+
+  const subject = `${ownerName} added you to ${factoryName} on Threadline`;
+
+  const body = emailWrapper(`
+    ${header(factoryName)}
+    <tr>
+      <td style="background-color:#0d1635;padding:36px 36px 28px;">
+        <p style="margin:0 0 20px;font-size:15px;color:#d5c0d6;line-height:1.7;">Hi there,</p>
+        <p style="margin:0 0 20px;font-size:15px;color:#d5c0d6;line-height:1.7;">
+          <strong style="color:#ffffff;">${escapeHtml(ownerName)}</strong> has added you as a Production Manager at <strong style="color:#ffffff;">${escapeHtml(factoryName)}</strong> on Threadline.
+        </p>
+        <p style="margin:0 0 12px;font-size:14px;color:#d5c0d6;line-height:1.7;">
+          As a Production Manager, you can:
+        </p>
+        <ul style="margin:0 0 24px;padding-left:20px;font-size:14px;color:#dbe1ff;line-height:1.8;">
+          <li>✓ Create and track export orders</li>
+          <li>✓ Log production progress for each stage</li>
+          <li>✓ Manage fabric inventory</li>
+        </ul>
+        <p style="margin:0 0 20px;font-size:14px;color:#d5c0d6;line-height:1.7;">
+          Click below to set up your account and get started:
+        </p>
+        ${ctaButton(`Join ${escapeHtml(factoryName)} &rarr;`, acceptUrl)}
+        <p style="margin:24px 0 0;font-size:12px;color:#7F89AC;text-align:center;">Once you sign up, you'll go directly to the dashboard &mdash; no setup needed.</p>
+      </td>
+    </tr>
+    ${footer(factoryName)}
+  `);
+
+  return { subject, html: body };
+}
+

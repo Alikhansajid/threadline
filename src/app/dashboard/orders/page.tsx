@@ -24,7 +24,7 @@ export default async function OrdersPage() {
     where: { organizationId: organization.id },
     include: {
       lineItems: {
-        include: { stageProgress: true },
+        include: { stageProgress: { include: { orderStage: true } } },
       },
     },
     orderBy: { createdAt: "desc" },
@@ -35,7 +35,7 @@ export default async function OrdersPage() {
     for (const item of order.lineItems) {
       let shippedQty = 0;
       for (const log of item.stageProgress) {
-        if (log.stage === "SHIPPED") shippedQty += log.quantity;
+        if (log.orderStage?.isFinal) shippedQty += log.quantity;
       }
       if (shippedQty < item.totalQty) return false;
     }
@@ -107,7 +107,7 @@ export default async function OrdersPage() {
                   for (const item of order.lineItems) {
                     totalOrderQty += item.totalQty;
                     for (const log of item.stageProgress) {
-                      if (log.stage === "SHIPPED") {
+                      if (log.orderStage?.isFinal) {
                         totalShippedQty += log.quantity;
                       }
                     }

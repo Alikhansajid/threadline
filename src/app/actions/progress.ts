@@ -3,7 +3,6 @@
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
-import { STAGE_ORDER, type OrderStageType } from "@/lib/stage-order";
 import { getOrgContextWithRole } from "@/lib/auth-helpers";
 import { notifyBuyersOfProgress } from "@/app/actions/buyer";
 
@@ -30,111 +29,147 @@ export async function getOrgContext() {
 export async function getStageDistribution(organizationId?: string) {
   const orgId = organizationId ?? (await getOrgContext()).organization.id;
 
-  const lineItems = await prisma.orderLineItem.findMany({
+  const orders = await prisma.order.findMany({
     where: {
       organizationId: orgId,
       deletedAt: null,
     },
     include: {
-      stageProgress: true,
+      stages: {
+        orderBy: { sequence: "asc" },
+      },
+      lineItems: {
+        where: { deletedAt: null },
+        include: {
+          stageProgress: true,
+        },
+      },
     },
   });
 
-  const distribution = {
-    CUTTING: 0,
-    STITCHING: 0,
-    DYEING_PRINTING: 0,
-    FINISHING: 0,
-    QC: 0,
-    PACKED: 0,
-    SHIPPED: 0,
-  };
+  let totalLineItemQty = 0;
+  const stageNameCounts: Record<string, { name: string; color: string; count: number; sequence: number }> = {};
 
-  for (const item of lineItems) {
-    const sumsByStage: Record<OrderStageType, number> = {
-      CUTTING: 0,
-      STITCHING: 0,
-      DYEING_PRINTING: 0,
-      FINISHING: 0,
-      QC: 0,
-      PACKED: 0,
-      SHIPPED: 0,
-    };
+  for (const order of orders) {
+    const stages = order.stages;
+    if (stages.length === 0) continue;
 
-    for (const log of item.stageProgress) {
-      sumsByStage[log.stage as OrderStageType] += log.quantity;
-    }
+    for (const item of order.lineItems) {
+      totalLineItemQty += item.totalQty;
 
-    for (let i = 0; i < STAGE_ORDER.length; i++) {
-      const stage = STAGE_ORDER[i];
-      const nextStage = STAGE_ORDER[i + 1];
+      const sumsByOrderStageId: Record<string, number> = {};
+      for (const s of stages) {
+        sumsByOrderStageId[s.id] = 0;
+      }
 
-      const currentStageTotal = sumsByStage[stage];
-      const nextStageTotal = nextStage ? sumsByStage[nextStage] : 0;
+      for (const log of item.stageProgress) {
+        if (sumsByOrderStageId[log.orderStageId] !== undefined) {
+          sumsByOrderStageId[log.orderStageId] += log.quantity;
+        }
+      }
 
-      const unitsAtThisStage = Math.max(0, currentStageTotal - nextStageTotal);
-      distribution[stage] += unitsAtThisStage;
+      for (let i = 0; i < stages.length; i++) {
+        const stage = stages[i];
+        const nextStage = stages[i + 1];
+
+        const currentStageTotal = sumsByOrderStageId[stage.id] || 0;
+        const nextStageTotal = nextStage ? sumsByOrderStageId[nextStage.id] || 0 : 0;
+
+        const unitsAtThisStage = Math.max(0, currentStageTotal - nextStageTotal);
+
+        if (!stageNameCounts[stage.name]) {
+          stageNameCounts[stage.name] = {
+            name: stage.name,
+            color: stage.color,
+            count: 0,
+            sequence: stage.sequence,
+          };
+        }
+        stageNameCounts[stage.name].count += unitsAtThisStage;
+      }
     }
   }
 
-  return distribution;
+  const stageDistribution = Object.values(stageNameCounts).map((item) => ({
+    stage: {
+      id: item.name,
+      name: item.name,
+      color: item.color,
+      sequence: item.sequence,
+    },
+    unitsCurrentlyAt: item.count,
+  }));
+
+  const totalActiveUnits = stageDistribution.reduce((a, b) => a + b.unitsCurrentlyAt, 0);
+  const preProductionUnits = Math.max(0, totalLineItemQty - totalActiveUnits);
+
+  return {
+    stageDistribution,
+    preProductionUnits,
+    totalLineItemQty,
+    totalActiveUnits,
+  };
 }
 
 export async function validateProgressLog(
-  stage: OrderStageType,
+  orderStageId: string,
   quantity: number,
   lineItemTotalQty: number,
-  stageProgress: { stage: string; quantity: number }[]
+  stageProgress: { orderStageId: string; quantity: number }[],
+  organizationId: string
 ) {
   if (quantity <= 0) {
     return { error: "Quantity must be greater than zero." };
   }
 
-  const cumulative: Record<string, number> = {
-    CUTTING: 0,
-    STITCHING: 0,
-    DYEING_PRINTING: 0,
-    FINISHING: 0,
-    QC: 0,
-    PACKED: 0,
-    SHIPPED: 0,
-  };
+  const targetStage = await prisma.orderStage.findUnique({
+    where: { id: orderStageId },
+  });
 
-  for (const log of stageProgress) {
-    cumulative[log.stage] += log.quantity;
-  }
-
-  const stageIndex = STAGE_ORDER.indexOf(stage);
-  if (stageIndex === -1) {
+  if (!targetStage || targetStage.organizationId !== organizationId) {
     return { error: "Invalid stage." };
   }
 
-  const currentStageCumulative = cumulative[stage];
-  const newCumulative = currentStageCumulative + quantity;
+  const stages = await prisma.orderStage.findMany({
+    where: { orderId: targetStage.orderId },
+    orderBy: { sequence: "asc" },
+  });
 
-  if (stage === "CUTTING") {
+  const cumulative: Record<string, number> = {};
+  for (const s of stages) {
+    cumulative[s.id] = 0;
+  }
+  for (const log of stageProgress) {
+    if (cumulative[log.orderStageId] !== undefined) {
+      cumulative[log.orderStageId] += log.quantity;
+    }
+  }
+
+  const newCumulative = (cumulative[targetStage.id] || 0) + quantity;
+
+  if (targetStage.sequence === 1) {
     if (newCumulative > lineItemTotalQty) {
       return {
-        error: `Cannot log ${quantity} units. Total logged at CUTTING would be ${newCumulative}, which exceeds the total quantity of ${lineItemTotalQty}.`,
+        error: `Cannot log ${quantity} units. Total logged at ${targetStage.name} would be ${newCumulative}, which exceeds total order quantity of ${lineItemTotalQty}.`,
       };
     }
   } else {
-    const previousStage = STAGE_ORDER[stageIndex - 1];
-    const previousStageCumulative = cumulative[previousStage];
+    const previousStage = stages.find((s) => s.sequence === targetStage.sequence - 1);
+    const previousStageCumulative = previousStage ? cumulative[previousStage.id] || 0 : 0;
 
     if (newCumulative > previousStageCumulative) {
       return {
-        error: `Cannot log ${quantity} units at ${stage}. Total logged would be ${newCumulative}, but only ${previousStageCumulative} units have been logged at ${previousStage}.`,
+        error: `Cannot log ${quantity} units at ${targetStage.name}. Total logged would be ${newCumulative}, but only ${previousStageCumulative} units have been logged at ${previousStage?.name || "previous stage"}.`,
       };
     }
   }
 
-  return { success: true };
+  return { success: true, targetStage };
 }
 
 export async function logProductionProgress(data: {
   orderLineItemId: string;
-  stage: OrderStageType;
+  orderStageId: string;
   quantity: number;
   operatorUnit?: string;
   defectRate?: number;
@@ -156,9 +191,15 @@ export async function logProductionProgress(data: {
     return { error: "Line item not found." };
   }
 
-  const validation = await validateProgressLog(data.stage, data.quantity, lineItem.totalQty, lineItem.stageProgress);
-  if (validation.error) {
-    return { error: validation.error };
+  const validation = await validateProgressLog(
+    data.orderStageId,
+    data.quantity,
+    lineItem.totalQty,
+    lineItem.stageProgress,
+    organization.id
+  );
+  if (validation.error || !validation.targetStage) {
+    return { error: validation.error || "Stage validation failed." };
   }
 
   try {
@@ -166,7 +207,7 @@ export async function logProductionProgress(data: {
       data: {
         orderLineItemId: data.orderLineItemId,
         organizationId: lineItem.organizationId,
-        stage: data.stage,
+        orderStageId: data.orderStageId,
         quantity: data.quantity,
         operatorUnit: data.operatorUnit || undefined,
         defectRate: data.defectRate || undefined,
@@ -175,8 +216,8 @@ export async function logProductionProgress(data: {
       },
     });
 
-    // Fire-and-forget — email failure must never block the progress log
-    notifyBuyersOfProgress(lineItem.orderId, { stageName: data.stage }).catch(console.error);
+    // Fire-and-forget — email failure must never block progress logging
+    notifyBuyersOfProgress(lineItem.orderId, { stageName: validation.targetStage.name }).catch(console.error);
 
     revalidatePath("/dashboard");
     revalidatePath("/dashboard/progress");
@@ -194,18 +235,24 @@ export async function getActiveOrdersWithLineItems() {
   const orders = await prisma.order.findMany({
     where: { organizationId: organization.id, deletedAt: null },
     include: {
+      stages: {
+        orderBy: { sequence: "asc" },
+      },
       lineItems: {
         where: { deletedAt: null },
         include: {
-          stageProgress: true,
+          stageProgress: {
+            include: {
+              orderStage: true,
+            },
+          },
         },
       },
     },
     orderBy: { createdAt: "desc" },
   });
 
-  // Filter out fully shipped ones if desired, or let the client do it
-  return orders;
+  return { orders };
 }
 
 export async function getOrderProgressData(orderId: string) {
@@ -214,10 +261,16 @@ export async function getOrderProgressData(orderId: string) {
   const order = await prisma.order.findUnique({
     where: { id: orderId },
     include: {
+      stages: {
+        orderBy: { sequence: "asc" },
+      },
       lineItems: {
         include: {
           stageProgress: {
-            orderBy: { loggedAt: "desc" }
+            include: {
+              orderStage: true,
+            },
+            orderBy: { loggedAt: "desc" },
           },
         },
       },
@@ -228,5 +281,5 @@ export async function getOrderProgressData(orderId: string) {
     return { error: "Order not found." };
   }
 
-  return { order };
+  return { order, stages: order.stages };
 }

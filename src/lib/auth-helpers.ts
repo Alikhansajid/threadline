@@ -1,5 +1,6 @@
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
+import { OrgRole } from "@prisma/client";
 
 export async function getOrgContextWithRole() {
   const { userId, orgId } = await auth();
@@ -12,9 +13,22 @@ export async function getOrgContextWithRole() {
   if (!organization) throw new Error("Organization not found");
 
   const membership = await prisma.orgMembership.findUnique({
-    where: { clerkUserId_organizationId: { clerkUserId: userId, organizationId: organization.id } },
+    where: {
+      clerkUserId_organizationId: {
+        clerkUserId: userId,
+        organizationId: organization.id,
+      },
+    },
   });
-  if (!membership) throw new Error("Unauthorized");
+  if (!membership) throw new Error("Membership not found");
 
-  return { userId, orgId, organization, role: membership.role, subscription: organization.subscription };
+  return {
+    userId,
+    orgId,
+    organization,
+    role: membership.role as OrgRole,
+    subscription: organization.subscription,
+    isOwner: membership.role === "OWNER",
+    isProductionManager: membership.role === "PRODUCTION_MANAGER",
+  };
 }

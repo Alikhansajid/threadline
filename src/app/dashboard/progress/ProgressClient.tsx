@@ -1,10 +1,17 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import { STAGE_ORDER, type OrderStageType } from "@/lib/stage-order";
+import { useState, useMemo, useEffect } from "react";
 import { logProductionProgress } from "@/app/actions/progress";
 import { CheckCircle2, PlayCircle, Circle, AlertCircle, Loader2, Wrench, Search, Info } from "lucide-react";
 import { useRouter } from "next/navigation";
+
+interface OrderStage {
+  id: string;
+  name: string;
+  color: string;
+  sequence: number;
+  isFinal: boolean;
+}
 
 export default function ProgressClient({ initialOrders, userMap = {} }: { initialOrders: any[], userMap?: Record<string, string> }) {
   const router = useRouter();
@@ -20,6 +27,7 @@ export default function ProgressClient({ initialOrders, userMap = {} }: { initia
             id: order.id,
             poNumber: order.poNumber,
             buyerName: order.buyerName,
+            stages: order.stages || [],
           }
         });
       });
@@ -30,8 +38,11 @@ export default function ProgressClient({ initialOrders, userMap = {} }: { initia
   const [selectedLineItemId, setSelectedLineItemId] = useState<string | null>(lineItems.length > 0 ? lineItems[0].id : null);
   const [searchTerm, setSearchTerm] = useState("");
   
+  const selectedItem = lineItems.find(li => li.id === selectedLineItemId);
+  const currentOrderStages: OrderStage[] = useMemo(() => selectedItem?.order?.stages || [], [selectedItem]);
+
   // Yield Report Form State
-  const [selectedStage, setSelectedStage] = useState<OrderStageType>("CUTTING");
+  const [selectedStageId, setSelectedStageId] = useState<string>("");
   const [quantity, setQuantity] = useState<number | "">("");
   const [operatorUnit, setOperatorUnit] = useState("");
   const [defectRate, setDefectRate] = useState<number | "">("");
@@ -40,7 +51,13 @@ export default function ProgressClient({ initialOrders, userMap = {} }: { initia
   const [error, setError] = useState<string | null>(null);
   const [showConfirm, setShowConfirm] = useState(false);
 
-  const selectedItem = lineItems.find(li => li.id === selectedLineItemId);
+  useEffect(() => {
+    if (currentOrderStages.length > 0) {
+      setSelectedStageId(currentOrderStages[0].id);
+    } else {
+      setSelectedStageId("");
+    }
+  }, [selectedLineItemId, currentOrderStages]);
 
   // Filter line items
   const filteredItems = lineItems.filter(item => 
@@ -49,51 +66,56 @@ export default function ProgressClient({ initialOrders, userMap = {} }: { initia
     item.styleName.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  // Helper to calculate stage data for a line item
+  // Helper to calculate stage data for a line item using THAT item's order stages
   const calculateStageData = (item: any) => {
+    const itemStages: OrderStage[] = item.order.stages || [];
     const cumulative: Record<string, number> = {};
-    STAGE_ORDER.forEach(s => cumulative[s] = 0);
+    itemStages.forEach(s => cumulative[s.id] = 0);
     
-    // Most recent logs per stage for operator/defect info
     const latestLogs: Record<string, any> = {};
 
     item.stageProgress.forEach((log: any) => {
-      cumulative[log.stage] += log.quantity;
-      if (!latestLogs[log.stage] || new Date(log.loggedAt) > new Date(latestLogs[log.stage].loggedAt)) {
-        latestLogs[log.stage] = log;
+      const stageId = log.orderStageId;
+      if (cumulative[stageId] !== undefined) {
+        cumulative[stageId] += log.quantity;
+      }
+      if (!latestLogs[stageId] || new Date(log.loggedAt) > new Date(latestLogs[stageId].loggedAt)) {
+        latestLogs[stageId] = log;
       }
     });
 
-    const getUnitsAtStage = (stage: string, index: number) => {
-      const nextStage = STAGE_ORDER[index + 1];
-      const currentCumulative = cumulative[stage];
-      const nextCumulative = nextStage ? cumulative[nextStage] : 0;
+    const getUnitsAtStage = (stageId: string, index: number) => {
+      const nextStage = itemStages[index + 1];
+      const currentCumulative = cumulative[stageId] || 0;
+      const nextCumulative = nextStage ? cumulative[nextStage.id] || 0 : 0;
       return Math.max(0, currentCumulative - nextCumulative);
     };
 
     let stagesDone = 0;
-    STAGE_ORDER.forEach(s => {
-      if (cumulative[s] >= item.totalQty) stagesDone++;
+    itemStages.forEach(s => {
+      if ((cumulative[s.id] || 0) >= item.totalQty) stagesDone++;
     });
 
-    return { cumulative, latestLogs, getUnitsAtStage, stagesDone };
+    return { itemStages, cumulative, latestLogs, getUnitsAtStage, stagesDone };
   };
 
-  const handle1TapComplete = (stage: OrderStageType, remaining: number) => {
-    setSelectedStage(stage);
+  const handle1TapComplete = (stageId: string, remaining: number) => {
+    setSelectedStageId(stageId);
     setQuantity(remaining);
     setShowConfirm(true);
   };
 
+  const selectedStageName = currentOrderStages.find(s => s.id === selectedStageId)?.name || "";
+
   const handleSubmitYield = async () => {
-    if (!selectedLineItemId || !selectedStage || !quantity || quantity <= 0) return;
+    if (!selectedLineItemId || !selectedStageId || !quantity || quantity <= 0) return;
 
     setSubmitting(true);
     setError(null);
 
     const result = await logProductionProgress({
       orderLineItemId: selectedLineItemId,
-      stage: selectedStage,
+      orderStageId: selectedStageId,
       quantity: Number(quantity),
       operatorUnit: operatorUnit || undefined,
       defectRate: defectRate !== "" ? Number(defectRate) : undefined,
@@ -149,10 +171,11 @@ export default function ProgressClient({ initialOrders, userMap = {} }: { initia
         
         <div className="flex-1 p-3 space-y-3 overflow-y-auto">
           {filteredItems.map(item => {
-            const { stagesDone, cumulative } = calculateStageData(item);
+            const { itemStages, stagesDone, cumulative } = calculateStageData(item);
             const isSelected = item.id === selectedLineItemId;
-            const shippedQty = cumulative["SHIPPED"];
-            const pct = item.totalQty > 0 ? Math.round((shippedQty / item.totalQty) * 100) : 0;
+            const finalStage = itemStages.find(s => s.isFinal);
+            const finalQty = finalStage ? cumulative[finalStage.id] || 0 : 0;
+            const pct = item.totalQty > 0 ? Math.round((finalQty / item.totalQty) * 100) : 0;
             
             return (
               <button
@@ -181,7 +204,7 @@ export default function ProgressClient({ initialOrders, userMap = {} }: { initia
                 
                 <div>
                   <div className="flex justify-between text-[10px] text-slate-500 font-semibold mb-1">
-                    <span>Stages: {stagesDone} / 7 Done</span>
+                    <span>Stages: {stagesDone} / {itemStages.length} Done</span>
                     <span>{pct}%</span>
                   </div>
                   <div className="h-1.5 w-full bg-slate-200 rounded-full overflow-hidden">
@@ -206,7 +229,7 @@ export default function ProgressClient({ initialOrders, userMap = {} }: { initia
                 <h3 className="font-bold text-slate-900 text-lg">
                   {selectedItem.order.poNumber || "No PO"} — {selectedItem.styleName}
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5">Stage Details</p>
+                <p className="text-xs text-slate-500 mt-0.5">Order-Specific Stage Pipeline</p>
               </div>
               <div className="bg-white px-4 py-2 rounded-lg border border-slate-200 shadow-sm">
                 <span className="text-xs text-slate-500 uppercase tracking-wider font-semibold mr-2">Total</span>
@@ -215,20 +238,20 @@ export default function ProgressClient({ initialOrders, userMap = {} }: { initia
             </div>
 
             <div className="flex-1 p-6 space-y-4 overflow-y-auto">
-              {STAGE_ORDER.map((stage, i) => {
+              {currentOrderStages.map((stage, i) => {
                 const { cumulative, getUnitsAtStage, latestLogs } = calculateStageData(selectedItem);
-                const currentCumulative = cumulative[stage];
+                const currentCumulative = cumulative[stage.id] || 0;
                 const pct = selectedItem.totalQty > 0 ? Math.min(100, (currentCumulative / selectedItem.totalQty) * 100) : 0;
                 
                 const isCompleted = currentCumulative >= selectedItem.totalQty;
-                const unitsAtStage = getUnitsAtStage(stage, i);
+                const unitsAtStage = getUnitsAtStage(stage.id, i);
                 const isRunning = unitsAtStage > 0 && !isCompleted;
                 
-                const logData = latestLogs[stage];
+                const logData = latestLogs[stage.id];
 
                 return (
                   <div 
-                    key={stage} 
+                    key={stage.id} 
                     className={`p-4 rounded-xl border transition-all ${
                       isRunning ? "bg-blue-50/50 border-blue-200" : 
                       isCompleted ? "bg-emerald-50/50 border-emerald-200" : 
@@ -244,9 +267,17 @@ export default function ProgressClient({ initialOrders, userMap = {} }: { initia
                         ) : (
                           <Circle className="h-5 w-5 text-slate-300" />
                         )}
-                        <h4 className="font-bold text-slate-900 tracking-wide">
-                          {stage.replace("_", " ")}
-                        </h4>
+                        <div className="flex items-center gap-2">
+                          <div className="w-3 h-3 rounded-full" style={{ backgroundColor: stage.color }} />
+                          <h4 className="font-bold text-slate-900 tracking-wide flex items-center gap-2">
+                            <span>{i + 1}. {stage.name}</span>
+                            {stage.isFinal && (
+                              <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.5 rounded">
+                                Final
+                              </span>
+                            )}
+                          </h4>
+                        </div>
                       </div>
                       <div className="flex items-center gap-3">
                         <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider border ${
@@ -287,9 +318,9 @@ export default function ProgressClient({ initialOrders, userMap = {} }: { initia
                           {!logData && <p className="opacity-0">Placeholder</p>}
                         </div>
                       
-                      {((unitsAtStage > 0) || (stage === "CUTTING" && currentCumulative === 0)) && !isCompleted && (
+                      {((unitsAtStage > 0) || (i === 0 && currentCumulative === 0)) && !isCompleted && (
                         <button
-                          onClick={() => handle1TapComplete(stage, selectedItem.totalQty - currentCumulative)}
+                          onClick={() => handle1TapComplete(stage.id, selectedItem.totalQty - currentCumulative)}
                           className="text-[10px] px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md font-semibold transition-colors border border-slate-200 shadow-sm"
                         >
                           1-Tap Complete ({selectedItem.totalQty - currentCumulative})
@@ -321,7 +352,7 @@ export default function ProgressClient({ initialOrders, userMap = {} }: { initia
                 <AlertCircle className="h-10 w-10 text-amber-500 mb-4" />
                 <h4 className="text-lg font-bold text-slate-900 mb-2">Confirm Progress Log</h4>
                 <p className="text-sm text-slate-600 mb-6">
-                  Confirm: Log <strong className="text-slate-900">{quantity}</strong> units as <strong className="text-blue-600">{selectedStage}</strong> for <strong className="text-slate-900">{selectedItem?.styleName}</strong>?<br/><br/>
+                  Confirm: Log <strong className="text-slate-900">{quantity}</strong> units as <strong className="text-blue-600">{selectedStageName}</strong> for <strong className="text-slate-900">{selectedItem?.styleName}</strong>?<br/><br/>
                   This action cannot be undone.
                 </p>
                 
@@ -357,20 +388,20 @@ export default function ProgressClient({ initialOrders, userMap = {} }: { initia
             >
               <div>
                 <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-2">
-                  Select Stage
+                  Select Stage (Order Pipeline)
                 </label>
                 <select
-                  value={selectedStage}
-                  onChange={(e) => setSelectedStage(e.target.value as OrderStageType)}
+                  value={selectedStageId}
+                  onChange={(e) => setSelectedStageId(e.target.value)}
                   required
                   className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-sm shadow-sm"
                 >
-                  {STAGE_ORDER.map(stage => {
-                    const cumulative = calculateStageData(selectedItem).cumulative[stage];
+                  {currentOrderStages.map((stage, i) => {
+                    const cumulative = calculateStageData(selectedItem).cumulative[stage.id] || 0;
                     const pct = selectedItem.totalQty > 0 ? Math.round((cumulative / selectedItem.totalQty) * 100) : 0;
                     return (
-                      <option key={stage} value={stage}>
-                        {stage.replace("_", " ")} ({pct}%)
+                      <option key={stage.id} value={stage.id}>
+                        {i + 1}. {stage.name} ({pct}%)
                       </option>
                     )
                   })}
@@ -473,3 +504,4 @@ export default function ProgressClient({ initialOrders, userMap = {} }: { initia
     </div>
   );
 }
+

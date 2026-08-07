@@ -32,6 +32,16 @@ const lineItemSchema = z.object({
     ),
 });
 
+const orderStageSchema = z.object({
+  name: z.string().min(1, "Stage name is required"),
+  color: z.string().default("#2563EB"),
+  sequence: z.number().int(),
+  isFinal: z.boolean().default(false),
+  isCustom: z.boolean().default(false),
+  stageTemplateId: z.string().optional(),
+  description: z.string().optional(),
+});
+
 const createOrderSchema = z.object({
   buyerName: z.string().min(2, "Buyer company name must be at least 2 characters"),
   buyerRepresentative: z.string().optional(),
@@ -44,14 +54,19 @@ const createOrderSchema = z.object({
   lineItems: z
     .array(lineItemSchema)
     .min(1, "At least one style line item is required"),
+  stages: z
+    .array(orderStageSchema)
+    .min(2, "Please add at least 2 stages to this order's pipeline."),
 });
 
 const updateOrderSchema = createOrderSchema.extend({
   orderId: z.string(),
+  stages: z.array(orderStageSchema).min(2).optional(),
 });
 
 export type SizeRow = z.infer<typeof sizeRowSchema>;
 export type LineItemPayload = z.infer<typeof lineItemSchema>;
+export type OrderStagePayload = z.infer<typeof orderStageSchema>;
 export type CreateOrderPayload = z.infer<typeof createOrderSchema>;
 export type UpdateOrderPayload = z.infer<typeof updateOrderSchema>;
 
@@ -106,6 +121,15 @@ export async function createOrder(data: CreateOrderPayload) {
 
   const validData = validation.data;
 
+  if (!validData.stages || validData.stages.length < 2) {
+    return { error: "Please add at least 2 stages to this order's pipeline." };
+  }
+
+  const finalCount = validData.stages.filter((s) => s.isFinal).length;
+  if (finalCount !== 1) {
+    return { error: "Exactly one stage must be marked as the final stage." };
+  }
+
   const subAccess = await getSubscriptionAccess(organization.id);
 
   if (!subAccess.canAccess) {
@@ -122,7 +146,9 @@ export async function createOrder(data: CreateOrderPayload) {
           some: {
             stageProgress: {
               none: {
-                stage: "SHIPPED",
+                orderStage: {
+                  isFinal: true
+                }
               },
             },
           },
@@ -180,6 +206,20 @@ export async function createOrder(data: CreateOrderPayload) {
         });
       }
 
+      await tx.orderStage.createMany({
+        data: validData.stages.map((s) => ({
+          orderId: newOrder.id,
+          organizationId: organization.id,
+          name: s.name,
+          color: s.color,
+          sequence: s.sequence,
+          isFinal: s.isFinal,
+          isCustom: s.isCustom,
+          stageTemplateId: s.stageTemplateId ?? null,
+          description: s.description ?? null,
+        })),
+      });
+
       return newOrder;
     });
 
@@ -229,7 +269,7 @@ export async function getOrderById(orderId: string) {
       documents: {
         orderBy: { uploadedAt: "desc" },
       },
-      buyerInvites: true,
+      buyerAccess: true,
     },
   });
 
@@ -357,7 +397,10 @@ export async function updateOrder(data: UpdateOrderPayload) {
 
     // Fire-and-forget — don't let email failure block the order update response
     if (changedFields.length > 0) {
-      notifyBuyersOfOrderUpdate(order.id, changedFields).catch(console.error);
+      notifyBuyersOfOrderUpdate(
+        order.id,
+        changedFields.map((cf) => cf.field)
+      ).catch(console.error);
     }
 
     revalidatePath("/dashboard/orders");

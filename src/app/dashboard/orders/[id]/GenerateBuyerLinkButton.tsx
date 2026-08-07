@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { generateBuyerInvite } from "@/app/actions/buyer";
+import { inviteBuyerToOrder } from "@/app/actions/buyer";
 import { Link2, Copy, Check, Loader2 } from "lucide-react";
 
 export function GenerateBuyerLinkButton({ orderId }: { orderId: string }) {
@@ -20,48 +20,30 @@ export function GenerateBuyerLinkButton({ orderId }: { orderId: string }) {
     setLoading(true);
     setError(null);
 
-    const result = await generateBuyerInvite(orderId, email);
+    const result = await inviteBuyerToOrder({ orderId, email });
 
     if (result?.error) {
       setError(result.error);
-    } else if (result?.magicLink) {
-      setGeneratedUrl(result.magicLink);
+    } else if (result?.success) {
+      setGeneratedUrl(
+        result.alreadyRegistered
+          ? `Access granted! An email has been sent to ${email} to view this order in their Buyer Portal.`
+          : `Invitation sent! An email has been sent to ${email} with instructions to sign up and view this order.`
+      );
     }
     setLoading(false);
-  };
-
-  const handleCopy = async () => {
-    if (generatedUrl) {
-      await navigator.clipboard.writeText(generatedUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
   };
 
   if (generatedUrl) {
     return (
       <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 shadow-sm">
-        <p className="text-sm font-medium text-slate-900">Buyer Portal Link Generated!</p>
-        <div className="flex items-center space-x-2">
-          <input
-            type="text"
-            readOnly
-            value={generatedUrl}
-            className="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 font-mono truncate"
-          />
-          <button
-            onClick={handleCopy}
-            className="shrink-0 px-3 py-2 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 transition-colors"
-          >
-            {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-          </button>
-        </div>
-        <p className="text-xs text-slate-500">Share this link with the buyer. It expires in 30 days.</p>
+        <p className="text-sm font-medium text-slate-900">Buyer Invitation Sent</p>
+        <p className="text-xs text-slate-600 leading-relaxed">{generatedUrl}</p>
         <button
           onClick={() => { setGeneratedUrl(null); setEmail(""); setShowForm(false); }}
-          className="text-xs text-blue-600 hover:text-blue-800 transition-colors"
+          className="text-xs font-semibold text-blue-600 hover:text-blue-800 transition-colors"
         >
-          Generate another link
+          Invite another buyer
         </button>
       </div>
     );

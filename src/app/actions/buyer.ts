@@ -1,446 +1,353 @@
 "use server";
 
+import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
-import crypto from "crypto";
-import { getSubscriptionAccess } from "@/lib/subscription-gate";
-import { getPlanLimits } from "@/lib/plan-limits";
 import { getOrgContextWithRole } from "@/lib/auth-helpers";
-import { revalidatePath } from "next/cache";
+import { getSubscriptionAccess } from "@/lib/subscription-gate";
 import { sendEmail } from "@/lib/send-email";
-import {
-  buyerInviteEmail,
-  inviteResendEmail,
-  progressUpdateEmail,
-  orderUpdatedEmail,
-} from "@/lib/email-templates";
-import { STAGE_ORDER } from "@/lib/stage-order";
+import { OrgRole } from "@prisma/client";
 
-// ─── Token Helpers ────────────────────────────────────────────────────────────
+/**
+ * Invite a buyer to an order (Owner only).
+ * If buyer already has a BuyerProfile account -> grant OrderBuyerAccess immediately.
+ * Otherwise -> create a TeamInvite with role BUYER & orderId, then send invite email.
+ */
+export async function inviteBuyerToOrder(data: {
+  orderId: string;
+  email: string;
+  buyerName?: string;
+}) {
+  const { orgId, organization, userId, role } = await getOrgContextWithRole();
 
-function generateSecureToken() {
-  const rawToken = crypto.randomBytes(32).toString("hex");
-  const tokenHash = crypto
-    .createHmac("sha256", process.env.BUYER_INVITE_SECRET || process.env.LEMONSQUEEZY_WEBHOOK_SECRET!)
-    .update(rawToken)
-    .digest("hex");
-  return { rawToken, tokenHash };
-}
-
-function hashToken(rawToken: string) {
-  return crypto
-    .createHmac("sha256", process.env.BUYER_INVITE_SECRET || process.env.LEMONSQUEEZY_WEBHOOK_SECRET!)
-    .update(rawToken)
-    .digest("hex");
-}
-
-function buildPortalUrl(rawToken: string) {
-  const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-  return `${base}/buyer/${rawToken}`;
-}
-
-// ─── Generate Buyer Invite ────────────────────────────────────────────────────
-
-export async function generateBuyerInvite(
-  orderId: string,
-  email: string,
-  buyerName?: string
-) {
-  const { organization, role } = await getOrgContextWithRole();
-
-  // OWNER-only per spec
-  if (role !== "OWNER") {
-    return { error: "Only the organization owner can invite buyers." };
-  }
-
-  const order = await prisma.order.findUnique({
-    where: { id: orderId },
-    include: {
-      lineItems: {
-        where: { deletedAt: null },
-        include: { stageProgress: true },
-      },
-    },
-  });
-
-  if (!order || order.organizationId !== organization.id || order.deletedAt) {
-    return { error: "Order not found." };
-  }
-
-  // Plan limit check
   const subAccess = await getSubscriptionAccess(organization.id);
   if (!subAccess.canAccess) {
     return { error: "Your subscription is currently inactive. Please update your billing." };
   }
 
-  const limits = getPlanLimits(subAccess.plan ?? "STARTER");
-
-  if (limits.maxBuyerInvites !== Infinity) {
-    const inviteCount = await prisma.buyerInvite.count({
-      where: { organizationId: organization.id, expiresAt: { gt: new Date() } },
-    });
-    if (inviteCount >= limits.maxBuyerInvites) {
-      return {
-        error: `Buyer invite limit reached (${limits.maxBuyerInvites} active invites on Starter plan). Upgrade to Growth for unlimited buyer portals.`,
-      };
-    }
+  if (role !== "OWNER") {
+    return { error: "Only the factory owner can invite buyers to orders." };
   }
 
-  // Check for existing active invite for same email + order
-  const existingInvite = await prisma.buyerInvite.findFirst({
-    where: {
-      organizationId: organization.id,
-      orderId,
-      email,
-      expiresAt: { gt: new Date() },
-    },
+  const order = await prisma.order.findFirst({
+    where: { id: data.orderId, organizationId: organization.id, deletedAt: null },
   });
 
-  if (existingInvite) {
-    return {
-      error: `An active invite already exists for ${email}. Use 'Resend Email' to send them the link again, or 'Revoke' then regenerate to create a new one.`,
-      alreadyExists: true,
-    };
+  if (!order) {
+    return { error: "Order not found." };
   }
 
-  // Generate token
-  const { rawToken, tokenHash } = generateSecureToken();
-  const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000); // 30 days
-  const portalUrl = buildPortalUrl(rawToken);
+  const emailClean = data.email.trim().toLowerCase();
 
-  const invite = await prisma.buyerInvite.create({
+  // Step 1: Check if buyer already has an account (BuyerProfile)
+  const existingProfile = await prisma.buyerProfile.findFirst({
+    where: { email: emailClean },
+  });
+
+  if (existingProfile) {
+    // Grant access directly
+    await prisma.orderBuyerAccess.upsert({
+      where: {
+        orderId_buyerClerkUserId: {
+          orderId: order.id,
+          buyerClerkUserId: existingProfile.clerkUserId,
+        },
+      },
+      create: {
+        orderId: order.id,
+        organizationId: organization.id,
+        buyerClerkUserId: existingProfile.clerkUserId,
+        buyerEmail: emailClean,
+        grantedByUserId: userId,
+      },
+      update: {
+        grantedByUserId: userId,
+      },
+    });
+
+    // Send access notification email
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+    try {
+      await sendEmail({
+        to: emailClean,
+        subject: `${organization.name} granted you access to PO #${order.poNumber || order.buyerName}`,
+        html: `
+          <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px;">
+            <h2 style="color: #0f172a;">New Order Access Granted</h2>
+            <p>Hi ${existingProfile.firstName || "there"},</p>
+            <p><strong>${organization.name}</strong> has granted you live production access for order <strong>PO #${order.poNumber || order.buyerName}</strong>.</p>
+            <p>You can view this order immediately in your Threadline Buyer Portal.</p>
+            <a href="${appUrl}/buyer-portal" style="display: inline-block; background-color: #2563eb; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold; margin-top: 16px;">Go to Buyer Portal &rarr;</a>
+          </div>
+        `,
+        organizationId: organization.id,
+        orderId: order.id,
+        eventType: "BUYER_ACCESS_GRANTED",
+      });
+    } catch (e) {
+      console.error("Failed to send access email:", e);
+    }
+
+    return { success: true, alreadyRegistered: true };
+  }
+
+  // Step 2: Buyer doesn't have an account yet → Create TeamInvite with role BUYER
+  const invite = await prisma.teamInvite.create({
     data: {
       organizationId: organization.id,
-      orderId,
-      email,
-      buyerName: buyerName ?? null,
-      tokenHash,
-      expiresAt,
-      portalUrl,
+      orderId: order.id,
+      invitedEmail: emailClean,
+      invitedByUserId: userId,
+      role: OrgRole.BUYER,
+      status: "PENDING",
+      expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // 30 days
     },
   });
 
-  // Send invite email
-  const { subject, html } = buyerInviteEmail({
-    buyerName: buyerName ?? email,
-    factoryName: organization.name,
-    poNumber: order.poNumber ?? "Your Order",
-    portalUrl,
-    expiresAt: expiresAt.toLocaleDateString("en-US", { dateStyle: "long" }),
-  });
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+  const signUpUrl = `${appUrl}/sign-up`;
 
-  await sendEmail({
-    to: email,
-    subject,
-    html,
-    organizationId: organization.id,
-    orderId,
-    buyerInviteId: invite.id,
-    eventType: "INVITE_SENT",
-  });
+  try {
+    await sendEmail({
+      to: emailClean,
+      subject: `${organization.name} shared order tracking for PO #${order.poNumber || order.buyerName} with you`,
+      html: `
+        <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px;">
+          <h2 style="color: #0f172a;">Order Tracking Invitation</h2>
+          <p>Hi ${data.buyerName || emailClean},</p>
+          <p><strong>${organization.name}</strong> has shared live production tracking for order <strong>PO #${order.poNumber || order.buyerName}</strong> with you.</p>
+          <p>Create your free Threadline account to track this order and future ones — no links needed.</p>
+          <a href="${signUpUrl}" style="display: inline-block; background-color: #2563eb; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold; margin-top: 16px;">Create Account & View Order &rarr;</a>
+        </div>
+      `,
+      organizationId: organization.id,
+      orderId: order.id,
+      eventType: "INVITE_SENT",
+    });
+  } catch (e) {
+    console.error("Failed to send buyer invite email:", e);
+  }
 
-  revalidatePath(`/dashboard/orders/${orderId}`);
-  return { success: true, magicLink: portalUrl };
+  return { success: true, alreadyRegistered: false };
 }
 
-// ─── Resend Buyer Invite ──────────────────────────────────────────────────────
-
-export async function resendBuyerInvite(buyerInviteId: string) {
-  const { organization, role } = await getOrgContextWithRole();
-
-  if (role !== "OWNER") {
-    return { error: "Only the organization owner can manage buyer invites." };
-  }
-
-  const oldInvite = await prisma.buyerInvite.findUnique({
-    where: { id: buyerInviteId },
+/**
+ * Accept a pending buyer invite when buyer registers/completes profile.
+ */
+export async function acceptBuyerInvite(
+  inviteId: string,
+  buyerClerkUserId: string,
+  buyerEmail: string
+) {
+  const invite = await prisma.teamInvite.findUnique({
+    where: { id: inviteId },
+    include: { organization: true },
   });
 
-  if (!oldInvite || oldInvite.organizationId !== organization.id) {
-    return { error: "Invite not found." };
-  }
-
-  // Generate a fresh token — cannot recover old raw token from hash
-  const { rawToken, tokenHash } = generateSecureToken();
-  const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-  const portalUrl = buildPortalUrl(rawToken);
-
-  // Update invite with new token + URL
-  const updatedInvite = await prisma.buyerInvite.update({
-    where: { id: buyerInviteId },
-    data: { tokenHash, expiresAt, portalUrl },
-  });
-
-  // Get the order for email context
-  const order = oldInvite.orderId
-    ? await prisma.order.findUnique({ where: { id: oldInvite.orderId } })
-    : null;
-
-  const { subject, html } = inviteResendEmail({
-    buyerName: oldInvite.buyerName ?? oldInvite.email,
-    factoryName: organization.name,
-    poNumber: order?.poNumber ?? "Your Order",
-    portalUrl,
-    expiresAt: expiresAt.toLocaleDateString("en-US", { dateStyle: "long" }),
-  });
-
-  await sendEmail({
-    to: oldInvite.email,
-    subject,
-    html,
-    organizationId: organization.id,
-    orderId: oldInvite.orderId ?? undefined,
-    buyerInviteId: updatedInvite.id,
-    eventType: "INVITE_RESENT",
-  });
-
-  if (oldInvite.orderId) {
-    revalidatePath(`/dashboard/orders/${oldInvite.orderId}`);
-  }
-
-  return { success: true, magicLink: portalUrl };
-}
-
-// ─── Revoke Buyer Invite ──────────────────────────────────────────────────────
-
-export async function revokeBuyerInvite(buyerInviteId: string) {
-  const { organization, role } = await getOrgContextWithRole();
-
-  if (role !== "OWNER") {
-    return { error: "Only the organization owner can revoke buyer invites." };
-  }
-
-  const invite = await prisma.buyerInvite.findUnique({
-    where: { id: buyerInviteId },
-  });
-
-  if (!invite || invite.organizationId !== organization.id) {
-    return { error: "Invite not found." };
-  }
-
-  // Soft-expire: the portal URL immediately shows "Link expired"
-  await prisma.buyerInvite.update({
-    where: { id: buyerInviteId },
-    data: { expiresAt: new Date() },
-  });
+  if (!invite || invite.status !== "PENDING") return;
 
   if (invite.orderId) {
-    revalidatePath(`/dashboard/orders/${invite.orderId}`);
+    await prisma.orderBuyerAccess.upsert({
+      where: {
+        orderId_buyerClerkUserId: {
+          orderId: invite.orderId,
+          buyerClerkUserId,
+        },
+      },
+      create: {
+        orderId: invite.orderId,
+        organizationId: invite.organizationId,
+        buyerClerkUserId,
+        buyerEmail,
+        grantedByUserId: invite.invitedByUserId,
+      },
+      update: {},
+    });
   }
 
-  return { success: true };
+  await prisma.teamInvite.update({
+    where: { id: invite.id },
+    data: { status: "ACCEPTED", acceptedAt: new Date() },
+  });
 }
 
-// ─── Get Buyer Invites For Order ──────────────────────────────────────────────
+/**
+ * Get active buyer access grants for a specific order.
+ */
+export async function getBuyerAccessForOrder(orderId: string) {
+  const { orgId, organization, role } = await getOrgContextWithRole();
+  if (role !== "OWNER") return { activeAccesses: [], pendingInvites: [] };
 
-export async function getBuyerInvitesForOrder(orderId: string) {
-  const { organization } = await getOrgContextWithRole();
+  const accesses = await prisma.orderBuyerAccess.findMany({
+    where: { orderId, organizationId: organization.id },
+    include: {
+      buyer: true,
+    },
+    orderBy: { grantedAt: "desc" },
+  });
 
-  const invites = await prisma.buyerInvite.findMany({
-    where: { organizationId: organization.id, orderId },
+  const pendingInvites = await prisma.teamInvite.findMany({
+    where: {
+      orderId,
+      organizationId: organization.id,
+      role: OrgRole.BUYER,
+      status: "PENDING",
+      expiresAt: { gt: new Date() },
+    },
     orderBy: { createdAt: "desc" },
   });
 
-  const now = new Date();
-  return invites.map((inv) => ({
-    id: inv.id,
-    email: inv.email,
-    buyerName: inv.buyerName,
-    portalUrl: inv.portalUrl,
-    expiresAt: inv.expiresAt,
-    lastViewedAt: inv.lastViewedAt,
-    viewCount: inv.viewCount,
-    createdAt: inv.createdAt,
-    status: inv.expiresAt > now ? ("active" as const) : ("expired" as const),
-    // Never return tokenHash to the client
-  }));
-}
-
-// ─── Verify Buyer Token (used by buyer portal page) ──────────────────────────
-
-export async function verifyBuyerToken(rawToken: string) {
-  const tokenHash = hashToken(rawToken);
-
-  const invite = await prisma.buyerInvite.findUnique({
-    where: { tokenHash },
-    include: {
-      order: {
-        include: {
-          lineItems: {
-            where: { deletedAt: null },
-            include: {
-              stageProgress: { orderBy: { loggedAt: "asc" } },
-            },
-          },
-          documents: { orderBy: { uploadedAt: "desc" } },
-        },
-      },
-      organization: { include: { subscription: true } },
-    },
-  });
-
-  if (!invite) return { error: "Invalid or expired link." };
-  if (new Date() > invite.expiresAt) return { error: "This link has expired. Please request a new one from your supplier." };
-  if (!invite.order) return { error: "Order not found." };
-  if (invite.order.deletedAt) return { error: "This order is no longer available." };
-
-  // Update view tracking — fire and forget
-  prisma.buyerInvite
-    .update({
-      where: { id: invite.id },
-      data: { viewCount: { increment: 1 }, lastViewedAt: new Date() },
-    })
-    .catch(console.error);
-
   return {
-    invite: {
-      id: invite.id,
-      buyerName: invite.buyerName,
-      expiresAt: invite.expiresAt,
-    },
-    order: invite.order,
-    organization: invite.organization,
+    activeAccesses: accesses.map((a) => ({
+      id: a.id,
+      buyerClerkUserId: a.buyerClerkUserId,
+      email: a.buyerEmail,
+      companyName: a.buyer.companyName || "N/A",
+      firstName: a.buyer.firstName || "",
+      lastName: a.buyer.lastName || "",
+      grantedAt: a.grantedAt.toISOString(),
+      status: "Active" as const,
+    })),
+    pendingInvites: pendingInvites.map((p) => ({
+      id: p.id,
+      email: p.invitedEmail,
+      createdAt: p.createdAt.toISOString(),
+      expiresAt: p.expiresAt.toISOString(),
+      status: "Pending" as const,
+    })),
   };
 }
 
-// ─── Notify Buyers of Progress ────────────────────────────────────────────────
-
-export async function notifyBuyersOfProgress(
-  orderId: string,
-  info: { stageName: string; lineItemName?: string }
-) {
-  const activeInvites = await prisma.buyerInvite.findMany({
-    where: { orderId, expiresAt: { gt: new Date() } },
-  });
-
-  if (activeInvites.length === 0) return;
-
-  // Fetch order for progress computation
-  const order = await prisma.order.findUnique({
-    where: { id: orderId },
-    include: {
-      lineItems: {
-        where: { deletedAt: null },
-        include: { stageProgress: true },
-      },
-    },
-  });
-
-  if (!order) return;
-
-  // Compute overall progress
-  let totalQty = 0;
-  let totalShipped = 0;
-
-  for (const li of order.lineItems) {
-    totalQty += li.totalQty;
-    const staged: Record<string, number> = {};
-    for (const log of li.stageProgress) {
-      staged[log.stage] = (staged[log.stage] ?? 0) + log.quantity;
-    }
-    totalShipped += staged["SHIPPED"] ?? 0;
+/**
+ * Revoke buyer access to an order.
+ */
+export async function revokeBuyerAccess(orderId: string, buyerClerkUserId: string) {
+  const { orgId, organization, role } = await getOrgContextWithRole();
+  if (role !== "OWNER") {
+    return { error: "Only the factory owner can revoke buyer access." };
   }
 
-  const percentComplete = totalQty > 0 ? Math.round((totalShipped / totalQty) * 100) : 0;
-
-  // Build per-stage summary for the current reported stage
-  const currentStage = info.stageName;
-  const stylesSummary = order.lineItems.map((li) => {
-    const staged: Record<string, number> = {};
-    for (const log of li.stageProgress) {
-      staged[log.stage] = (staged[log.stage] ?? 0) + log.quantity;
-    }
-    const stageQty = staged[currentStage] ?? 0;
-    return {
-      styleName: li.styleName,
-      totalQty: li.totalQty,
-      stageQty,
-      pct: li.totalQty > 0 ? Math.round((stageQty / li.totalQty) * 100) : 0,
-    };
-  });
-
-  const unitsAtStage = stylesSummary.reduce((s, x) => s + x.stageQty, 0);
-
-  const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
-
-  const org = await prisma.organization.findUnique({ where: { id: order.organizationId } });
-
-  for (const invite of activeInvites) {
-    if (!invite.portalUrl) continue;
-
-    // Rate limit: max 1 progress update email per buyer per 2 hours
-    const recentLog = await prisma.notificationLog.findFirst({
+  try {
+    await prisma.orderBuyerAccess.delete({
       where: {
-        buyerInviteId: invite.id,
-        eventType: "PROGRESS_UPDATE",
-        sentAt: { gt: twoHoursAgo },
-        success: true,
+        orderId_buyerClerkUserId: {
+          orderId,
+          buyerClerkUserId,
+        },
       },
     });
-
-    if (recentLog) continue; // skip — sent recently
-
-    const { subject, html } = progressUpdateEmail({
-      buyerName: invite.buyerName ?? invite.email,
-      factoryName: org?.name ?? "Your Supplier",
-      poNumber: order.poNumber ?? "Your Order",
-      stageName: currentStage,
-      unitsCompleted: unitsAtStage,
-      totalUnits: totalQty,
-      percentComplete,
-      portalUrl: invite.portalUrl,
-      stylesSummary,
-    });
-
-    await sendEmail({
-      to: invite.email,
-      subject,
-      html,
-      organizationId: order.organizationId,
-      orderId,
-      buyerInviteId: invite.id,
-      eventType: "PROGRESS_UPDATE",
-    });
+    return { success: true };
+  } catch (e: any) {
+    return { error: e.message || "Failed to revoke buyer access." };
   }
 }
 
-// ─── Notify Buyers of Order Update ───────────────────────────────────────────
-
-export async function notifyBuyersOfOrderUpdate(
-  orderId: string,
-  changedFields: Array<{ field: string; from: string; to: string }>
-) {
-  if (changedFields.length === 0) return;
-
-  const activeInvites = await prisma.buyerInvite.findMany({
-    where: { orderId, expiresAt: { gt: new Date() } },
-  });
-
-  if (activeInvites.length === 0) return;
-
-  const order = await prisma.order.findUnique({ where: { id: orderId } });
-  if (!order) return;
-
-  const org = await prisma.organization.findUnique({ where: { id: order.organizationId } });
-
-  for (const invite of activeInvites) {
-    if (!invite.portalUrl) continue;
-
-    const { subject, html } = orderUpdatedEmail({
-      buyerName: invite.buyerName ?? invite.email,
-      factoryName: org?.name ?? "Your Supplier",
-      poNumber: order.poNumber ?? "Your Order",
-      changedFields,
-      portalUrl: invite.portalUrl,
+/**
+ * Notify buyers connected to an order when progress is logged.
+ * Rate limited to max 1 email per buyer per order per 2 hours.
+ */
+export async function notifyBuyersOfProgress(orderId: string, details?: { stageName?: string }) {
+  try {
+    const accessList = await prisma.orderBuyerAccess.findMany({
+      where: { orderId },
+      include: {
+        buyer: true,
+        order: { select: { poNumber: true, buyerName: true } },
+        organization: { select: { name: true } },
+      },
     });
 
-    await sendEmail({
-      to: invite.email,
-      subject,
-      html,
-      organizationId: order.organizationId,
-      orderId,
-      buyerInviteId: invite.id,
-      eventType: "ORDER_UPDATED",
+    const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+
+    for (const access of accessList) {
+      // Rate limit check in NotificationLog
+      const recentNotif = await prisma.notificationLog.findFirst({
+        where: {
+          organizationId: access.organizationId,
+          orderId: access.orderId,
+          recipient: access.buyerEmail,
+          eventType: "PROGRESS_UPDATE",
+          sentAt: { gt: twoHoursAgo },
+        },
+      });
+
+      if (recentNotif) continue; // Rate limited
+
+      const po = access.order.poNumber ? `PO #${access.order.poNumber}` : access.order.buyerName;
+      const stageInfo = details?.stageName ? ` in stage "${details.stageName}"` : "";
+
+      await sendEmail({
+        to: access.buyerEmail,
+        subject: `${access.organization.name} updated production progress for ${po}`,
+        html: `
+          <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px;">
+            <h2 style="color: #0f172a;">Production Progress Update</h2>
+            <p>Hi ${access.buyer.firstName || "there"},</p>
+            <p><strong>${access.organization.name}</strong> just logged new progress for order <strong>${po}</strong>${stageInfo}.</p>
+            <p>Log into your Buyer Portal to view updated metrics and stage progress.</p>
+            <a href="${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/buyer-portal" style="display: inline-block; background-color: #2563eb; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold; margin-top: 16px;">View Order Progress &rarr;</a>
+          </div>
+        `,
+        organizationId: access.organizationId,
+        orderId: access.orderId,
+        eventType: "PROGRESS_UPDATE",
+      });
+    }
+  } catch (e) {
+    console.error("notifyBuyersOfProgress error:", e);
+  }
+}
+
+/**
+ * Notify buyers connected to an order when order details are updated.
+ * Rate limited to max 1 email per buyer per order per 2 hours.
+ */
+export async function notifyBuyersOfOrderUpdate(orderId: string, changedFields?: string[]) {
+  try {
+    const accessList = await prisma.orderBuyerAccess.findMany({
+      where: { orderId },
+      include: {
+        buyer: true,
+        order: { select: { poNumber: true, buyerName: true } },
+        organization: { select: { name: true } },
+      },
     });
+
+    const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+
+    for (const access of accessList) {
+      const recentNotif = await prisma.notificationLog.findFirst({
+        where: {
+          organizationId: access.organizationId,
+          orderId: access.orderId,
+          recipient: access.buyerEmail,
+          eventType: "ORDER_UPDATED",
+          sentAt: { gt: twoHoursAgo },
+        },
+      });
+
+      if (recentNotif) continue; // Rate limited
+
+      const po = access.order.poNumber ? `PO #${access.order.poNumber}` : access.order.buyerName;
+      const changesText = changedFields && changedFields.length > 0 ? ` (${changedFields.join(", ")})` : "";
+
+      await sendEmail({
+        to: access.buyerEmail,
+        subject: `${access.organization.name} updated details for order ${po}`,
+        html: `
+          <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px;">
+            <h2 style="color: #0f172a;">Order Details Updated</h2>
+            <p>Hi ${access.buyer.firstName || "there"},</p>
+            <p><strong>${access.organization.name}</strong> updated order details for <strong>${po}</strong>${changesText}.</p>
+            <p>Check your Buyer Portal for full updated order details.</p>
+            <a href="${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/buyer-portal" style="display: inline-block; background-color: #2563eb; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold; margin-top: 16px;">View Buyer Portal &rarr;</a>
+          </div>
+        `,
+        organizationId: access.organizationId,
+        orderId: access.orderId,
+        eventType: "ORDER_UPDATED",
+      });
+    }
+  } catch (e) {
+    console.error("notifyBuyersOfOrderUpdate error:", e);
   }
 }

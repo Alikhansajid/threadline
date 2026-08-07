@@ -11,10 +11,9 @@ import {
   Pencil,
 } from "lucide-react";
 import { getOrgContextWithRole } from "@/lib/auth-helpers";
-import { getBuyerInvitesForOrder } from "@/app/actions/buyer";
+import { getBuyerAccessForOrder } from "@/app/actions/buyer";
 import { BuyerPortalSection } from "./BuyerPortalSection";
 import { OrderLineItemCard } from "@/components/OrderLineItemCard";
-import { STAGE_ORDER } from "@/lib/stage-order";
 import { OrderDeleteButton } from "@/components/OrderDeleteButton";
 
 export default async function OrderDetailPage({
@@ -31,9 +30,15 @@ export default async function OrderDetailPage({
   const order = await prisma.order.findUnique({
     where: { id },
     include: {
+      stages: {
+        orderBy: { sequence: "asc" },
+      },
       lineItems: {
         include: {
           stageProgress: {
+            include: {
+              orderStage: true,
+            },
             orderBy: { loggedAt: "desc" },
           },
         },
@@ -46,7 +51,10 @@ export default async function OrderDetailPage({
     notFound();
   }
 
-  const buyerInvites = role === "OWNER" ? await getBuyerInvitesForOrder(order.id) : [];
+  const buyerData = role === "OWNER" ? await getBuyerAccessForOrder(order.id) : { activeAccesses: [], pendingInvites: [] };
+
+  // Use the order's specific stage pipeline
+  const stages = order.stages;
 
   // Calculate overall metrics
   let totalOrderQty = 0;
@@ -59,7 +67,7 @@ export default async function OrderDetailPage({
     totalOrderQty += item.totalQty;
     let itemShipped = 0;
     for (const log of item.stageProgress) {
-      if (log.stage === "SHIPPED") itemShipped += log.quantity;
+      if (log.orderStage?.isFinal) itemShipped += log.quantity;
       allLogs.push({ ...log, itemCode: item.itemCode, styleName: item.styleName });
     }
     totalShippedQty += itemShipped;
@@ -113,7 +121,7 @@ export default async function OrderDetailPage({
 
       {/* Buyer Portal Management (OWNER only) */}
       {role === "OWNER" && (
-        <BuyerPortalSection orderId={order.id} invites={buyerInvites} />
+        <BuyerPortalSection orderId={order.id} buyerData={buyerData} />
       )}
 
       {/* Bento Stats Grid */}
@@ -180,7 +188,7 @@ export default async function OrderDetailPage({
         <h3 className="text-xl font-bold text-slate-900 mb-4">Style Line Items</h3>
         <div className="space-y-4">
           {order.lineItems.map((item) => (
-            <OrderLineItemCard key={item.id} orderId={order.id} lineItem={item} />
+            <OrderLineItemCard key={item.id} orderId={order.id} lineItem={item} stages={stages} />
           ))}
         </div>
       </div>
@@ -202,7 +210,7 @@ export default async function OrderDetailPage({
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-slate-900">
-                    Logged <span className="font-bold text-blue-600">{entry.quantity} units</span> at {entry.stage.replace("_", " ")}
+                    Logged <span className="font-bold text-blue-600">{entry.quantity} units</span> at {entry.orderStage?.name || "Production Stage"}
                   </p>
                   <p className="text-xs text-slate-500 mt-0.5">
                     For style: {entry.itemCode} - {entry.styleName}

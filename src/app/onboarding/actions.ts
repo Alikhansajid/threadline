@@ -3,7 +3,10 @@
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { OrgRole } from "@prisma/client";
+import { MASTER_STAGE_LIBRARY } from "@/lib/default-stages";
 import { z } from "zod";
+import { redirect } from "next/navigation";
+import { acceptBuyerInvite } from "@/app/actions/buyer";
 
 const onboardingSchema = z.object({
   name: z.string().min(2, "Factory/Organization name must be at least 2 characters"),
@@ -11,21 +14,61 @@ const onboardingSchema = z.object({
   productType: z.string().min(2, "Product type must be at least 2 characters (e.g., Knitwear, Woven)"),
 });
 
+const buyerProfileSchema = z.object({
+  firstName: z.string().min(1, "First name is required"),
+  lastName: z.string().min(1, "Last name is required"),
+  companyName: z.string().min(1, "Company / Brand name is required"),
+  country: z.string().min(1, "Country is required"),
+});
+
 /**
- * Check if the current user already owns an organization.
- * Returns the Clerk org ID if one exists, so the client can set it active and redirect.
+ * Check if the current user already owns an organization, has a buyer profile, OR has a pending invite.
  */
-export async function getExistingOrganization(): Promise<{ orgId: string } | null> {
+export async function getExistingOrganization(): Promise<{
+  orgId?: string;
+  isBuyer?: boolean;
+  hasPendingInvite?: boolean;
+} | null> {
   const { userId } = await auth();
   if (!userId) return null;
 
-  const membership = await prisma.orgMembership.findFirst({
+  // Check if they are a buyer
+  const buyerProfile = await prisma.buyerProfile.findUnique({
     where: { clerkUserId: userId },
+  });
+  if (buyerProfile) {
+    return { isBuyer: true };
+  }
+
+  // Check factory org membership
+  const membership = await prisma.orgMembership.findFirst({
+    where: { clerkUserId: userId, deletedAt: null },
     include: { organization: true },
   });
 
   if (membership) {
     return { orgId: membership.organization.clerkOrgId };
+  }
+
+  // Check for a pending invite by Clerk user email
+  const clerk = await clerkClient();
+  try {
+    const clerkUser = await clerk.users.getUser(userId);
+    const userEmail = clerkUser.emailAddresses[0]?.emailAddress?.toLowerCase();
+    if (userEmail) {
+      const pendingInvite = await prisma.teamInvite.findFirst({
+        where: {
+          invitedEmail: userEmail,
+          status: "PENDING",
+          expiresAt: { gt: new Date() },
+        },
+      });
+      if (pendingInvite) {
+        return { hasPendingInvite: true };
+      }
+    }
+  } catch (e) {
+    console.error("Failed to check pending invite:", e);
   }
 
   return null;
@@ -96,6 +139,15 @@ export async function createOrganizationAction(formData: FormData) {
           trialEndsAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000), // 14 days trial
         },
       });
+
+      // Seed default stage templates library
+      await tx.stageTemplate.createMany({
+        data: MASTER_STAGE_LIBRARY.map((s) => ({
+          ...s,
+          organizationId: dbOrg.id,
+          isSystemDefault: true,
+        })),
+      });
     });
 
     return { success: true, orgId: clerkOrg.id };
@@ -104,5 +156,68 @@ export async function createOrganizationAction(formData: FormData) {
     return {
       error: error.message || "Failed to complete onboarding. Please try again.",
     };
+  }
+}
+
+export async function createBuyerProfileAction(data: {
+  firstName: string;
+  lastName: string;
+  companyName: string;
+  country: string;
+}) {
+  const { userId } = await auth();
+  if (!userId) {
+    return { error: "Unauthorized" };
+  }
+
+  const validation = buyerProfileSchema.safeParse(data);
+  if (!validation.success) {
+    return { error: validation.error.issues[0].message };
+  }
+
+  try {
+    const clerk = await clerkClient();
+    const clerkUser = await clerk.users.getUser(userId);
+    const userEmail = clerkUser.emailAddresses[0]?.emailAddress ?? "";
+
+    await prisma.buyerProfile.upsert({
+      where: { clerkUserId: userId },
+      create: {
+        clerkUserId: userId,
+        email: userEmail,
+        firstName: data.firstName,
+        lastName: data.lastName,
+        companyName: data.companyName,
+        country: data.country,
+      },
+      update: {
+        firstName: data.firstName,
+        lastName: data.lastName,
+        companyName: data.companyName,
+        country: data.country,
+      },
+    });
+
+    // Auto-accept any pending TeamInvite with role BUYER for this email
+    const emailLower = userEmail.toLowerCase();
+    if (emailLower) {
+      const pendingInvites = await prisma.teamInvite.findMany({
+        where: {
+          invitedEmail: emailLower,
+          role: OrgRole.BUYER,
+          status: "PENDING",
+          expiresAt: { gt: new Date() },
+        },
+      });
+
+      for (const invite of pendingInvites) {
+        await acceptBuyerInvite(invite.id, userId, emailLower);
+      }
+    }
+
+    return { success: true };
+  } catch (error: any) {
+    console.error("Buyer profile creation error:", error);
+    return { error: error.message || "Failed to create buyer profile." };
   }
 }

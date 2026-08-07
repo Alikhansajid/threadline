@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createOrder } from "@/app/actions/order";
 import type { CreateOrderPayload, LineItemPayload, SizeRow } from "@/app/actions/order";
@@ -8,6 +8,8 @@ import { ArrowLeft, FileSpreadsheet, Loader2, Plus, X, Lock } from "lucide-react
 import Link from "next/link";
 import { useSubscription } from "@/components/SubscriptionContext";
 import { getPlanLimits } from "@/lib/plan-limits";
+import { getRecentStageTemplatesOrDefaults } from "@/app/actions/stages";
+import OrderStageSelector, { StageSelectionItem } from "@/components/OrderStageSelector";
 
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -21,6 +23,14 @@ type StyleCard = {
   printDetails: string;
   unitPrice: string;
   sizes: SizeRow[];
+};
+
+type StageTemplateLibraryItem = {
+  id: string;
+  name: string;
+  description: string | null;
+  color: string;
+  defaultSequence: number;
 };
 
 const defaultStyle = (): StyleCard => ({
@@ -180,6 +190,33 @@ export default function NewOrderPage() {
   // ── Style cards state ──
   const [styles, setStyles] = useState<StyleCard[]>([defaultStyle()]);
 
+  // ── Stage pipeline state ──
+  const [libraryTemplates, setLibraryTemplates] = useState<StageTemplateLibraryItem[]>([]);
+  const [selectedStages, setSelectedStages] = useState<StageSelectionItem[]>([]);
+
+  useEffect(() => {
+    async function loadStages() {
+      try {
+        const { suggestedStages, allTemplates } = await getRecentStageTemplatesOrDefaults();
+        setLibraryTemplates(allTemplates);
+
+        const initialSelected: StageSelectionItem[] = suggestedStages.map((s, idx) => ({
+          id: `init-${idx}-${Date.now()}`,
+          name: s.name,
+          color: s.color,
+          description: s.description,
+          isCustom: s.isCustom,
+          stageTemplateId: s.stageTemplateId,
+        }));
+
+        setSelectedStages(initialSelected);
+      } catch (err: any) {
+        console.error("Failed to load stage library:", err);
+      }
+    }
+    loadStages();
+  }, []);
+
   // ── Excel import state ──
   const [importLoading, setImportLoading] = useState(false);
   const [previewData, setPreviewData] = useState<ParsedImport | null>(null);
@@ -275,6 +312,12 @@ export default function NewOrderPage() {
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError(null);
+
+    if (selectedStages.length < 2) {
+      setError("Please add at least one production stage and one final stage (minimum 2 stages required).");
+      return;
+    }
+
     setLoading(true);
 
     const resolvedPaymentTerms =
@@ -293,6 +336,16 @@ export default function NewOrderPage() {
       sizes: s.sizes,
     }));
 
+    const stagesPayload = selectedStages.map((s, idx) => ({
+      name: s.name,
+      color: s.color,
+      sequence: idx + 1,
+      isFinal: idx === selectedStages.length - 1,
+      isCustom: s.isCustom,
+      stageTemplateId: s.stageTemplateId,
+      description: s.description,
+    }));
+
     const payload: CreateOrderPayload = {
       buyerName,
       buyerRepresentative: buyerRep || undefined,
@@ -303,6 +356,7 @@ export default function NewOrderPage() {
       portOfLoading: portOfLoading || undefined,
       deadline,
       lineItems,
+      stages: stagesPayload,
     };
 
     const result = await createOrder(payload);
@@ -331,7 +385,7 @@ export default function NewOrderPage() {
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-slate-900">Create New Order</h1>
         <p className="text-slate-500 text-sm mt-1">
-          Enter PO details below. All styles and sizes are handled in one order.
+          Enter PO details below. All styles, sizes, and stage pipelines are handled in one order.
         </p>
       </div>
 
@@ -732,6 +786,15 @@ export default function NewOrderPage() {
             Add Another Style Card
           </button>
         </div>
+
+        {/* ══════════════════════════════════════════════════════
+            SECTION 3 — Production Pipeline for This Order
+        ════════════════════════════════════════════════════════ */}
+        <OrderStageSelector
+          libraryTemplates={libraryTemplates}
+          selectedStages={selectedStages}
+          onChange={setSelectedStages}
+        />
 
         {/* Submit */}
         <button

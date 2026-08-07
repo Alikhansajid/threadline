@@ -1,31 +1,62 @@
-import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
-
-// Define routes to protect
-const isProtectedRoute = createRouteMatcher([
-  "/dashboard(.*)",
-  "/orders(.*)",
-  "/fabric(.*)",
-  "/settings(.*)",
-  "/onboarding(.*)",
-]);
+import { clerkMiddleware } from "@clerk/nextjs/server";
+import { NextResponse } from "next/server";
 
 export default clerkMiddleware(async (auth, req) => {
-  if (isProtectedRoute(req)) {
-    await auth.protect();
+  const { userId, orgId } = await auth();
+  const path = req.nextUrl.pathname;
+
+  // ── Completely public ──────────────────────────────────────────────────────
+  if (
+    path === "/" ||
+    path.startsWith("/api/webhooks")
+  ) {
+    return NextResponse.next();
   }
+
+  // ── Auth pages ─────────────────────────────────────────────────────────────
+  if (path.startsWith("/sign-in") || path.startsWith("/sign-up")) {
+    if (userId && orgId) {
+      return NextResponse.redirect(new URL("/dashboard", req.url));
+    }
+    return NextResponse.next();
+  }
+
+  // ── Semi-protected: need auth, no org required ─────────────────────────────
+  if (
+    path === "/invite-check" ||
+    path.startsWith("/invite-check/") ||
+    path === "/invite-accept" ||
+    path.startsWith("/invite-accept/") ||
+    path === "/invite-accepted" ||
+    path === "/onboarding" ||
+    path === "/buyer-portal" ||
+    path.startsWith("/buyer-portal/")
+  ) {
+    if (!userId) return NextResponse.redirect(new URL("/sign-in", req.url));
+    return NextResponse.next();
+  }
+
+  // ── Dashboard: need auth + org ─────────────────────────────────────────────
+  if (path.startsWith("/dashboard")) {
+    if (!userId) return NextResponse.redirect(new URL("/sign-in", req.url));
+    if (!orgId) return NextResponse.redirect(new URL("/invite-check", req.url));
+    return NextResponse.next();
+  }
+
+  return NextResponse.next();
 });
 
-// Explicit matchers for protected routes, avoiding complex regex that causes build errors in Next.js 16
 export const config = {
   matcher: [
     "/",
-    "/sign-in(.*)",
-    "/sign-up(.*)",
+    "/sign-in/:path*",
+    "/sign-up/:path*",
+    "/buyer-portal/:path*",
+    "/invite-accepted",
+    "/invite-accept/:path*",
+    "/invite-check/:path*",
     "/dashboard/:path*",
-    "/orders/:path*",
-    "/fabric/:path*",
-    "/settings/:path*",
-    "/onboarding/:path*",
+    "/onboarding",
     "/api/:path*",
   ],
 };

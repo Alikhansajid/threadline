@@ -3,7 +3,6 @@
 import { useState, useEffect } from "react";
 import { X, Loader2 } from "lucide-react";
 import { getActiveOrdersWithLineItems, logProductionProgress } from "@/app/actions/progress";
-import { STAGE_ORDER, type OrderStageType } from "@/lib/stage-order";
 
 interface LogProgressModalProps {
   isOpen: boolean;
@@ -18,7 +17,7 @@ export function LogProgressModal({ isOpen, onClose, defaultOrderId, defaultLineI
 
   const [selectedOrderId, setSelectedOrderId] = useState(defaultOrderId || "");
   const [selectedLineItemId, setSelectedLineItemId] = useState(defaultLineItemId || "");
-  const [selectedStage, setSelectedStage] = useState<OrderStageType>("CUTTING");
+  const [selectedStageId, setSelectedStageId] = useState("");
   const [quantity, setQuantity] = useState<number | "">("");
 
   const [submitting, setSubmitting] = useState(false);
@@ -29,7 +28,8 @@ export function LogProgressModal({ isOpen, onClose, defaultOrderId, defaultLineI
       setLoadingOrders(true);
       getActiveOrdersWithLineItems()
         .then((data) => {
-          setOrders(data);
+          const loadedOrders = data?.orders || [];
+          setOrders(loadedOrders);
           setLoadingOrders(false);
         })
         .catch(() => {
@@ -39,25 +39,32 @@ export function LogProgressModal({ isOpen, onClose, defaultOrderId, defaultLineI
       
       setSelectedOrderId(defaultOrderId || "");
       setSelectedLineItemId(defaultLineItemId || "");
-      setSelectedStage("CUTTING");
       setQuantity("");
       setError(null);
     }
   }, [isOpen, defaultOrderId, defaultLineItemId]);
 
-  const selectedOrder = orders.find(o => o.id === selectedOrderId);
-  const selectedLineItem = selectedOrder?.lineItems.find((l: any) => l.id === selectedLineItemId);
+      const selectedOrder = orders.find((o) => o.id === selectedOrderId);
+  const currentStages: any[] = selectedOrder?.stages || [];
+
+  useEffect(() => {
+    if (currentStages.length > 0) {
+      setSelectedStageId(currentStages[0].id);
+    } else {
+      setSelectedStageId("");
+    }
+  }, [selectedOrderId, selectedOrder]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedLineItemId || !selectedStage || !quantity || quantity <= 0) return;
+    if (!selectedLineItemId || !selectedStageId || !quantity || quantity <= 0) return;
 
     setSubmitting(true);
     setError(null);
 
     const result = await logProductionProgress({
       orderLineItemId: selectedLineItemId,
-      stage: selectedStage,
+      orderStageId: selectedStageId,
       quantity: Number(quantity),
     });
 
@@ -112,7 +119,7 @@ export function LogProgressModal({ isOpen, onClose, defaultOrderId, defaultLineI
                 className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-sm"
               >
                 <option value="">Select Order...</option>
-                {orders.map(o => (
+                {orders.map((o) => (
                   <option key={o.id} value={o.id}>{o.buyerName} {o.poNumber ? `(${o.poNumber})` : ""}</option>
                 ))}
               </select>
@@ -139,13 +146,13 @@ export function LogProgressModal({ isOpen, onClose, defaultOrderId, defaultLineI
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1.5">Production Stage</label>
               <select
-                value={selectedStage}
-                onChange={(e) => setSelectedStage(e.target.value as OrderStageType)}
+                value={selectedStageId}
+                onChange={(e) => setSelectedStageId(e.target.value)}
                 required
                 className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-sm"
               >
-                {STAGE_ORDER.map(s => (
-                  <option key={s} value={s}>{s.replace("_", " ")}</option>
+                {currentStages.map((s, idx) => (
+                  <option key={s.id} value={s.id}>{idx + 1}. {s.name}</option>
                 ))}
               </select>
             </div>

@@ -15,15 +15,18 @@ model Organization {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  memberships   OrgMembership[]
-  orders        Order[]
-  fabricItems   FabricInventoryItem[]
-  buyerInvites  BuyerInvite[]
-  subscription  Subscription?
-  notifications NotificationLog[]
-  lineItems     OrderLineItem[]
-  stageProgress StageProgressLog[]
-  documents     OrderDocument[]
+  memberships    OrgMembership[]
+  orders         Order[]
+  fabricItems    FabricInventoryItem[]
+  subscription   Subscription?
+  notifications  NotificationLog[]
+  lineItems      OrderLineItem[]
+  stageProgress  StageProgressLog[]
+  documents      OrderDocument[]
+  stageTemplates StageTemplate[]
+  orderStages    OrderStage[]
+  teamInvites    TeamInvite[]
+  buyerAccess    OrderBuyerAccess[]
 }
 
 model User {
@@ -45,6 +48,40 @@ model User {
 enum OrgRole {
   OWNER
   PRODUCTION_MANAGER
+  BUYER
+}
+
+model BuyerProfile {
+  id             String   @id @default(cuid())
+  clerkUserId    String   @unique
+  email          String
+  firstName      String?
+  lastName       String?
+  companyName    String?
+  country        String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  orderAccess    OrderBuyerAccess[]
+}
+
+model OrderBuyerAccess {
+  id               String   @id @default(cuid())
+  orderId          String
+  organizationId   String
+  buyerClerkUserId String
+  buyerEmail       String
+  grantedByUserId  String   // owner's clerkUserId
+  grantedAt        DateTime @default(now())
+
+  order        Order        @relation(fields: [orderId], references: [id])
+  organization Organization @relation(fields: [organizationId], references: [id])
+  buyer        BuyerProfile @relation(fields: [buyerClerkUserId], references: [clerkUserId])
+
+  @@unique([orderId, buyerClerkUserId])
+  @@index([buyerClerkUserId])
+  @@index([organizationId])
+  @@index([orderId])
 }
 
 model OrgMembership {
@@ -65,14 +102,44 @@ model OrgMembership {
   @@index([userId])
 }
 
-enum OrderStage {
-  CUTTING
-  STITCHING
-  DYEING_PRINTING
-  FINISHING
-  QC
-  PACKED
-  SHIPPED
+model StageTemplate {
+  id              String   @id @default(cuid())
+  organizationId  String
+  name            String
+  description     String?
+  color           String   @default("#2563EB")
+  defaultSequence Int      // display order in the picker
+  isSystemDefault Boolean  @default(true)  // seeded vs user-added to library
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  organization    Organization  @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+  @@index([organizationId, defaultSequence])
+}
+
+model OrderStage {
+  id              String   @id @default(cuid())
+  orderId         String
+  organizationId  String
+  name            String
+  description     String?
+  color           String   @default("#2563EB")
+  sequence        Int      // order within THIS order's pipeline
+  isFinal         Boolean  @default(false)  // marks the last/shipped stage
+  isCustom        Boolean  @default(false)  // true = user typed it, not from library
+  stageTemplateId String?  // null if custom, set if picked from library
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  order           Order              @relation(fields: [orderId], references: [id])
+  organization    Organization       @relation(fields: [organizationId], references: [id])
+  progressLogs    StageProgressLog[]
+
+  @@unique([orderId, sequence])
+  @@index([orderId])
+  @@index([organizationId])
 }
 
 model Order {
@@ -91,11 +158,12 @@ model Order {
   updatedAt            DateTime   @updatedAt
   deletedAt            DateTime?
 
-  organization   Organization    @relation(fields: [organizationId], references: [id])
-  createdBy      User?           @relation(fields: [createdByUserId], references: [clerkUserId])
+  organization   Organization       @relation(fields: [organizationId], references: [id])
+  createdBy      User?              @relation(fields: [createdByUserId], references: [clerkUserId])
   lineItems      OrderLineItem[]
-  buyerInvites   BuyerInvite[]
+  stages         OrderStage[]
   documents      OrderDocument[]
+  buyerAccess    OrderBuyerAccess[]
 
   @@index([organizationId])
 }
@@ -127,25 +195,27 @@ model OrderLineItem {
 }
 
 model StageProgressLog {
-  id              String        @id @default(cuid())
-  orderLineItemId String
-  organizationId  String
-  stage           OrderStage
-  quantity        Int
-  loggedByUserId  String
-  loggedAt        DateTime      @default(now())
-  operatorUnit    String?       // e.g. "Cutting Team A", "Stitching Line 3"
-  defectRate      Float?        // defect rate reported at time of logging
-  stageStatus     String        @default("IN_PROGRESS") // IN_PROGRESS | COMPLETED
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  id                String          @id @default(cuid())
+  orderLineItemId   String
+  organizationId    String
+  orderStageId      String
+  quantity          Int
+  loggedByUserId    String
+  loggedAt          DateTime        @default(now())
+  operatorUnit      String?         // e.g. "Cutting Team A", "Stitching Line 3"
+  defectRate        Float?          // defect rate reported at time of logging
+  stageStatus       String          @default("IN_PROGRESS") // IN_PROGRESS | COMPLETED
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
 
-  orderLineItem   OrderLineItem @relation(fields: [orderLineItemId], references: [id])
-  organization    Organization  @relation(fields: [organizationId], references: [id])
-  loggedBy        User?         @relation(fields: [loggedByUserId], references: [clerkUserId])
+  orderLineItem   OrderLineItem   @relation(fields: [orderLineItemId], references: [id])
+  organization    Organization    @relation(fields: [organizationId], references: [id])
+  orderStage      OrderStage      @relation(fields: [orderStageId], references: [id])
+  loggedBy        User?           @relation(fields: [loggedByUserId], references: [clerkUserId])
 
   @@index([orderLineItemId])
   @@index([organizationId])
+  @@index([orderStageId])
 }
 
 model OrderDocument {
@@ -179,28 +249,6 @@ model FabricInventoryItem {
   organization   Organization @relation(fields: [organizationId], references: [id])
 
   @@index([organizationId])
-}
-
-model BuyerInvite {
-  id             String    @id @default(cuid())
-  organizationId String
-  orderId        String?
-  email          String
-  buyerName      String?
-  tokenHash      String    @unique
-  expiresAt      DateTime
-  portalUrl      String?   // stored at creation/resend so notification emails can include the link
-  lastViewedAt   DateTime?
-  viewCount      Int       @default(0)
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @default(now()) @updatedAt
-  deletedAt      DateTime?
-
-  organization   Organization @relation(fields: [organizationId], references: [id])
-  order          Order?       @relation(fields: [orderId], references: [id])
-
-  @@index([organizationId])
-  @@index([orderId])
 }
 
 enum PlanTier {
@@ -251,4 +299,33 @@ model NotificationLog {
 
   @@index([organizationId])
   @@index([orderId])
+}
+
+enum InviteStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+}
+
+model TeamInvite {
+  id              String       @id @default(cuid())
+  organizationId  String
+  orderId         String?      // linked order for BUYER role invites
+  invitedEmail    String
+  invitedByUserId String       // clerkUserId of the owner who sent it
+  role            OrgRole      @default(PRODUCTION_MANAGER)
+  status          InviteStatus @default(PENDING)
+  clerkInviteId   String?      // Clerk's invitation ID for cancellation
+  expiresAt       DateTime     // 7 days or 30 days for buyer
+  acceptedAt      DateTime?
+  declinedAt      DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  organization    Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+  @@index([invitedEmail])          // queried by email on every login
+  @@index([invitedEmail, status])  // queried together always
 }

@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { getSubscriptionAccess } from "@/lib/subscription-gate";
 import { getPlanLimits } from "@/lib/plan-limits";
 import { getOrgContextWithRole } from "@/lib/auth-helpers";
+import { teamInviteEmail } from "@/lib/email-templates";
 
 export async function updateOrganization(data: { name: string; location: string; productType: string }) {
   const { orgId, organization, role } = await getOrgContextWithRole();
@@ -79,9 +80,10 @@ export async function removeMember(membershipId: string) {
       userId: targetMembership.clerkUserId,
     });
 
-    // Remove from DB
-    await prisma.orgMembership.delete({
+    // Mark as deleted in DB
+    await prisma.orgMembership.update({
       where: { id: membershipId },
+      data: { deletedAt: new Date() },
     });
 
     revalidatePath("/dashboard/settings");
@@ -99,43 +101,126 @@ export async function inviteMember(email: string, role: "OWNER" | "PRODUCTION_MA
     return { error: "Only the organization owner can invite members" };
   }
 
-  const currentUser = await clerkClient().then(c => c.users.getUser(userId));
-  const currentUserEmail = currentUser.emailAddresses[0]?.emailAddress;
-  if (email.toLowerCase() === currentUserEmail?.toLowerCase()) {
+  const normalizedEmail = email.toLowerCase().trim();
+
+  const clerk = await clerkClient();
+  const currentUser = await clerk.users.getUser(userId);
+  const currentUserEmail = currentUser.emailAddresses[0]?.emailAddress?.toLowerCase();
+  if (normalizedEmail === currentUserEmail) {
     return { error: "You cannot invite yourself." };
   }
 
   const subAccess = await getSubscriptionAccess(organization.id);
-  
   if (!subAccess.canAccess) {
     return { error: "Your subscription is currently inactive. Please update your billing to perform this action." };
   }
 
   const limits = getPlanLimits(subAccess.plan || "STARTER");
-
   if (limits.maxUsers !== Infinity) {
     const memberCount = await prisma.orgMembership.count({
-      where: { organizationId: organization.id },
+      where: { organizationId: organization.id, deletedAt: null },
     });
 
     if (memberCount >= limits.maxUsers) {
-      if (subAccess.plan === "STARTER") {
-        return { error: `Team member limit reached for Starter plan (${limits.maxUsers} members). Upgrade to Growth for up to 10 members.` };
-      } else if (subAccess.plan === "GROWTH") {
-        return { error: `Team member limit reached for Growth plan (${limits.maxUsers} members). Upgrade to Scale for unlimited members.` };
-      }
-      return { error: "Team member limit reached. Upgrade your plan to add more members." };
+      return { error: `Team member limit reached for your plan (${limits.maxUsers} members). Upgrade to add more members.` };
     }
   }
 
+  // Step 1: Check not already a member in local DB
+  const existingMember = await prisma.orgMembership.findFirst({
+    where: {
+      organizationId: organization.id,
+      deletedAt: null,
+      user: { email: { equals: normalizedEmail, mode: "insensitive" } },
+    },
+  });
+  if (existingMember) {
+    return { error: "This person is already an active member of your organization." };
+  }
+
+  // Step 2: Check not already pending in DB
+  const pendingInvite = await prisma.teamInvite.findFirst({
+    where: {
+      organizationId: organization.id,
+      invitedEmail: normalizedEmail,
+      status: "PENDING",
+      expiresAt: { gt: new Date() },
+    },
+  });
+
+  if (pendingInvite) {
+    return { error: `A pending invitation already exists for ${email}.` };
+  }
+
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+
   try {
-    const clerk = await clerkClient();
-    await clerk.organizations.createOrganizationInvitation({
+    // Step 3: Send Clerk invitation
+    const invitation = await clerk.organizations.createOrganizationInvitation({
       organizationId: orgId,
-      emailAddress: email,
+      emailAddress: normalizedEmail,
       role: role === "OWNER" ? "org:admin" : "org:member",
       inviterUserId: userId,
+      redirectUrl: `${baseUrl}/invite-accept`,
     });
+
+    // Step 4: Save to DB as PENDING
+    await prisma.teamInvite.create({
+      data: {
+        organizationId: organization.id,
+        invitedEmail: normalizedEmail,
+        invitedByUserId: userId,
+        role: role === "OWNER" ? "OWNER" : "PRODUCTION_MANAGER",
+        status: "PENDING",
+        clerkInviteId: invitation.id,
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
+      },
+    });
+
+    // Step 5: Send branded email via Resend
+    const ownerName = `${currentUser.firstName || ""} ${currentUser.lastName || ""}`.trim() || organization.name;
+    const acceptUrl = invitation.url || `${baseUrl}/invite-accept`;
+
+    const { subject, html } = teamInviteEmail({
+      ownerName,
+      factoryName: organization.name,
+      acceptUrl,
+    });
+
+    let emailSent = false;
+    let emailError: string | null = null;
+
+    if (process.env.RESEND_API_KEY) {
+      try {
+        const { Resend } = await import("resend");
+        const resend = new Resend(process.env.RESEND_API_KEY);
+        await resend.emails.send({
+          from: process.env.RESEND_FROM_EMAIL || "Threadline <notifications@threadline.app>",
+          to: normalizedEmail,
+          subject,
+          html,
+        });
+        emailSent = true;
+      } catch (err: any) {
+        console.error("Resend Email Error:", err);
+        emailError = err.message || "Failed to send custom email";
+      }
+    }
+
+    // Log to NotificationLog
+    await prisma.notificationLog.create({
+      data: {
+        organizationId: organization.id,
+        channel: "email",
+        recipient: normalizedEmail,
+        eventType: "TEAM_INVITE_SENT",
+        subject,
+        success: emailSent,
+        errorMessage: emailError,
+      },
+    });
+
+    revalidatePath("/dashboard/settings");
     return { success: true };
   } catch (error: any) {
     console.error("Invite Member Error:", error);
@@ -143,24 +228,130 @@ export async function inviteMember(email: string, role: "OWNER" | "PRODUCTION_MA
   }
 }
 
-export async function revokeInvitation(invitationId: string) {
+export async function cancelInviteAction(inviteId: string) {
   const { orgId, role } = await getOrgContextWithRole();
 
   if (role !== "OWNER") {
-    return { error: "Only owners can revoke invitations" };
+    return { error: "Only owners can cancel invitations" };
+  }
+
+  const invite = await prisma.teamInvite.findUnique({
+    where: { id: inviteId },
+  });
+
+  if (!invite) {
+    return { error: "Invitation not found." };
   }
 
   try {
-    const clerk = await clerkClient();
-    await clerk.organizations.revokeOrganizationInvitation({
-      organizationId: orgId,
-      invitationId,
-      requestingUserId: (await auth()).userId!,
-    });
-    revalidatePath("/dashboard/settings");
-    return { success: true };
-  } catch (error: any) {
-    console.error("Revoke Invitation Error:", error);
-    return { error: error.message || "Failed to revoke invitation" };
+    if (invite.clerkInviteId) {
+      const clerk = await clerkClient();
+      await clerk.organizations.revokeOrganizationInvitation({
+        organizationId: orgId,
+        invitationId: invite.clerkInviteId,
+        requestingUserId: (await auth()).userId!,
+      });
+    }
+  } catch (e) {
+    console.error("Error revoking Clerk invitation:", e);
   }
+
+  await prisma.teamInvite.update({
+    where: { id: inviteId },
+    data: { status: "EXPIRED" },
+  });
+
+  revalidatePath("/dashboard/settings");
+  return { success: true };
+}
+
+export async function resendInvitation(inviteId: string) {
+  const { orgId, role, userId } = await getOrgContextWithRole();
+
+  if (role !== "OWNER") {
+    return { error: "Only owners can resend invitations" };
+  }
+
+  const invite = await prisma.teamInvite.findUnique({
+    where: { id: inviteId },
+    include: { organization: true },
+  });
+
+  if (!invite) {
+    return { error: "Invitation not found." };
+  }
+
+  const clerk = await clerkClient();
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+
+  // Revoke old Clerk invitation if exists
+  if (invite.clerkInviteId) {
+    try {
+      await clerk.organizations.revokeOrganizationInvitation({
+        organizationId: orgId,
+        invitationId: invite.clerkInviteId,
+        requestingUserId: userId,
+      });
+    } catch (e) {
+      console.error("Error revoking old Clerk invite:", e);
+    }
+  }
+
+  // Create new Clerk invitation
+  let newClerkInviteId = invite.clerkInviteId;
+  let acceptUrl = `${baseUrl}/invite-accept`;
+
+  try {
+    const newInvitation = await clerk.organizations.createOrganizationInvitation({
+      organizationId: orgId,
+      emailAddress: invite.invitedEmail,
+      role: invite.role === "OWNER" ? "org:admin" : "org:member",
+      inviterUserId: userId,
+      redirectUrl: `${baseUrl}/invite-accept`,
+    });
+    newClerkInviteId = newInvitation.id;
+    if (newInvitation.url) acceptUrl = newInvitation.url;
+  } catch (e) {
+    console.error("Error creating new Clerk invitation:", e);
+  }
+
+  const newExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+
+  // Update DB record
+  await prisma.teamInvite.update({
+    where: { id: inviteId },
+    data: {
+      status: "PENDING",
+      expiresAt: newExpiresAt,
+      clerkInviteId: newClerkInviteId,
+    },
+  });
+
+  // Resend branded email
+  const currentUser = await clerk.users.getUser(userId);
+  const ownerName = `${currentUser.firstName || ""} ${currentUser.lastName || ""}`.trim() || invite.organization.name;
+
+  const { subject, html } = teamInviteEmail({
+    ownerName,
+    factoryName: invite.organization.name,
+    acceptUrl,
+  });
+
+  if (process.env.RESEND_API_KEY) {
+    try {
+      const { Resend } = await import("resend");
+      const resend = new Resend(process.env.RESEND_API_KEY);
+      await resend.emails.send({
+        from: process.env.RESEND_FROM_EMAIL || "Threadline <notifications@threadline.app>",
+        to: invite.invitedEmail,
+        subject,
+        html,
+      });
+    } catch (err) {
+      console.error("Resend Email Error:", err);
+    }
+  }
+
+  revalidatePath("/dashboard/settings");
+  return { success: true };
 }

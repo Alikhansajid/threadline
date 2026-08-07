@@ -14,29 +14,32 @@ export default async function GarmentProgressPage() {
   });
   if (!organization) redirect("/onboarding");
 
-  // Fetch active orders for the left column
-  const orders = await getActiveOrdersWithLineItems();
+  // Fetch active orders with their line items and per-order stages
+  const { orders } = await getActiveOrdersWithLineItems();
 
-  // Filter to active only (not completely shipped)
-  const isOrderShipped = (order: any) => {
+  // Filter to active only (not completely through final stage)
+  const isOrderComplete = (order: any) => {
     if (!order.lineItems || order.lineItems.length === 0) return false;
+    const finalStage = order.stages?.find((s: any) => s.isFinal);
+    if (!finalStage) return false;
+
     for (const item of order.lineItems) {
-      let shippedQty = 0;
+      let finalQty = 0;
       for (const log of item.stageProgress) {
-        if (log.stage === "SHIPPED") shippedQty += log.quantity;
+        if (log.orderStageId === finalStage.id) finalQty += log.quantity;
       }
-      if (shippedQty < item.totalQty) return false;
+      if (finalQty < item.totalQty) return false;
     }
     return true;
   };
 
-  const activeOrders = orders.filter((o) => !isOrderShipped(o));
+  const activeOrders = orders.filter((o) => !isOrderComplete(o));
 
   // Collect unique user IDs from logs
   const userIdsToFetch = new Set<string>();
   activeOrders.forEach(order => {
-    order.lineItems.forEach(item => {
-      item.stageProgress.forEach(log => {
+    order.lineItems.forEach((item: any) => {
+      item.stageProgress.forEach((log: any) => {
         if (log.loggedByUserId) userIdsToFetch.add(log.loggedByUserId);
       });
     });

@@ -1,9 +1,10 @@
 import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { UserButton, OrganizationSwitcher } from "@clerk/nextjs";
+import { clerkClient } from "@clerk/nextjs/server";
+import { UserButton, OrganizationSwitcher, SignOutButton } from "@clerk/nextjs";
 import Link from "next/link";
-import { MapPin, AlertCircle } from "lucide-react";
+import { MapPin, AlertCircle, LogOut } from "lucide-react";
 import SidebarNav from "@/components/SidebarNav";
 import { getSubscriptionAccess } from "@/lib/subscription-gate";
 import { SubscriptionProvider } from "@/components/SubscriptionContext";
@@ -17,12 +18,89 @@ export default async function DashboardLayout({
 }) {
   const { userId, orgId } = await auth();
   if (!userId) redirect("/sign-in");
-  if (!orgId) redirect("/onboarding");
 
+  // No active Clerk org → invited user who hasn't accepted yet
+  if (!orgId) {
+    redirect("/invite-accept");
+  }
+
+  // Find local organization
   const organization = await prisma.organization.findUnique({
     where: { clerkOrgId: orgId },
   });
-  if (!organization) redirect("/onboarding");
+
+  if (!organization) {
+    // Clerk has orgId but no local record → owner abandoned onboarding OR
+    // invited user whose owner hasn't finished onboarding
+    redirect("/invite-accept");
+  }
+
+  // Check local OrgMembership — sync immediately if missing (webhook delay)
+  let membership = await prisma.orgMembership.findUnique({
+    where: {
+      clerkUserId_organizationId: {
+        clerkUserId: userId,
+        organizationId: organization.id,
+      },
+    },
+  });
+
+  if (!membership || membership.deletedAt) {
+    // Membership missing locally — sync from Clerk right now instead of looping
+    const clerk = await clerkClient();
+    const clerkMemberships = await clerk.users.getOrganizationMembershipList({ userId });
+    const clerkMembership = clerkMemberships.data.find((m) => m.organization.id === orgId);
+
+    if (!clerkMembership) {
+      // Clerk doesn't have this user in this org either — send to invite-accept to sort out
+      redirect("/invite-accept");
+    }
+
+    const localRole =
+      clerkMembership.role === "org:admin" ? "OWNER" : "PRODUCTION_MANAGER";
+
+    // Upsert local User first
+    const clerkUser = await clerk.users.getUser(userId);
+    await prisma.user.upsert({
+      where: { clerkUserId: userId },
+      create: {
+        clerkUserId: userId,
+        email: clerkUser.emailAddresses[0]?.emailAddress ?? "",
+        firstName: clerkUser.firstName,
+        lastName: clerkUser.lastName,
+        imageUrl: clerkUser.imageUrl,
+      },
+      update: {
+        email: clerkUser.emailAddresses[0]?.emailAddress ?? "",
+        firstName: clerkUser.firstName,
+        lastName: clerkUser.lastName,
+        imageUrl: clerkUser.imageUrl,
+        deletedAt: null,
+      },
+    });
+
+    const localUser = await prisma.user.findUnique({ where: { clerkUserId: userId } });
+
+    membership = await prisma.orgMembership.upsert({
+      where: {
+        clerkUserId_organizationId: {
+          clerkUserId: userId,
+          organizationId: organization.id,
+        },
+      },
+      create: {
+        clerkUserId: userId,
+        userId: localUser?.id,
+        organizationId: organization.id,
+        role: localRole,
+      },
+      update: {
+        userId: localUser?.id,
+        role: localRole,
+        deletedAt: null,
+      },
+    });
+  }
 
   // Subscription Gating
   const subAccess = await getSubscriptionAccess(organization.id);
@@ -62,7 +140,17 @@ export default async function DashboardLayout({
       <main className="flex-1 flex flex-col overflow-y-auto bg-white">
         {/* Top Header */}
         <header className="h-16 px-4 md:px-8 flex items-center justify-between shrink-0 border-b border-slate-200 bg-white">
-          <div className="flex items-center space-x-4">
+          <div className="flex items-center space-x-3">
+            <SignOutButton redirectUrl="/">
+              <button
+                type="button"
+                title="Log out and return to landing page"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:text-red-600 bg-slate-50 hover:bg-red-50 border border-slate-200 hover:border-red-200 transition-colors shadow-sm"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>Log Out</span>
+              </button>
+            </SignOutButton>
             <OrganizationSwitcher
               afterCreateOrganizationUrl="/onboarding"
               afterSelectOrganizationUrl="/dashboard"

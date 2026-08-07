@@ -73,18 +73,7 @@ export default async function DashboardPage() {
     (f) => f.quantityMeters < 50
   ).length;
 
-  const stageCounts = await getStageDistribution(organization.id);
-
-  const maxStageCount = Math.max(...Object.values(stageCounts), 1);
-  const totalActiveUnits = Object.values(stageCounts).reduce((sum, val) => sum + val, 0);
-
-  let totalLineItemQty = 0;
-  for (const order of activeOrders) {
-    for (const item of order.lineItems) {
-      totalLineItemQty += item.totalQty;
-    }
-  }
-  const preProductionUnits = Math.max(0, totalLineItemQty - totalActiveUnits);
+  const { stageDistribution, preProductionUnits, totalLineItemQty } = await getStageDistribution(organization.id);
 
   const urgentDeadlines = [...activeOrders]
     .sort((a, b) => new Date(a.deadline).getTime() - new Date(b.deadline).getTime())
@@ -198,85 +187,42 @@ export default async function DashboardPage() {
           </div>
 
           <div className="space-y-6">
-            {/* Confirm & Sourcing */}
+            {/* Confirm & Sourcing (Pre-production) */}
             <div className="space-y-2">
               <div className="flex justify-between items-end">
-                <span className="text-sm font-medium text-slate-700">Confirmed & Sourcing</span>
+                <span className="text-sm font-medium text-slate-700">Pre-Production / Sourcing</span>
                 <span className="text-xs font-semibold text-slate-700">
-                  {preProductionUnits} units
+                  {preProductionUnits.toLocaleString()} units
                 </span>
               </div>
               <div className="w-full bg-slate-200 rounded-full h-3 overflow-hidden">
                 <div
-                  className="bg-blue-300 h-full rounded-full transition-all duration-500"
+                  className="bg-slate-400 h-full rounded-full transition-all duration-500"
                   style={{ width: `${Math.min(100, Math.max(0, (preProductionUnits / Math.max(totalLineItemQty, 1)) * 100))}%` }}
                 ></div>
               </div>
             </div>
 
-            {/* Cutting */}
-            <div className="space-y-2">
-              <div className="flex justify-between items-end">
-                <span className="text-sm font-medium text-slate-700">Cutting</span>
-                <span className="text-xs font-semibold text-slate-700">
-                  {stageCounts.CUTTING} units
-                </span>
+            {/* Dynamic Stages */}
+            {stageDistribution.map(({ stage, unitsCurrentlyAt }) => (
+              <div key={stage.id} className="space-y-2">
+                <div className="flex justify-between items-end">
+                  <span className="text-sm font-medium text-slate-700">{stage.name}</span>
+                  <span className="text-xs font-semibold text-slate-700">
+                    {unitsCurrentlyAt.toLocaleString()} units
+                  </span>
+                </div>
+                <div className="w-full bg-slate-200 rounded-full h-3 overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all duration-500"
+                    style={{
+                      backgroundColor: stage.color || "#2563EB",
+                      width: `${Math.min(100, Math.max(0, (unitsCurrentlyAt / Math.max(totalLineItemQty, 1)) * 100))}%`,
+                    }}
+                  ></div>
+                </div>
               </div>
-              <div className="w-full bg-slate-200 rounded-full h-3 overflow-hidden">
-                <div
-                  className="bg-blue-400 h-full rounded-full transition-all duration-500"
-                  style={{ width: `${Math.min(100, Math.max(0, (stageCounts.CUTTING / Math.max(totalLineItemQty, 1)) * 100))}%` }}
-                ></div>
-              </div>
-            </div>
-
-            {/* Stitching */}
-            <div className="space-y-2">
-              <div className="flex justify-between items-end">
-                <span className="text-sm font-medium text-slate-700">Stitching & Dyeing</span>
-                <span className="text-xs font-semibold text-slate-700">
-                  {stageCounts.STITCHING + stageCounts.DYEING_PRINTING} units
-                </span>
-              </div>
-              <div className="w-full bg-slate-200 rounded-full h-3 overflow-hidden">
-                <div
-                  className="bg-blue-500 h-full rounded-full transition-all duration-500"
-                  style={{ width: `${Math.min(100, Math.max(0, ((stageCounts.STITCHING + stageCounts.DYEING_PRINTING) / Math.max(totalLineItemQty, 1)) * 100))}%` }}
-                ></div>
-              </div>
-            </div>
-
-            {/* Finishing & QC */}
-            <div className="space-y-2">
-              <div className="flex justify-between items-end">
-                <span className="text-sm font-medium text-slate-700">Finishing, QC & Packed</span>
-                <span className="text-xs font-semibold text-slate-700">
-                  {stageCounts.FINISHING + stageCounts.QC + stageCounts.PACKED} units
-                </span>
-              </div>
-              <div className="w-full bg-slate-200 rounded-full h-3 overflow-hidden">
-                <div
-                  className="bg-blue-600 h-full rounded-full transition-all duration-500"
-                  style={{ width: `${Math.min(100, Math.max(0, ((stageCounts.FINISHING + stageCounts.QC + stageCounts.PACKED) / Math.max(totalLineItemQty, 1)) * 100))}%` }}
-                ></div>
-              </div>
-            </div>
-
-            {/* Shipped */}
-            <div className="space-y-2">
-              <div className="flex justify-between items-end">
-                <span className="text-sm font-medium text-slate-700">Shipped</span>
-                <span className="text-xs font-semibold text-slate-700">
-                  {stageCounts.SHIPPED} units
-                </span>
-              </div>
-              <div className="w-full bg-slate-200 rounded-full h-3 overflow-hidden">
-                <div
-                  className="bg-emerald-500 h-full rounded-full transition-all duration-500"
-                  style={{ width: `${Math.min(100, Math.max(0, (stageCounts.SHIPPED / Math.max(totalLineItemQty, 1)) * 100))}%` }}
-                ></div>
-              </div>
-            </div>
+            ))}
           </div>
         </div>
 
