@@ -4,10 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createOrder } from "@/app/actions/order";
 import type { CreateOrderPayload, LineItemPayload, SizeRow } from "@/app/actions/order";
-import { ArrowLeft, FileSpreadsheet, Loader2, Plus, X, Lock } from "lucide-react";
+import { ArrowLeft, FileSpreadsheet, Loader2, Plus, X } from "lucide-react";
 import Link from "next/link";
-import { useSubscription } from "@/components/SubscriptionContext";
-import { getPlanLimits } from "@/lib/plan-limits";
 import { getRecentStageTemplatesOrDefaults } from "@/app/actions/stages";
 import OrderStageSelector, { StageSelectionItem } from "@/components/OrderStageSelector";
 
@@ -169,8 +167,6 @@ async function parseExcelFile(file: File): Promise<ParsedImport> {
 
 export default function NewOrderPage() {
   const router = useRouter();
-  const { plan } = useSubscription();
-  const limits = getPlanLimits(plan || "STARTER");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -577,36 +573,18 @@ export default function NewOrderPage() {
                 onChange={handleFileSelect}
                 className="hidden"
                 id="excel-import"
-                disabled={!limits.excelImport}
               />
-              {limits.excelImport ? (
-                <label
-                  htmlFor="excel-import"
-                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-slate-900 hover:border-blue-400 text-xs font-medium cursor-pointer transition-colors"
-                >
-                  {importLoading ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <FileSpreadsheet className="w-3.5 h-3.5" />
-                  )}
-                  {importLoading ? "Parsing…" : "Import from Excel"}
-                </label>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (confirm("Excel import is available on Growth and Scale plans. Go to Billing to upgrade?")) {
-                      router.push("/dashboard/billing");
-                    }
-                  }}
-                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-400 opacity-80 hover:opacity-100 text-xs font-medium transition-colors cursor-pointer"
-                  title="Excel import is available on the Pro plan"
-                >
-                  <Lock className="w-3.5 h-3.5 text-amber-500" />
-                  Import from Excel
-                  <span className="ml-1 bg-amber-50 text-amber-600 px-1.5 py-0.5 rounded text-[9px] uppercase font-bold tracking-wider">Pro</span>
-                </button>
-              )}
+              <label
+                htmlFor="excel-import"
+                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-slate-900 hover:border-blue-400 text-xs font-medium cursor-pointer transition-colors"
+              >
+                {importLoading ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                )}
+                {importLoading ? "Parsing…" : "Import from Excel"}
+              </label>
             </div>
           </div>
 
@@ -741,7 +719,7 @@ export default function NewOrderPage() {
                         value={sizeRow.label}
                         onChange={(e) => updateSizeRow(styleIdx, sizeIdx, "label", e.target.value)}
                         placeholder="Size"
-                        className="w-24 px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-sm font-medium text-center"
+                        className="w-16 sm:w-24 px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-sm font-medium text-center"
                       />
                       <span className="text-slate-400 text-lg font-light">×</span>
                       <input

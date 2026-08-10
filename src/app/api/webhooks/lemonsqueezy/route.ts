@@ -33,7 +33,7 @@ export async function POST(req: Request) {
     const subscriptionData = payload.data.attributes;
 
     let status = "ACTIVE";
-    let plan = "STARTER"; // You might want to map variant_id to plan names here
+    const plan = "PRO"; // Only one plan exists
     let currentPeriodEnd = new Date(subscriptionData.renews_at || subscriptionData.ends_at);
 
     if (eventName === "subscription_created" || eventName === "subscription_updated") {
@@ -51,11 +51,6 @@ export async function POST(req: Request) {
     } else if (eventName === "subscription_payment_success") {
       status = "ACTIVE";
     }
-
-    // Determine plan from variant_id
-    const variantId = subscriptionData.variant_id.toString();
-    if (variantId === process.env.LEMONSQUEEZY_GROWTH_MONTHLY_VARIANT_ID) plan = "GROWTH";
-    if (variantId === process.env.LEMONSQUEEZY_SCALE_MONTHLY_VARIANT_ID) plan = "SCALE";
     
     await prisma.subscription.upsert({
       where: { organizationId: orgId },

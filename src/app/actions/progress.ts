@@ -26,10 +26,10 @@ export async function getOrgContext() {
   return { userId, orgId, organization };
 }
 
-export async function getStageDistribution(organizationId?: string) {
+export async function getStageDistribution(organizationId?: string, preFetchedOrders?: any[]) {
   const orgId = organizationId ?? (await getOrgContext()).organization.id;
 
-  const orders = await prisma.order.findMany({
+  const orders = preFetchedOrders ?? await prisma.order.findMany({
     where: {
       organizationId: orgId,
       deletedAt: null,

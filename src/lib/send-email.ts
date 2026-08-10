@@ -13,6 +13,7 @@ export async function sendEmail({
   orderId,
   buyerInviteId,
   eventType,
+  attachments,
 }: {
   to: string;
   subject: string;
@@ -21,9 +22,16 @@ export async function sendEmail({
   orderId?: string;
   buyerInviteId?: string;
   eventType: string;
+  attachments?: { filename: string; content: Buffer }[];
 }): Promise<{ success: boolean; error?: string }> {
   try {
-    await resend.emails.send({ from: FROM, to, subject, html });
+    await resend.emails.send({
+      from: FROM,
+      to,
+      subject,
+      html,
+      attachments,
+    });
 
     await prisma.notificationLog.create({
       data: {

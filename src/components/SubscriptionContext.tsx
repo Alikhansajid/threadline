@@ -5,7 +5,7 @@ import { PlanTier, SubscriptionStatus } from "@prisma/client";
 
 type SubscriptionContextType = {
   plan: PlanTier | null;
-  status: SubscriptionStatus;
+  status: SubscriptionStatus | null;
   trialDaysLeft: number | null;
   isPastDue: boolean;
   isTrialing: boolean;

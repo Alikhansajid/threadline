@@ -233,11 +233,11 @@ export default function SettingsClient({
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm min-w-[640px]">
+            <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 border-b border-slate-200">
                 <tr>
                   <th className="px-6 py-4 font-semibold text-slate-500 uppercase tracking-wider text-xs">User</th>
-                  <th className="px-6 py-4 font-semibold text-slate-500 uppercase tracking-wider text-xs">Joined</th>
+                  <th className="hidden md:table-cell px-6 py-4 font-semibold text-slate-500 uppercase tracking-wider text-xs">Joined</th>
                   <th className="px-6 py-4 font-semibold text-slate-500 uppercase tracking-wider text-xs">Role</th>
                   <th className="px-6 py-4 font-semibold text-slate-500 uppercase tracking-wider text-xs text-right">Actions</th>
                 </tr>
@@ -250,7 +250,7 @@ export default function SettingsClient({
                     <tr key={m.id} className="hover:bg-slate-50/50 transition-colors">
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
-                          <div className="h-10 w-10 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
+                           <div className="h-10 w-10 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
                             <User className="h-5 w-5" />
                           </div>
                           <div>
@@ -265,7 +265,7 @@ export default function SettingsClient({
                           </div>
                         </div>
                       </td>
-                      <td className="px-6 py-4 text-xs text-slate-400">
+                      <td className="hidden md:table-cell px-6 py-4 text-xs text-slate-400">
                         {m.createdAt ? new Date(m.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—"}
                       </td>
                       <td className="px-6 py-4">

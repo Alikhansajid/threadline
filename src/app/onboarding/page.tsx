@@ -3,13 +3,14 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { createOrganizationAction, createBuyerProfileAction, getExistingOrganization } from "./actions";
-import { useOrganizationList, useAuth, SignOutButton } from "@clerk/nextjs";
+import { useOrganizationList, useAuth, useSession, SignOutButton } from "@clerk/nextjs";
 import { Building2, ShoppingBag, LogOut, Loader2, CheckCircle2, ArrowRight } from "lucide-react";
 
 export default function OnboardingPage() {
   const router = useRouter();
   const { orgId: currentOrgId } = useAuth();
-  const { setActive, isLoaded } = useOrganizationList({
+  const { session } = useSession();
+  const { setActive, isLoaded, userMemberships } = useOrganizationList({
     userMemberships: { infinite: true },
   });
 
@@ -36,12 +37,14 @@ export default function OnboardingPage() {
           return;
         }
         if (result?.orgId) {
-          try {
-            if (setActive && result.orgId !== currentOrgId) {
-              await setActive({ organization: result.orgId });
+          // Only call setActive if we have a valid session and the org differs
+          if (setActive && session && result.orgId !== currentOrgId) {
+            try {
+              await setActive({ organization: result.orgId, session: session.id });
+            } catch (e) {
+              console.error("Failed to set active organization:", e);
+              // Fallback: redirect anyway — layout will handle org sync
             }
-          } catch (e) {
-            console.error("Failed to set active organization:", e);
           }
           router.replace("/dashboard");
           return;
@@ -56,7 +59,7 @@ export default function OnboardingPage() {
       setChecking(false);
     }
     checkExisting();
-  }, [setActive, router, isLoaded, currentOrgId]);
+  }, [setActive, router, isLoaded, currentOrgId, session]);
 
   const handleOwnerSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -70,8 +73,12 @@ export default function OnboardingPage() {
       setError(result.error);
       setLoading(false);
     } else if (result?.success) {
-      if (setActive && result.orgId) {
-        await setActive({ organization: result.orgId });
+      if (setActive && result.orgId && session) {
+        try {
+          await setActive({ organization: result.orgId, session: session.id });
+        } catch (e) {
+          console.error("Failed to set active organization:", e);
+        }
       }
       router.push("/dashboard");
     }
@@ -187,7 +194,7 @@ export default function OnboardingPage() {
                   <div className="flex-1">
                     <div className="flex items-center justify-between">
                       <h3 className="font-bold text-slate-900 text-lg">
-                        I source from Pakistani factories
+                        I source from export factories
                       </h3>
                       {selectedRole === "BUYER" && (
                         <CheckCircle2 className="h-5 w-5 text-blue-600" />

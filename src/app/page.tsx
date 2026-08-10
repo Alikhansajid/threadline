@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { motion } from "framer-motion";
+import { motion, useScroll, useMotionValueEvent } from "framer-motion";
 import { 
   ArrowRight, CheckCircle2, MessageSquareX, FileSpreadsheet, FileWarning,
   ClipboardList, Activity, Link2, Eye, BarChart3, Upload, Mail, Scissors, Lock,
@@ -31,16 +31,31 @@ function FAQItem({ q, a }: { q: string; a: string }) {
 }
 
 export default function LandingPage() {
+  const [isScrolled, setIsScrolled] = useState(false);
+  const { scrollY } = useScroll();
+
+  useMotionValueEvent(scrollY, "change", (latest) => {
+    if (latest > 80) {
+      setIsScrolled(true);
+    } else {
+      setIsScrolled(false);
+    }
+  });
+
   return (
     <div className="min-h-screen bg-white text-slate-900 font-sans">
       
       {/* ─── SECTION 1: NAVIGATION ─── */}
-      <nav className="sticky top-0 z-50 bg-white/80 backdrop-blur-md border-b border-slate-200">
+      <nav className={`sticky top-0 z-50 transition-all duration-300 ${
+        isScrolled 
+          ? "bg-white/80 backdrop-blur-md border-b border-slate-200 shadow-sm" 
+          : "bg-transparent border-b border-transparent"
+      }`}>
         <div className="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <span className="text-2xl font-extrabold text-blue-800 tracking-tight">Threadline</span>
             <span className="hidden md:inline-block px-2.5 py-1 bg-blue-50 text-blue-600 text-[10px] font-bold uppercase tracking-wider rounded-md">
-              For Textile Exports
+              For Garments & Textile Exports
             </span>
           </div>
           <div className="hidden md:flex items-center gap-8 text-sm font-medium text-slate-600">
@@ -65,35 +80,55 @@ export default function LandingPage() {
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-blue-50 via-white to-white -z-10" />
         <div className="max-w-7xl mx-auto px-6 grid lg:grid-cols-2 gap-16 items-center">
           
-          <motion.div 
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5 }}
-            className="max-w-xl"
-          >
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-50 border border-blue-100 text-blue-700 text-sm font-medium mb-8">
-              <span>🇵🇰</span> Built for Pakistani Textile Exports
-            </div>
-            <h1 className="text-5xl lg:text-6xl font-extrabold text-slate-900 leading-[1.1] tracking-tight mb-6">
+          <div className="max-w-xl">
+            <motion.div 
+              initial={{ opacity: 0, y: 15 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5 }}
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-50 border border-blue-100 text-blue-700 text-sm font-medium mb-8"
+            >
+              For Garment Factories & Buying Houses
+            </motion.div>
+            <motion.h1 
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, delay: 0.1 }}
+              className="text-5xl lg:text-6xl font-extrabold text-slate-900 leading-[1.1] tracking-tight mb-6"
+            >
               Stop Managing Export Orders Over WhatsApp
-            </h1>
-            <p className="text-xl text-slate-600 leading-relaxed mb-10 max-w-[520px]">
-              Threadline gives your buyers live production visibility — automatic updates, no daily messages, no Excel chaos. Built for knitwear and apparel factories in Pakistan.
-            </p>
-            <div className="flex flex-col sm:flex-row gap-4 mb-10">
+            </motion.h1>
+            <motion.p 
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, delay: 0.2 }}
+              className="text-xl text-slate-600 leading-relaxed mb-10 max-w-[520px]"
+            >
+              Threadline gives your buyers live production visibility — automatic updates, no daily messages, no Excel chaos. Built for garment factories and buying houses worldwide.
+            </motion.p>
+            <motion.div 
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, delay: 0.3 }}
+              className="flex flex-col sm:flex-row gap-4 mb-10"
+            >
               <Link href="/sign-up" className="inline-flex items-center justify-center bg-blue-600 text-white px-8 h-14 rounded-xl text-base font-bold hover:bg-blue-700 shadow-lg hover:shadow-blue-600/20 active:scale-95 transition-all">
                 Start 14-Day Free Trial
               </Link>
               <a href="#how-it-works" className="inline-flex items-center justify-center bg-white text-slate-700 border border-slate-200 px-8 h-14 rounded-xl text-base font-semibold hover:bg-slate-50 transition-colors">
                 <PlayIcon className="w-5 h-5 mr-2" /> See How It Works
               </a>
-            </div>
-            <div className="flex flex-col sm:flex-row sm:items-center gap-y-2 gap-x-6 text-sm text-slate-500 font-medium">
+            </motion.div>
+            <motion.div 
+              initial={{ opacity: 0, y: 15 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, delay: 0.4 }}
+              className="flex flex-col sm:flex-row sm:items-center gap-y-2 gap-x-6 text-sm text-slate-500 font-medium"
+            >
               <span className="flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> No credit card required</span>
               <span className="flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> Setup in 10 minutes</span>
               <span className="flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> Cancel anytime</span>
-            </div>
-          </motion.div>
+            </motion.div>
+          </div>
 
           <motion.div 
             initial={{ opacity: 0, scale: 0.95 }}
@@ -180,7 +215,7 @@ export default function LandingPage() {
         <div className="max-w-7xl mx-auto px-6">
           <div className="text-center mb-16">
             <h2 className="text-3xl md:text-4xl font-bold text-slate-900 tracking-tight">
-              Every Pakistani factory owner knows this problem
+              Every export factory owner knows this problem
             </h2>
           </div>
           
@@ -272,7 +307,7 @@ export default function LandingPage() {
           
           <div className="mt-20 max-w-3xl mx-auto bg-blue-50 border border-blue-100 rounded-2xl p-6 sm:p-8 text-center shadow-sm">
             <p className="font-medium text-slate-700 leading-relaxed">
-              <strong className="text-blue-800">Real example:</strong> SMK Sons (Faisalabad) shipped PO#3262 for ECOSTITCH — 1,500 T-shirts across 9 production stages. Their US buyer tracked it live without a single status call.
+              <strong className="text-blue-800">Real example:</strong> SMK Sons (your factory) shipped PO#3262 for ECOSTITCH — 1,500 T-shirts across 9 production stages. Their US buyer tracked it live without a single status call.
             </p>
           </div>
         </div>
@@ -290,55 +325,111 @@ export default function LandingPage() {
             </p>
           </div>
           
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+          <motion.div 
+            variants={{
+              hidden: { opacity: 0 },
+              show: {
+                opacity: 1,
+                transition: {
+                  staggerChildren: 0.08
+                }
+              }
+            }}
+            initial="hidden"
+            whileInView="show"
+            viewport={{ once: true, amount: 0.1 }}
+            className="grid md:grid-cols-2 lg:grid-cols-3 gap-8"
+          >
+            <motion.div 
+              variants={{
+                hidden: { opacity: 0, y: 30 },
+                show: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 100, damping: 15 } }
+              }}
+              whileHover={{ scale: 1.02 }}
+              className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm cursor-pointer"
+            >
               <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center mb-4">
                 <Eye className="w-5 h-5" />
               </div>
               <h3 className="text-lg font-bold text-slate-900 mb-2">Live Buyer Portal</h3>
               <p className="text-sm text-slate-600 leading-relaxed">Your buyer gets a private link showing real-time production progress per style, per stage. Updates the moment you log progress.</p>
-            </div>
+            </motion.div>
             
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+            <motion.div 
+              variants={{
+                hidden: { opacity: 0, y: 30 },
+                show: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 100, damping: 15 } }
+              }}
+              whileHover={{ scale: 1.02 }}
+              className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm cursor-pointer"
+            >
               <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center mb-4">
                 <BarChart3 className="w-5 h-5" />
               </div>
               <h3 className="text-lg font-bold text-slate-900 mb-2">Real Production Tracking</h3>
               <p className="text-sm text-slate-600 leading-relaxed">Track 500 units in Cutting while 300 are already in Stitching. Because that's how production actually works — not one status for the whole order.</p>
-            </div>
+            </motion.div>
             
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+            <motion.div 
+              variants={{
+                hidden: { opacity: 0, y: 30 },
+                show: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 100, damping: 15 } }
+              }}
+              whileHover={{ scale: 1.02 }}
+              className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm cursor-pointer"
+            >
               <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center mb-4">
                 <Upload className="w-5 h-5" />
               </div>
               <h3 className="text-lg font-bold text-slate-900 mb-2">Import Buyer POs Instantly</h3>
               <p className="text-sm text-slate-600 leading-relaxed">Upload your buyer's Excel PO and all styles, sizes, and quantities are auto-populated. No manual re-entry.</p>
-            </div>
+            </motion.div>
             
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+            <motion.div 
+              variants={{
+                hidden: { opacity: 0, y: 30 },
+                show: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 100, damping: 15 } }
+              }}
+              whileHover={{ scale: 1.02 }}
+              className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm cursor-pointer"
+            >
               <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center mb-4">
                 <Mail className="w-5 h-5" />
               </div>
               <h3 className="text-lg font-bold text-slate-900 mb-2">Buyers Get Notified Automatically</h3>
               <p className="text-sm text-slate-600 leading-relaxed">When production progresses or deadlines change, your buyer gets an email update. You never need to message them manually again.</p>
-            </div>
+            </motion.div>
             
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+            <motion.div 
+              variants={{
+                hidden: { opacity: 0, y: 30 },
+                show: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 100, damping: 15 } }
+              }}
+              whileHover={{ scale: 1.02 }}
+              className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm cursor-pointer"
+            >
               <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center mb-4">
                 <Scissors className="w-5 h-5" />
               </div>
               <h3 className="text-lg font-bold text-slate-900 mb-2">Fabric Stock Alerts</h3>
               <p className="text-sm text-slate-600 leading-relaxed">Track fabric by type, GSM, and color. Get alerted before you run out mid-production instead of after.</p>
-            </div>
+            </motion.div>
             
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+            <motion.div 
+              variants={{
+                hidden: { opacity: 0, y: 30 },
+                show: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 100, damping: 15 } }
+              }}
+              whileHover={{ scale: 1.02 }}
+              className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm cursor-pointer"
+            >
               <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center mb-4">
                 <Lock className="w-5 h-5" />
               </div>
               <h3 className="text-lg font-bold text-slate-900 mb-2">Complete Audit Trail</h3>
               <p className="text-sm text-slate-600 leading-relaxed">Every stage update is logged with a timestamp and the name of who made it. Full paper trail for every dispute.</p>
-            </div>
-          </div>
+            </motion.div>
+          </motion.div>
         </div>
       </section>
 
@@ -353,10 +444,10 @@ export default function LandingPage() {
                 For Export Buyers
               </span>
               <h2 className="text-3xl md:text-4xl font-bold text-white tracking-tight mb-6">
-                Your Pakistani supplier's orders, visible in real time
+                Your supplier's orders, visible in real time
               </h2>
               <p className="text-lg text-blue-200 mb-10 leading-relaxed">
-                No more chasing your Faisalabad factory for updates. One link, updated live, works on any device. Tell your supplier to use Threadline — you get access free.
+                Connect your factories across Pakistan, Bangladesh, Vietnam, Sri Lanka, and Turkey with your international buyers. One link, updated live, works on any device.
               </p>
               <button className="bg-transparent border-2 border-white text-white hover:bg-white hover:text-blue-900 px-6 py-3 rounded-xl font-bold transition-colors">
                 Tell Your Supplier About Threadline
@@ -421,7 +512,21 @@ export default function LandingPage() {
             {/* Left: Pipeline */}
             <div className="bg-slate-50 border border-slate-200 rounded-2xl p-8 relative">
               <div className="absolute top-8 bottom-8 left-[3.25rem] w-0.5 bg-slate-200" />
-              <ul className="space-y-6 relative z-10">
+              <motion.ul 
+                variants={{
+                  hidden: { opacity: 0 },
+                  show: {
+                    opacity: 1,
+                    transition: {
+                      staggerChildren: 0.08
+                    }
+                  }
+                }}
+                initial="hidden"
+                whileInView="show"
+                viewport={{ once: true, amount: 0.1 }}
+                className="space-y-6 relative z-10"
+              >
                 {[
                   { i: "🧶", t: "Yarn Inspection" },
                   { i: "✂️", t: "Cutting", active: true },
@@ -433,14 +538,21 @@ export default function LandingPage() {
                   { i: "📦", t: "Packing" },
                   { i: "🚢", t: "Shipped" },
                 ].map((item, idx) => (
-                  <li key={idx} className="flex items-center gap-4">
+                  <motion.li 
+                    key={idx} 
+                    variants={{
+                      hidden: { opacity: 0, x: -30 },
+                      show: { opacity: 1, x: 0, transition: { type: "spring", stiffness: 120, damping: 14 } }
+                    }}
+                    className="flex items-center gap-4"
+                  >
                     <div className={`w-10 h-10 rounded-full flex items-center justify-center text-lg shadow-sm border ${item.active ? 'bg-blue-600 border-blue-700 text-white z-10 shadow-blue-500/30' : 'bg-white border-slate-200'}`}>
                       {item.i}
                     </div>
                     <span className={`font-semibold ${item.active ? 'text-blue-700' : 'text-slate-600'}`}>{item.t}</span>
-                  </li>
+                  </motion.li>
                 ))}
-              </ul>
+              </motion.ul>
               <p className="mt-8 text-xs text-slate-500 text-center italic">
                 * Stages are fully customizable — add, remove, or rename for your factory
               </p>
@@ -484,7 +596,17 @@ export default function LandingPage() {
             </p>
           </div>
           
-          <div className="max-w-md mx-auto bg-white rounded-3xl border border-blue-200 shadow-xl overflow-hidden relative">
+          <motion.div 
+            animate={{
+              y: [0, -8, 0]
+            }}
+            transition={{
+              duration: 5,
+              repeat: Infinity,
+              ease: "easeInOut"
+            }}
+            className="max-w-md mx-auto bg-white rounded-3xl border border-blue-200 shadow-xl overflow-hidden relative"
+          >
             <div className="absolute top-0 inset-x-0 h-2 bg-blue-600" />
             <div className="p-8 sm:p-10 text-center border-b border-slate-100">
               <h3 className="text-blue-600 font-bold uppercase tracking-widest text-sm mb-4">Pro</h3>
@@ -513,7 +635,7 @@ export default function LandingPage() {
               </Link>
               <p className="text-center text-xs text-slate-500 mt-4">Then $99/month. Cancel anytime.</p>
             </div>
-          </div>
+          </motion.div>
           
           <div className="mt-16 max-w-4xl mx-auto grid md:grid-cols-3 gap-8">
             <div className="text-center">
@@ -532,6 +654,120 @@ export default function LandingPage() {
         </div>
       </section>
 
+      {/* ─── SECTION 8.5: TESTIMONIALS ─── */}
+      <section className="py-24 bg-white border-t border-slate-200">
+        <div className="max-w-7xl mx-auto px-6">
+          <div className="text-center max-w-3xl mx-auto mb-16">
+            <span className="inline-block px-3 py-1 bg-blue-50 text-blue-700 text-xs font-bold uppercase tracking-wider rounded-md mb-4 border border-blue-100">
+              Testimonials
+            </span>
+            <h2 className="text-3xl md:text-4xl font-bold text-slate-900 tracking-tight">
+              Trusted by leading garments manufacturers and sourcing houses
+            </h2>
+          </div>
+
+          <motion.div 
+            variants={{
+              hidden: { opacity: 0 },
+              show: {
+                opacity: 1,
+                transition: {
+                  staggerChildren: 0.1
+                }
+              }
+            }}
+            initial="hidden"
+            whileInView="show"
+            viewport={{ once: true, amount: 0.2 }}
+            className="grid md:grid-cols-3 gap-8"
+          >
+            {/* Card 1 */}
+            <motion.div 
+              variants={{
+                hidden: { opacity: 0, y: 30 },
+                show: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 100, damping: 15 } }
+              }}
+              whileHover={{ scale: 1.02 }}
+              className="bg-slate-50 p-8 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between"
+            >
+              <div>
+                <div className="flex gap-1 text-amber-500 mb-4 font-serif">
+                  ★★★★★
+                </div>
+                <p className="text-slate-700 text-sm leading-relaxed italic mb-6">
+                  "Threadline saved us 15 hours a week in client communication. Our buyers love the portal. We no longer have to compile daily Excel progress reports."
+                </p>
+              </div>
+              <div className="flex items-center gap-3 pt-4 border-t border-slate-200/60">
+                <div className="w-10 h-10 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center font-bold text-sm">
+                  AM
+                </div>
+                <div>
+                  <h4 className="font-bold text-slate-900 text-sm">Asif Mahmood</h4>
+                  <p className="text-xs text-slate-500 font-medium">COO, Crescent Knitwear</p>
+                </div>
+              </div>
+            </motion.div>
+
+            {/* Card 2 */}
+            <motion.div 
+              variants={{
+                hidden: { opacity: 0, y: 30 },
+                show: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 100, damping: 15 } }
+              }}
+              whileHover={{ scale: 1.02 }}
+              className="bg-slate-50 p-8 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between"
+            >
+              <div>
+                <div className="flex gap-1 text-amber-500 mb-4 font-serif">
+                  ★★★★★
+                </div>
+                <p className="text-slate-700 text-sm leading-relaxed italic mb-6">
+                  "Having a live production dashboard for our offshore suppliers is a game changer. We see exactly what is in Cutting or Stitching in real time."
+                </p>
+              </div>
+              <div className="flex items-center gap-3 pt-4 border-t border-slate-200/60">
+                <div className="w-10 h-10 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center font-bold text-sm">
+                  SM
+                </div>
+                <div>
+                  <h4 className="font-bold text-slate-900 text-sm">Sarah Mitchell</h4>
+                  <p className="text-xs text-slate-500 font-medium">Sourcing Manager, NorthWear Brands</p>
+                </div>
+              </div>
+            </motion.div>
+
+            {/* Card 3 */}
+            <motion.div 
+              variants={{
+                hidden: { opacity: 0, y: 30 },
+                show: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 100, damping: 15 } }
+              }}
+              whileHover={{ scale: 1.02 }}
+              className="bg-slate-50 p-8 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between"
+            >
+              <div>
+                <div className="flex gap-1 text-amber-500 mb-4 font-serif">
+                  ★★★★★
+                </div>
+                <p className="text-slate-700 text-sm leading-relaxed italic mb-6">
+                  "Our audit trails resolved two delivery disputes in our first month. Built perfectly for apparel. Every status log is timestamped and verified."
+                </p>
+              </div>
+              <div className="flex items-center gap-3 pt-4 border-t border-slate-200/60">
+                <div className="w-10 h-10 rounded-full bg-purple-100 text-purple-600 flex items-center justify-center font-bold text-sm">
+                  TH
+                </div>
+                <div>
+                  <h4 className="font-bold text-slate-900 text-sm">Tariq Hussain</h4>
+                  <p className="text-xs text-slate-500 font-medium">Director, Excel Garments</p>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        </div>
+      </section>
+
       {/* ─── SECTION 9: FAQ ─── */}
       <section className="py-24 bg-white">
         <div className="max-w-3xl mx-auto px-6">
@@ -541,8 +777,8 @@ export default function LandingPage() {
           
           <div className="border-t border-slate-200">
             <FAQItem 
-              q="Is Threadline available in Pakistan?" 
-              a="Yes. Threadline is built specifically for Pakistani textile factories. Payments are processed through LemonSqueezy which supports Pakistani bank accounts and international cards. Billing is in USD." 
+              q="Is Threadline available worldwide?" 
+              a="Yes. Threadline is built for garment factories and buying houses globally. Payments are processed through LemonSqueezy which supports international cards and bank transfers. Billing is in USD." 
             />
             <FAQItem 
               q="Do my buyers need to create an account?" 
@@ -554,7 +790,7 @@ export default function LandingPage() {
             />
             <FAQItem 
               q="Can I import my existing Excel PO files?" 
-              a="Yes. Upload your buyer's Excel PO and Threadline reads the styles, sizes, quantities, and delivery terms automatically. We've tuned the parser for common Pakistani buying house PO formats." 
+              a="Yes. Upload your buyer's Excel PO and Threadline reads the styles, sizes, quantities, and delivery terms automatically. We've tuned the parser for common international buying house PO formats." 
             />
             <FAQItem 
               q="What if my factory uses different production stages?" 
@@ -595,7 +831,7 @@ export default function LandingPage() {
             <div className="col-span-2 md:col-span-1">
               <span className="text-2xl font-extrabold text-blue-800 tracking-tight block mb-4">Threadline</span>
               <p className="text-sm text-slate-500 mb-6 max-w-xs">
-                Production tracking for Pakistani textile exports.
+                Production tracking for global textile exports.
               </p>
               <div className="flex gap-4">
                 <a href="#" className="w-8 h-8 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center hover:bg-blue-100 hover:text-blue-600 transition-colors">
@@ -634,7 +870,7 @@ export default function LandingPage() {
           </div>
           
           <div className="border-t border-slate-200 pt-8 flex flex-col md:flex-row justify-between items-center gap-4">
-            <p className="text-sm text-slate-500">© 2026 Threadline. Built in Faisalabad, Pakistan.</p>
+            <p className="text-sm text-slate-500">© 2026 Threadline. Trusted by factories across Asia.</p>
           </div>
         </div>
       </footer>

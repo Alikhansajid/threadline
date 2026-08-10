@@ -88,7 +88,8 @@ export default async function OrdersPage() {
         </div>
       ) : (
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-          <div className="overflow-x-auto">
+          {/* Desktop Table View */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200">
@@ -197,6 +198,55 @@ export default async function OrdersPage() {
                 })}
               </tbody>
             </table>
+          </div>
+
+          {/* Mobile Card View */}
+          <div className="block md:hidden divide-y divide-slate-100">
+            {orders.map((order) => {
+              const isShipped = isOrderShipped(order);
+              const isOverdue = !isShipped && new Date(order.deadline) < new Date();
+              const styleNames = order.lineItems.map((li) => li.styleName).join(", ");
+              return (
+                <Link
+                  key={order.id}
+                  href={`/dashboard/orders/${order.id}`}
+                  className="block p-4 hover:bg-slate-50 active:bg-slate-100 transition-colors"
+                >
+                  <div className="flex justify-between items-start mb-2">
+                    <div>
+                      <h4 className="font-bold text-slate-900 text-base">{order.buyerName}</h4>
+                      <p className="text-xs text-slate-500 font-semibold mt-0.5">
+                        PO: {order.poNumber || "N/A"}
+                      </p>
+                    </div>
+                    <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase border ${
+                      isShipped
+                        ? "bg-emerald-50 text-emerald-600 border-emerald-100"
+                        : isOverdue
+                        ? "bg-red-50 text-red-600 border-red-100"
+                        : "bg-blue-50 text-blue-600 border-blue-100"
+                    }`}>
+                      {isShipped ? "Shipped" : isOverdue ? "Overdue" : "In Progress"}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-600 line-clamp-1 mb-2">
+                    {styleNames || "No styles"}
+                  </p>
+                  <div className="flex justify-between items-center text-xs text-slate-500 pt-2 border-t border-slate-100/50">
+                    <span className="flex items-center gap-1">
+                      <Clock className="h-3 w-3" />
+                      <span>
+                        Deadline: {new Date(order.deadline).toLocaleDateString("en-US", {
+                          month: "short",
+                          day: "numeric",
+                          year: "numeric",
+                        })}
+                      </span>
+                    </span>
+                  </div>
+                </Link>
+              );
+            })}
           </div>
         </div>
       )}

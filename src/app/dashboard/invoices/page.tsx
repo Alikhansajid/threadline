@@ -1,0 +1,134 @@
+import { auth } from "@clerk/nextjs/server";
+import { redirect } from "next/navigation";
+import Link from "next/link";
+import { Plus, FileText, Download, Mail, Edit, Calendar } from "lucide-react";
+import { prisma } from "@/lib/prisma";
+import { getInvoices } from "@/app/actions/invoices";
+
+export default async function InvoicesPage() {
+  const { userId, orgId } = await auth();
+  if (!userId) redirect("/sign-in");
+
+  // Retrieve invoices
+  const { invoices } = await getInvoices();
+
+  return (
+    <div className="space-y-8 max-w-7xl mx-auto w-full">
+      {/* Page Header */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-200 pb-5">
+        <div>
+          <h2 className="text-3xl font-bold text-slate-900 tracking-tight">Invoice Manager</h2>
+          <p className="text-slate-600 mt-1">Manage, print, and send invoices to your buyers</p>
+        </div>
+        <Link
+          href="/dashboard/invoices/new"
+          className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 active:scale-95 transition-all shadow-sm"
+        >
+          <Plus className="h-4 w-4" />
+          <span>New Invoice</span>
+        </Link>
+      </div>
+
+      {/* Invoice Records Table */}
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+        {invoices.length === 0 ? (
+          <div className="p-12 text-center">
+            <FileText className="h-12 w-12 text-slate-300 mx-auto mb-4" />
+            <h3 className="text-lg font-bold text-slate-800">No invoices yet</h3>
+            <p className="text-slate-500 mt-1 max-w-sm mx-auto text-sm">
+              Create your first invoice by linking it to an active production order or typing details manually.
+            </p>
+            <Link
+              href="/dashboard/invoices/new"
+              className="inline-flex items-center gap-1.5 px-4 py-2 mt-4 rounded-xl text-xs font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 transition-colors"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Create Invoice</span>
+            </Link>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/75 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  <th className="py-4 px-6">Invoice #</th>
+                  <th className="py-4 px-6">Buyer</th>
+                  <th className="py-4 px-6">PO Number</th>
+                  <th className="py-4 px-6">Amount</th>
+                  <th className="py-4 px-6">Due Date</th>
+                  <th className="py-4 px-6">Status</th>
+                  <th className="py-4 px-6 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-sm">
+                {invoices.map((invoice) => {
+                  const dueDateStr = invoice.dueDate
+                    ? new Date(invoice.dueDate).toLocaleDateString("en-US", {
+                        month: "short",
+                        day: "numeric",
+                        year: "numeric",
+                      })
+                    : "—";
+
+                  // Status badge styling
+                  let statusClass = "bg-slate-50 text-slate-600 border-slate-100";
+                  if (invoice.status === "SENT") {
+                    statusClass = "bg-blue-50 text-blue-600 border-blue-100";
+                  } else if (invoice.status === "PAID") {
+                    statusClass = "bg-emerald-50 text-emerald-600 border-emerald-100";
+                  }
+
+                  return (
+                    <tr
+                      key={invoice.id}
+                      className="hover:bg-slate-50/50 transition-colors cursor-pointer group"
+                    >
+                      <td className="py-4 px-6 font-bold text-blue-600">
+                        <Link href={`/dashboard/invoices/${invoice.id}/edit`}>
+                          {invoice.invoiceNumber}
+                        </Link>
+                      </td>
+                      <td className="py-4 px-6 font-semibold text-slate-900">{invoice.buyerName}</td>
+                      <td className="py-4 px-6 text-slate-500">{invoice.poNumber || "—"}</td>
+                      <td className="py-4 px-6 font-bold text-slate-900">
+                        {invoice.total.toFixed(2)} {invoice.currency}
+                      </td>
+                      <td className="py-4 px-6 text-slate-600">
+                        <div className="flex items-center gap-1.5">
+                          <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                          <span>{dueDateStr}</span>
+                        </div>
+                      </td>
+                      <td className="py-4 px-6">
+                        <span
+                          className={`text-xs px-2.5 py-1 rounded-full font-bold uppercase border ${statusClass}`}
+                        >
+                          {invoice.status}
+                        </span>
+                      </td>
+                      <td className="py-4 px-6 text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          <Link
+                            href={`/dashboard/invoices/${invoice.id}/edit`}
+                            className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-all"
+                            title="Edit / View Details"
+                          >
+                            <Edit className="h-4 w-4" />
+                          </Link>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <p className="text-[10px] text-slate-400 text-center">
+        Powered by Threadline
+      </p>
+    </div>
+  );
+}

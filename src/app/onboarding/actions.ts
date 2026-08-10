@@ -23,11 +23,13 @@ const buyerProfileSchema = z.object({
 
 /**
  * Check if the current user already owns an organization, has a buyer profile, OR has a pending invite.
+ * Returns all memberships for multi-org users so the caller can determine which org to activate.
  */
 export async function getExistingOrganization(): Promise<{
   orgId?: string;
   isBuyer?: boolean;
   hasPendingInvite?: boolean;
+  memberships?: { clerkOrgId: string; orgName: string; role: string }[];
 } | null> {
   const { userId } = await auth();
   if (!userId) return null;
@@ -40,14 +42,22 @@ export async function getExistingOrganization(): Promise<{
     return { isBuyer: true };
   }
 
-  // Check factory org membership
-  const membership = await prisma.orgMembership.findFirst({
+  // Check factory org memberships (all of them for multi-org support)
+  const memberships = await prisma.orgMembership.findMany({
     where: { clerkUserId: userId, deletedAt: null },
     include: { organization: true },
+    orderBy: { createdAt: "asc" },
   });
 
-  if (membership) {
-    return { orgId: membership.organization.clerkOrgId };
+  if (memberships.length > 0) {
+    return {
+      orgId: memberships[0].organization.clerkOrgId,
+      memberships: memberships.map((m) => ({
+        clerkOrgId: m.organization.clerkOrgId,
+        orgName: m.organization.name,
+        role: m.role,
+      })),
+    };
   }
 
   // Check for a pending invite by Clerk user email
@@ -80,14 +90,15 @@ export async function createOrganizationAction(formData: FormData) {
     throw new Error("Unauthorized");
   }
 
-  // Prevent duplicate factory creation — one user, one factory
-  const existing = await prisma.orgMembership.findFirst({
-    where: { clerkUserId: userId },
+  // Prevent duplicate factory creation — a user can only OWN one factory
+  // (but they can be a PRODUCTION_MANAGER at other factories simultaneously)
+  const existingOwnership = await prisma.orgMembership.findFirst({
+    where: { clerkUserId: userId, role: "OWNER", deletedAt: null },
     include: { organization: true },
   });
 
-  if (existing) {
-    return { success: true, orgId: existing.organization.clerkOrgId };
+  if (existingOwnership) {
+    return { success: true, orgId: existingOwnership.organization.clerkOrgId };
   }
 
   const name = formData.get("name") as string;
@@ -134,7 +145,7 @@ export async function createOrganizationAction(formData: FormData) {
       await tx.subscription.create({
         data: {
           organizationId: dbOrg.id,
-          plan: "STARTER",
+          plan: "PRO",
           status: "TRIALING",
           trialEndsAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000), // 14 days trial
         },

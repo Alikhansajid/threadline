@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useOrganizationList } from "@clerk/nextjs";
+import { useOrganizationList, useSession } from "@clerk/nextjs";
 import { acceptInviteAction, declineInviteAction } from "@/app/actions/invite";
 import {
   Building2,
@@ -37,6 +37,7 @@ export function InviteAcceptScreen({
   expiresAt,
 }: Props) {
   const { setActive } = useOrganizationList();
+  const { session } = useSession();
   const [acceptPending, startAccept] = useTransition();
   const [declinePending, startDecline] = useTransition();
   const [showDeclineConfirm, setShowDeclineConfirm] = useState(false);
@@ -59,7 +60,7 @@ export function InviteAcceptScreen({
         }
         if (res?.clerkOrgId && setActive) {
           try {
-            await setActive({ organization: res.clerkOrgId });
+            await setActive({ organization: res.clerkOrgId, ...(session ? { session: session.id } : {}) });
           } catch (e) {
             console.error("setActive failed:", e);
           }

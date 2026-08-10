@@ -18,7 +18,7 @@
 
 ## 1. Vision
 
-Small and mid-size Pakistani textile factories and buying houses currently track orders, production status, and buyer communication across WhatsApp threads and Excel sheets. Threadline replaces that fragmented workflow with a single system of record: a live production pipeline that the factory updates and the export buyer can see in real time, without either side chasing the other for status.
+Small and mid-size garment factories and buying houses currently track orders, production status, and buyer communication across WhatsApp threads and Excel sheets. Threadline replaces that fragmented workflow with a single system of record: a live production pipeline that the factory updates and the export buyer can see in real time, without either side chasing the other for status.
 
 ## 2. Problem Statement
 

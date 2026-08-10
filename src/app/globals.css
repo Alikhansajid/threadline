@@ -8,9 +8,9 @@
   /* Shadcn defaults */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: 'Inter', sans-serif;
+  --font-sans: var(--font-inter), sans-serif;
   --font-mono: var(--font-geist-mono);
-  --font-heading: 'Inter', sans-serif;
+  --font-heading: var(--font-inter), sans-serif;
 
   /* Color Tokens */
   --color-blue-50: #EFF6FF;
@@ -120,9 +120,57 @@
   }
   body {
     @apply bg-background text-foreground;
-    font-family: 'Inter', sans-serif;
+    font-family: var(--font-inter), sans-serif;
   }
   html {
     @apply font-sans;
   }
+}
+
+/* ─── Print Styles for Invoices ─── */
+@media print {
+  /* Hide every element on the page */
+  body * {
+    visibility: hidden;
+  }
+  /* Show only the printable invoice container and its children */
+  #printable-invoice,
+  #printable-invoice * {
+    visibility: visible;
+  }
+  /* Style the invoice container to fill the print page properly */
+  #printable-invoice {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-height: auto !important;
+    border: none !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: white !important;
+    color: black !important;
+  }
+  /* Ensure backgrounds render when printing (for colored headers/badges) */
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}
+
+/* Premium sleek scrollbar utility */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 4px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #cbd5e1; /* slate-300 */
+  border-radius: 10px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8; /* slate-400 */
 }

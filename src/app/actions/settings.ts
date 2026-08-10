@@ -4,7 +4,6 @@ import { auth, clerkClient } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { getSubscriptionAccess } from "@/lib/subscription-gate";
-import { getPlanLimits } from "@/lib/plan-limits";
 import { getOrgContextWithRole } from "@/lib/auth-helpers";
 import { teamInviteEmail } from "@/lib/email-templates";
 
@@ -113,17 +112,6 @@ export async function inviteMember(email: string, role: "OWNER" | "PRODUCTION_MA
   const subAccess = await getSubscriptionAccess(organization.id);
   if (!subAccess.canAccess) {
     return { error: "Your subscription is currently inactive. Please update your billing to perform this action." };
-  }
-
-  const limits = getPlanLimits(subAccess.plan || "STARTER");
-  if (limits.maxUsers !== Infinity) {
-    const memberCount = await prisma.orgMembership.count({
-      where: { organizationId: organization.id, deletedAt: null },
-    });
-
-    if (memberCount >= limits.maxUsers) {
-      return { error: `Team member limit reached for your plan (${limits.maxUsers} members). Upgrade to add more members.` };
-    }
   }
 
   // Step 1: Check not already a member in local DB

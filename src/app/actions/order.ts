@@ -5,7 +5,6 @@ import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { getSubscriptionAccess } from "@/lib/subscription-gate";
-import { getPlanLimits } from "@/lib/plan-limits";
 import { notifyBuyersOfOrderUpdate } from "@/app/actions/buyer";
 
 // ─── Zod Schemas ──────────────────────────────────────────────────────────────
@@ -134,31 +133,6 @@ export async function createOrder(data: CreateOrderPayload) {
 
   if (!subAccess.canAccess) {
     return { error: "Your subscription is currently inactive. Please update your billing to perform this action." };
-  }
-
-  const limits = getPlanLimits(subAccess.plan || "STARTER");
-
-  if (limits.maxActiveOrders !== Infinity) {
-    const activeOrdersCount = await prisma.order.count({
-      where: {
-        organizationId: organization.id,
-        lineItems: {
-          some: {
-            stageProgress: {
-              none: {
-                orderStage: {
-                  isFinal: true
-                }
-              },
-            },
-          },
-        },
-      },
-    });
-
-    if (activeOrdersCount >= limits.maxActiveOrders) {
-      return { error: "You have reached the active order limit for your plan. Upgrade to Growth for unlimited orders." };
-    }
   }
 
   try {

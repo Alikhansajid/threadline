@@ -19,14 +19,14 @@ export default function BuyerPortalClient({ groupedByOrg }: { groupedByOrg: any 
             <div className="p-2 rounded-lg bg-slate-200 text-slate-700">
               <Building2 className="h-5 w-5" />
             </div>
-            <div>
-              <h2 className="font-bold text-slate-900 text-lg flex items-center gap-2">
-                {org.name}
+            <div className="min-w-0 flex-1">
+              <h2 className="font-bold text-slate-900 text-lg flex items-center gap-2 truncate">
+                <span className="truncate">{org.name}</span>
               </h2>
               {org.location && (
-                <p className="text-xs text-slate-500 flex items-center gap-1">
-                  <MapPin className="h-3 w-3" />
-                  {org.location}
+                <p className="text-xs text-slate-500 flex items-center gap-1 truncate">
+                  <MapPin className="h-3 w-3 shrink-0" />
+                  <span className="truncate">{org.location}</span>
                 </p>
               )}
             </div>

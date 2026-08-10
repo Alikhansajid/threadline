@@ -1,0 +1,7 @@
+{
+  "python.defaultInterpreterPath": "${workspaceFolder}/threadline-ai/.venv/Scripts/python.exe",
+  "python.interpreterPath": "${workspaceFolder}/threadline-ai/.venv/Scripts/python.exe",
+  "python.analysis.extraPaths": [
+    "${workspaceFolder}/threadline-ai"
+  ]
+}

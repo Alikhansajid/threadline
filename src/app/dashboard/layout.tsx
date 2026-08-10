@@ -10,6 +10,9 @@ import { getSubscriptionAccess } from "@/lib/subscription-gate";
 import { SubscriptionProvider } from "@/components/SubscriptionContext";
 import { SubscriptionGate } from "@/components/SubscriptionGate";
 import { MobileSidebar } from "@/components/MobileSidebar";
+import dynamic from "next/dynamic";
+
+const AIAssistant = dynamic(() => import("@/components/AIAssistant"));
 
 export default async function DashboardLayout({
   children,
@@ -19,14 +22,46 @@ export default async function DashboardLayout({
   const { userId, orgId } = await auth();
   if (!userId) redirect("/sign-in");
 
+  // Check if user is a buyer (by BuyerProfile or OrgMembership role)
+  const buyerProfile = await prisma.buyerProfile.findUnique({
+    where: { clerkUserId: userId },
+  });
+  if (buyerProfile) {
+    redirect("/buyer-portal");
+  }
+
+  if (orgId) {
+    const buyerMembership = await prisma.orgMembership.findFirst({
+      where: {
+        clerkUserId: userId,
+        organization: { clerkOrgId: orgId },
+        role: "BUYER",
+        deletedAt: null,
+      },
+    });
+    if (buyerMembership) {
+      redirect("/buyer-portal");
+    }
+  }
+
   // No active Clerk org → invited user who hasn't accepted yet
   if (!orgId) {
     redirect("/invite-accept");
   }
 
-  // Find local organization
+  // Find local organization, subscription status, and membership in a single query
   const organization = await prisma.organization.findUnique({
     where: { clerkOrgId: orgId },
+    include: {
+      subscription: true,
+      memberships: {
+        where: {
+          clerkUserId: userId,
+          deletedAt: null,
+        },
+        take: 1,
+      },
+    },
   });
 
   if (!organization) {
@@ -36,14 +71,7 @@ export default async function DashboardLayout({
   }
 
   // Check local OrgMembership — sync immediately if missing (webhook delay)
-  let membership = await prisma.orgMembership.findUnique({
-    where: {
-      clerkUserId_organizationId: {
-        clerkUserId: userId,
-        organizationId: organization.id,
-      },
-    },
-  });
+  let membership = organization.memberships[0] || null;
 
   if (!membership || membership.deletedAt) {
     // Membership missing locally — sync from Clerk right now instead of looping
@@ -103,7 +131,7 @@ export default async function DashboardLayout({
   }
 
   // Subscription Gating
-  const subAccess = await getSubscriptionAccess(organization.id);
+  const subAccess = await getSubscriptionAccess(organization.id, organization.subscription);
 
   return (
     <div className="flex h-screen bg-slate-50 text-slate-900 overflow-hidden flex-col md:flex-row">
@@ -111,19 +139,21 @@ export default async function DashboardLayout({
       <MobileSidebar />
 
       {/* Desktop Sidebar */}
-      <aside className="w-[var(--spacing-sidebar-width)] bg-slate-50 border-r border-slate-200 hidden md:flex flex-col justify-between p-6 shrink-0 z-10">
-        <div className="space-y-8">
+      <aside className="w-[var(--spacing-sidebar-width)] bg-slate-50 border-r border-slate-200 hidden md:flex flex-col justify-between p-6 shrink-0 z-10 h-screen max-h-screen">
+        <div className="flex-1 flex flex-col min-h-0 space-y-8">
           {/* Logo */}
-          <Link href="/dashboard" className="block px-4">
+          <Link href="/dashboard" className="block px-4 shrink-0">
             <h1 className="text-xl font-bold text-blue-800">Threadline</h1>
           </Link>
 
           {/* Nav Links */}
-          <SidebarNav />
+          <div className="flex-1 overflow-y-auto min-h-0 pr-1 custom-scrollbar">
+            <SidebarNav />
+          </div>
         </div>
 
         {/* User Footer */}
-        <div className="p-4 border-t border-slate-200 flex items-center justify-between gap-3 mt-4">
+        <div className="p-4 border-t border-slate-200 flex items-center justify-between gap-3 mt-4 shrink-0">
           <div className="flex items-center space-x-3 overflow-hidden">
             <UserButton />
             <div className="text-xs min-w-0">
@@ -163,9 +193,9 @@ export default async function DashboardLayout({
               }}
             />
           </div>
-          <div className="flex items-center space-x-2 text-sm text-slate-500">
-            <MapPin className="h-4 w-4 text-blue-500" />
-            <span>{organization.location}</span>
+          <div className="flex items-center space-x-2 text-sm text-slate-500 min-w-0 max-w-[120px] sm:max-w-none">
+            <MapPin className="h-4 w-4 text-blue-500 shrink-0" />
+            <span className="truncate">{organization.location}</span>
           </div>
         </header>
 
@@ -208,6 +238,9 @@ export default async function DashboardLayout({
           </SubscriptionGate>
         </SubscriptionProvider>
       </main>
+
+      {/* Floating AI chat assistant */}
+      <AIAssistant />
     </div>
   );
 }

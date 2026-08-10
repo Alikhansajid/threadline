@@ -27,6 +27,8 @@ model Organization {
   orderStages    OrderStage[]
   teamInvites    TeamInvite[]
   buyerAccess    OrderBuyerAccess[]
+  invoices       InvoiceRecord[]
+  costingSheets  CostingSheet[]
 }
 
 model User {
@@ -252,9 +254,7 @@ model FabricInventoryItem {
 }
 
 enum PlanTier {
-  STARTER
-  GROWTH
-  SCALE
+  PRO
 }
 
 enum SubscriptionStatus {
@@ -271,7 +271,7 @@ model Subscription {
   lemonSqueezySubscriptionId String?            @unique
   lemonSqueezyOrderId        String?
   lemonSqueezyVariantId      String?
-  plan                       PlanTier           @default(STARTER)
+  plan                       PlanTier           @default(PRO)
   status                     SubscriptionStatus @default(TRIALING)
   trialEndsAt                DateTime?
   currentPeriodEnd           DateTime?
@@ -328,4 +328,52 @@ model TeamInvite {
   @@index([organizationId])
   @@index([invitedEmail])          // queried by email on every login
   @@index([invitedEmail, status])  // queried together always
+}
+
+model InvoiceRecord {
+  id             String   @id @default(cuid())
+  organizationId String
+  invoiceNumber  String
+  buyerName      String
+  buyerEmail     String?
+  poNumber       String?
+  orderId        String?
+  currency       String   @default("USD")
+  lineItems      Json
+  subtotal       Float
+  discount       Float    @default(0)
+  tax            Float    @default(0)
+  total          Float
+  notes          String?
+  paymentTerms   String?
+  status         String   @default("DRAFT")
+  dueDate        DateTime?
+  sentAt         DateTime?
+  paidAt         DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization   Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+}
+
+model CostingSheet {
+  id             String   @id @default(cuid())
+  organizationId String
+  styleName      String
+  description    String?
+  quantity       Int
+  targetPrice    Float?
+  components     Json
+  totalCostPerUnit Float
+  suggestedPrice Float?
+  marginPercent  Float    @default(20)
+  profitPerUnit  Float?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization   Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
 }

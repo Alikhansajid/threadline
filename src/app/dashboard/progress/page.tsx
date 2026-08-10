@@ -48,8 +48,17 @@ export default async function GarmentProgressPage() {
   const clerk = await clerkClient();
   const userMap: Record<string, string> = {};
 
+  // Fetch current user details
+  let currentUserFullname = "Unknown User";
+  try {
+    const u = await clerk.users.getUser(userId);
+    currentUserFullname = `${u.firstName || ""} ${u.lastName || ""}`.trim() || u.emailAddresses[0]?.emailAddress || "Unknown";
+    userMap[userId] = currentUserFullname;
+  } catch (e) {}
+
   await Promise.all(
     Array.from(userIdsToFetch).map(async (uid) => {
+      if (uid === userId) return;
       try {
         const u = await clerk.users.getUser(uid);
         const name = `${u.firstName || ""} ${u.lastName || ""}`.trim() || u.emailAddresses[0]?.emailAddress || "Unknown";
@@ -69,7 +78,11 @@ export default async function GarmentProgressPage() {
         </p>
       </div>
 
-      <ProgressClient initialOrders={activeOrders} userMap={userMap} />
+      <ProgressClient 
+        initialOrders={activeOrders} 
+        userMap={userMap} 
+        currentUserFullname={currentUserFullname} 
+      />
     </div>
   );
 }

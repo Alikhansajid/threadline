@@ -32,13 +32,20 @@ export default async function DashboardPage() {
     where: { clerkOrgId: orgId },
     include: {
       orders: {
+        where: { deletedAt: null },
         include: {
+          stages: {
+            orderBy: { sequence: "asc" },
+          },
           lineItems: {
+            where: { deletedAt: null },
             include: { stageProgress: true },
           },
         },
       },
-      fabricItems: true,
+      fabricItems: {
+        where: { deletedAt: null },
+      },
     },
   });
 
@@ -46,10 +53,19 @@ export default async function DashboardPage() {
 
   const isOrderShipped = (order: any) => {
     if (!order.lineItems || order.lineItems.length === 0) return false;
+    // Map orderStages of the order to quickly check if a stage is shipped/final
+    const shippedStageIds = new Set(
+      order.stages
+        .filter((s: any) => s.isFinal || s.name === "SHIPPED")
+        .map((s: any) => s.id)
+    );
+
     for (const item of order.lineItems) {
       let shippedQty = 0;
       for (const log of item.stageProgress) {
-        if (log.stage === "SHIPPED") shippedQty += log.quantity;
+        if (shippedStageIds.has(log.orderStageId)) {
+          shippedQty += log.quantity;
+        }
       }
       if (shippedQty < item.totalQty) return false;
     }
@@ -73,7 +89,7 @@ export default async function DashboardPage() {
     (f) => f.quantityMeters < 50
   ).length;
 
-  const { stageDistribution, preProductionUnits, totalLineItemQty } = await getStageDistribution(organization.id);
+  const { stageDistribution, preProductionUnits, totalLineItemQty } = await getStageDistribution(organization.id, organization.orders);
 
   const urgentDeadlines = [...activeOrders]
     .sort((a, b) => new Date(a.deadline).getTime() - new Date(b.deadline).getTime())
@@ -104,7 +120,7 @@ export default async function DashboardPage() {
       </div>
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
         {/* Active Orders */}
         <div className="glass-panel p-card-padding">
           <div className="flex justify-between items-start mb-4">

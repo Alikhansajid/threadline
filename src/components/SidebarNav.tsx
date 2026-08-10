@@ -2,18 +2,31 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import {
+  LayoutDashboard,
+  Activity,
+  ShoppingCart,
+  FileText,
+  Layers,
+  Calculator,
+  CreditCard,
+  Settings,
+  Bell,
+} from "lucide-react";
 
 export default function SidebarNav() {
   const pathname = usePathname();
 
   const navItems = [
-    { href: "/dashboard", label: "Dashboard", icon: "dashboard" },
-    { href: "/dashboard/progress", label: "Garment Progress", icon: "precision_manufacturing" },
-    { href: "/dashboard/orders", label: "Orders", icon: "shopping_cart" },
-    { href: "/dashboard/fabric", label: "Fabric Inventory", icon: "inventory_2" },
-    { href: "/dashboard/billing", label: "Billing", icon: "credit_card" },
-    { href: "/dashboard/settings", label: "Settings", icon: "settings" },
-    { href: "/dashboard/settings/notifications", label: "Notification Log", icon: "notifications" },
+    { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+    { href: "/dashboard/progress", label: "Garment Progress", icon: Activity },
+    { href: "/dashboard/orders", label: "Orders", icon: ShoppingCart },
+    { href: "/dashboard/invoices", label: "Invoices", icon: FileText },
+    { href: "/dashboard/fabric", label: "Fabric Inventory", icon: Layers },
+    { href: "/dashboard/costing", label: "Costing", icon: Calculator },
+    { href: "/dashboard/billing", label: "Billing", icon: CreditCard },
+    { href: "/dashboard/settings", label: "Settings", icon: Settings },
+    { href: "/dashboard/settings/notifications", label: "Notification Log", icon: Bell },
   ];
 
   return (
@@ -23,6 +36,8 @@ export default function SidebarNav() {
           item.href === "/dashboard"
             ? pathname === "/dashboard"
             : pathname.startsWith(item.href);
+
+        const Icon = item.icon;
 
         return (
           <Link
@@ -34,12 +49,10 @@ export default function SidebarNav() {
                 : "text-slate-500 hover:text-slate-700 hover:bg-slate-100 border-transparent"
             }`}
           >
-            <span
-              className="material-symbols-outlined text-[24px]"
-              style={{ fontVariationSettings: isActive ? "'FILL' 1" : "'FILL' 0" }}
-            >
-              {item.icon}
-            </span>
+            <Icon
+              className="h-5 w-5 shrink-0"
+              style={{ strokeWidth: isActive ? 2.5 : 2 }}
+            />
             <span className="text-base">{item.label}</span>
           </Link>
         );
