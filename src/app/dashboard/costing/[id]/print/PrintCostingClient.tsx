@@ -1,0 +1,243 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Printer, Download, ArrowLeft } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { toast } from "react-hot-toast";
+import { logClientActivity } from "@/app/actions/activity";
+
+export default function PrintCostingClient({ costingSheet, organization }: { costingSheet: any, organization: any }) {
+  const router = useRouter();
+  
+  // JSON parsing
+  const yarnComponents = typeof costingSheet.yarnComponents === 'string' ? JSON.parse(costingSheet.yarnComponents) : costingSheet.yarnComponents;
+  const fabricComponents = typeof costingSheet.fabricComponents === 'string' ? JSON.parse(costingSheet.fabricComponents) : costingSheet.fabricComponents;
+  const accessories = typeof costingSheet.accessories === 'string' ? JSON.parse(costingSheet.accessories) : costingSheet.accessories;
+
+  useEffect(() => {
+    // Optional: auto-trigger print after a short delay
+    // const timer = setTimeout(() => { window.print(); }, 500);
+    // return () => clearTimeout(timer);
+  }, []);
+
+  return (
+    <div className="fixed inset-0 z-[100] bg-white overflow-y-auto">
+      {/* Non-printable action bar */}
+      <div className="print:hidden bg-slate-100 border-b border-slate-200 p-4 sticky top-0 z-10 flex justify-between items-center shadow-sm">
+        <button onClick={() => router.back()} className="inline-flex items-center text-slate-600 hover:text-slate-900 transition-colors">
+          <ArrowLeft className="h-5 w-5 mr-2" />
+          Back to Costing
+        </button>
+        <div className="flex gap-3 print:hidden">
+          <button 
+            onClick={() => {
+              logClientActivity(organization.id, `printed costing sheet ${costingSheet.sheetNumber}`);
+              window.print();
+            }} 
+            className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-700 transition-colors shadow-sm shadow-blue-200"
+          >
+            <Printer className="h-4 w-4" />
+            <span>Print Document</span>
+          </button>
+          <button onClick={() => toast.error('PDF generation requires additional backend setup or can be printed to PDF via the Print dialog.')} className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-xl bg-white text-slate-700 border border-slate-300 font-semibold hover:bg-slate-50 transition-colors shadow-sm">
+            <Download className="h-4 w-4" />
+            <span>Download PDF</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Printable Area - A4 aspect ratio approximation */}
+      <div className="max-w-[1000px] mx-auto bg-white p-10 min-h-[1056px] text-black">
+        
+        {/* Header */}
+        <div className="flex justify-between items-start border-b-2 border-black pb-4 mb-6">
+          <div>
+            <h1 className="text-2xl font-black uppercase tracking-wider">{organization.name}</h1>
+            <p className="text-sm font-semibold tracking-widest text-gray-500 mt-1 uppercase">Internal Costing Format</p>
+          </div>
+          <div className="text-right">
+            <p className="text-xs text-gray-400 font-medium">Powered by Threadline</p>
+            <p className="text-sm font-bold mt-2">Ref: {costingSheet.sheetNumber}</p>
+            <p className="text-sm text-gray-600">Date: {new Date(costingSheet.createdAt).toLocaleDateString()}</p>
+          </div>
+        </div>
+
+        {/* Style Info */}
+        <div className="grid grid-cols-4 gap-4 mb-8 bg-gray-50 p-4 border border-gray-200">
+          <div><p className="text-xs text-gray-500 font-semibold uppercase">Customer</p><p className="font-bold text-sm">{costingSheet.customerName}</p></div>
+          <div><p className="text-xs text-gray-500 font-semibold uppercase">Style Code</p><p className="font-bold text-sm">{costingSheet.styleCode || "N/A"}</p></div>
+          <div className="col-span-2"><p className="text-xs text-gray-500 font-semibold uppercase">Description</p><p className="font-bold text-sm truncate">{costingSheet.styleDescription}</p></div>
+          
+          <div><p className="text-xs text-gray-500 font-semibold uppercase">Fabric</p><p className="font-bold text-sm">{costingSheet.fabricType}</p></div>
+          <div><p className="text-xs text-gray-500 font-semibold uppercase">GSM</p><p className="font-bold text-sm">{costingSheet.gsm} gsm</p></div>
+          <div><p className="text-xs text-gray-500 font-semibold uppercase">Color</p><p className="font-bold text-sm">{costingSheet.color || "N/A"}</p></div>
+          <div><p className="text-xs text-gray-500 font-semibold uppercase">Quantity</p><p className="font-bold text-sm">{costingSheet.quantity.toLocaleString()} pcs</p></div>
+        </div>
+
+        {/* Two columns layout for details */}
+        <div className="grid grid-cols-2 gap-8 mb-8">
+          
+          {/* Left Column - Yarn & Processing */}
+          <div>
+            <h3 className="text-sm font-bold border-b border-gray-300 pb-1 mb-3 uppercase tracking-wider">Yarn Composition</h3>
+            <table className="w-full text-xs mb-4">
+              <thead>
+                <tr className="border-b border-gray-200 text-left text-gray-500">
+                  <th className="py-1">Count/Type</th>
+                  <th className="py-1 text-right">Usage</th>
+                  <th className="py-1 text-right">Bag Rate</th>
+                </tr>
+              </thead>
+              <tbody>
+                {yarnComponents.map((y: any, i: number) => (
+                  <tr key={i} className="border-b border-gray-100">
+                    <td className="py-1 font-medium">{y.count || "Yarn"}</td>
+                    <td className="py-1 text-right">{(y.usagePercent * 100).toFixed(0)}%</td>
+                    <td className="py-1 text-right">{y.bagRate?.toLocaleString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            
+            <div className="space-y-1 text-xs">
+              <div className="flex justify-between"><span className="text-gray-600">Per KG Yarn Cost</span><span className="font-bold">{costingSheet.baseCurrency} {((yarnComponents.reduce((acc: number, y: any) => acc + (y.usagePercent * y.bagRate), 0)) / costingSheet.bagWeightKg).toFixed(2)}</span></div>
+              <div className="flex justify-between"><span className="text-gray-600">Knitting Cost</span><span>{costingSheet.baseCurrency} {costingSheet.perKgKnittingRate} (+{(costingSheet.knittingWastage * 100).toFixed(1)}%)</span></div>
+              <div className="flex justify-between"><span className="text-gray-600">Dyeing Cost</span><span>{costingSheet.baseCurrency} {costingSheet.perKgDyeingRate} (+{(costingSheet.dyeingWastage * 100).toFixed(1)}%)</span></div>
+              <div className="flex justify-between border-t border-gray-200 pt-1 mt-1"><span className="font-bold">Fabric Per KG Rate</span><span className="font-bold">{costingSheet.baseCurrency} {costingSheet.fabricPerKgRate?.toFixed(2)}</span></div>
+            </div>
+          </div>
+
+          {/* Right Column - Cost Breakdown */}
+          <div>
+            <h3 className="text-sm font-bold border-b border-gray-300 pb-1 mb-3 uppercase tracking-wider">Accessories & Trims</h3>
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-gray-200 text-left text-gray-500">
+                  <th className="py-1">Item</th>
+                  <th className="py-1 text-right">{costingSheet.baseCurrency} / Pcs</th>
+                </tr>
+              </thead>
+              <tbody>
+                {accessories.filter((a: any) => a.price > 0).map((a: any, i: number) => (
+                  <tr key={i} className="border-b border-gray-100">
+                    <td className="py-1 font-medium text-gray-700">{a.item}</td>
+                    <td className="py-1 text-right">{a.price?.toFixed(2)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="border-t border-gray-300 font-bold">
+                  <td className="py-1">Total Trims</td>
+                  <td className="py-1 text-right">{costingSheet.baseCurrency} {accessories.reduce((acc: number, a: any) => acc + a.price, 0).toFixed(2)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+
+        {/* Main Cost Waterfall */}
+        <div className="mb-8">
+          <h3 className="text-sm font-bold border-b-2 border-black pb-1 mb-3 uppercase tracking-wider">Per Piece Cost Breakdown</h3>
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="bg-gray-100 text-left">
+                <th className="px-3 py-2 border border-gray-200">Component</th>
+                <th className="px-3 py-2 border border-gray-200 text-right">Consumption/Rate</th>
+                <th className="px-3 py-2 border border-gray-200 text-right">Per Pcs Cost ({costingSheet.baseCurrency})</th>
+              </tr>
+            </thead>
+            <tbody>
+              {/* Fabric */}
+              {fabricComponents.map((f: any, i: number) => (
+                <tr key={i}>
+                  <td className="px-3 py-1.5 border border-gray-200 font-medium">Fabric: {f.name}</td>
+                  <td className="px-3 py-1.5 border border-gray-200 text-right text-gray-600">{f.consumptionGrams}g</td>
+                  <td className="px-3 py-1.5 border border-gray-200 text-right">{((f.consumptionGrams * (costingSheet.fabricPerKgRate || 0)) / 1000).toFixed(2)}</td>
+                </tr>
+              ))}
+              <tr className="bg-blue-50/50"><td colSpan={2} className="px-3 py-1.5 border border-gray-200 font-semibold text-right">Total Fabric Cost</td><td className="px-3 py-1.5 border border-gray-200 text-right font-bold">{costingSheet.perPcsFabricCost?.toFixed(2)}</td></tr>
+              
+              {/* Processing & CMT */}
+              <tr><td className="px-3 py-1.5 border border-gray-200">CMT Cost</td><td className="px-3 py-1.5 border border-gray-200 text-right"></td><td className="px-3 py-1.5 border border-gray-200 text-right">{costingSheet.cmtCost?.toFixed(2)}</td></tr>
+              {costingSheet.printCost > 0 && <tr><td className="px-3 py-1.5 border border-gray-200">Printing</td><td className="px-3 py-1.5 border border-gray-200 text-right"></td><td className="px-3 py-1.5 border border-gray-200 text-right">{costingSheet.printCost?.toFixed(2)}</td></tr>}
+              {costingSheet.rhinestones > 0 && <tr><td className="px-3 py-1.5 border border-gray-200">Rhinestones/Gems</td><td className="px-3 py-1.5 border border-gray-200 text-right"></td><td className="px-3 py-1.5 border border-gray-200 text-right">{costingSheet.rhinestones?.toFixed(2)}</td></tr>}
+              {costingSheet.washCostPerKg > 0 && <tr><td className="px-3 py-1.5 border border-gray-200">Wash Cost</td><td className="px-3 py-1.5 border border-gray-200 text-right">@ {costingSheet.washCostPerKg}/kg</td><td className="px-3 py-1.5 border border-gray-200 text-right">{((costingSheet.washCostPerKg * fabricComponents.reduce((a: number, c: any) => a + c.consumptionGrams, 0)) / 1000).toFixed(2)}</td></tr>}
+              <tr><td className="px-3 py-1.5 border border-gray-200">Local Logistics</td><td className="px-3 py-1.5 border border-gray-200 text-right"></td><td className="px-3 py-1.5 border border-gray-200 text-right">{(costingSheet.localLogistics / (costingSheet.quantity || 1)).toFixed(2)}</td></tr>
+              <tr><td className="px-3 py-1.5 border border-gray-200">Accessories & Trims</td><td className="px-3 py-1.5 border border-gray-200 text-right"></td><td className="px-3 py-1.5 border border-gray-200 text-right">{accessories.reduce((acc: number, a: any) => acc + a.price, 0).toFixed(2)}</td></tr>
+
+              {/* Totals and Overheads */}
+              <tr className="bg-gray-100">
+                <td colSpan={2} className="px-3 py-2 border border-gray-300 font-bold text-right uppercase">Total Direct Cost</td>
+                <td className="px-3 py-2 border border-gray-300 text-right font-bold">
+                  {(
+                    (costingSheet.perPcsFabricCost || 0) +
+                    costingSheet.cmtCost +
+                    costingSheet.printCost +
+                    costingSheet.rhinestones +
+                    costingSheet.embellishmentCost +
+                    costingSheet.testingCost +
+                    costingSheet.samplingCost +
+                    ((costingSheet.washCostPerKg * fabricComponents.reduce((a: number, c: any) => a + c.consumptionGrams, 0)) / 1000) +
+                    (costingSheet.localLogistics / (costingSheet.quantity || 1)) +
+                    costingSheet.miscCost +
+                    accessories.reduce((acc: number, a: any) => acc + a.price, 0)
+                  ).toFixed(2)}
+                </td>
+              </tr>
+              <tr>
+                <td colSpan={2} className="px-3 py-1.5 border border-gray-200 text-right italic">+ Excess Cutting</td>
+                <td className="px-3 py-1.5 border border-gray-200 text-right">{(costingSheet.excessCuttingPct * 100).toFixed(1)}%</td>
+              </tr>
+              <tr>
+                <td colSpan={2} className="px-3 py-1.5 border border-gray-200 text-right italic">+ Factory Overheads</td>
+                <td className="px-3 py-1.5 border border-gray-200 text-right">{(costingSheet.overheadsPct * 100).toFixed(1)}%</td>
+              </tr>
+              <tr>
+                <td colSpan={2} className="px-3 py-1.5 border border-gray-200 text-right italic">+ Bank Charges/NOC</td>
+                <td className="px-3 py-1.5 border border-gray-200 text-right">{(costingSheet.bankChargesPct * 100).toFixed(1)}%</td>
+              </tr>
+              <tr className="bg-gray-200 text-lg">
+                <td colSpan={2} className="px-3 py-3 border border-gray-300 font-black text-right uppercase">Final Cost ({costingSheet.baseCurrency})</td>
+                <td className="px-3 py-3 border border-gray-300 text-right font-black">{costingSheet.totalCost?.toFixed(2)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        {/* International Pricing */}
+        <div className="border border-black p-4 bg-gray-50 mb-8">
+          <div className="grid grid-cols-2 gap-8">
+            <div className="space-y-2">
+              <h4 className="font-bold uppercase text-xs mb-2">Export Pricing</h4>
+              <div className="flex justify-between text-sm"><span className="text-gray-600">Conversion Rate</span><span className="font-bold">1 {costingSheet.baseCurrency} = {costingSheet.conversionRate} {costingSheet.targetCurrency}</span></div>
+              <div className="flex justify-between text-sm"><span className="text-gray-600">Target Margin</span><span className="font-bold">{(costingSheet.profitPct * 100).toFixed(1)}%</span></div>
+              <div className="flex justify-between text-base border-t border-gray-300 pt-2 mt-2"><span className="font-bold uppercase tracking-wider">FOB Price</span><span className="font-black">${costingSheet.fobPriceUSD?.toFixed(2)}</span></div>
+            </div>
+            <div className="space-y-2">
+              <h4 className="font-bold uppercase text-xs mb-2">DDP Breakdown</h4>
+              <div className="flex justify-between text-sm"><span className="text-gray-600">Duties ({(costingSheet.dutiesPct * 100).toFixed(1)}%)</span><span>${(costingSheet.fobPriceUSD * costingSheet.dutiesPct).toFixed(2)}</span></div>
+              <div className="flex justify-between text-sm"><span className="text-gray-600">Sea Freight</span><span>${costingSheet.seaFreightPerPcs?.toFixed(2)}</span></div>
+              <div className="flex justify-between text-sm"><span className="text-gray-600">Domestic Trucking</span><span>${costingSheet.domesticTruckingPerPcs?.toFixed(2)}</span></div>
+              <div className="flex justify-between text-base border-t border-gray-300 pt-2 mt-2"><span className="font-bold uppercase tracking-wider">Final DDP Price</span><span className="font-black">${costingSheet.ddpPriceUSD?.toFixed(2)}</span></div>
+            </div>
+          </div>
+          {costingSheet.ddpTarget && (
+             <div className="mt-4 pt-4 border-t border-gray-300 text-center">
+                <span className="text-sm font-bold text-gray-700 mr-4">Buyer DDP Target: ${costingSheet.ddpTarget.toFixed(2)}</span>
+                <span className={`text-sm font-bold uppercase px-3 py-1 rounded ${costingSheet.ddpPriceUSD <= costingSheet.ddpTarget ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
+                   {costingSheet.ddpPriceUSD <= costingSheet.ddpTarget ? 'Within Target' : 'Exceeds Target'}
+                </span>
+             </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="text-center text-xs text-gray-500 font-medium mt-16 pt-4 border-t border-gray-200">
+          Price Validity: 3 Months • Threadline ERP System
+        </div>
+
+      </div>
+    </div>
+  );
+}

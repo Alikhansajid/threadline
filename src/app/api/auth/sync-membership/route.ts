@@ -27,7 +27,7 @@ export async function POST() {
     create: {
       clerkUserId: userId,
       organizationId: organization.id,
-      role: "PRODUCTION_MANAGER",
+      role: "PRODUCTION_DEPARTMENT",
     },
     update: {},
   });

@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Trash, Loader2 } from "lucide-react";
 import { deleteCostingSheet } from "@/app/actions/costing";
+import { toast } from "react-hot-toast";
 
 interface DeleteCostingButtonProps {
   id: string;
@@ -17,7 +18,7 @@ export default function DeleteCostingButton({ id }: DeleteCostingButtonProps) {
     try {
       await deleteCostingSheet(id);
     } catch (e: any) {
-      alert("Error deleting costing sheet: " + e.message);
+      toast.error("Error deleting costing sheet: " + (e as Error).message);
     } finally {
       setLoading(false);
     }

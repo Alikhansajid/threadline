@@ -28,6 +28,7 @@ import {
   AlertCircle,
   Loader2,
 } from "lucide-react";
+import { toast } from "react-hot-toast";
 import {
   createStageTemplate,
   updateStageTemplate,
@@ -232,7 +233,7 @@ export default function StageLibraryClient({
     if (!confirm("Are you sure you want to delete this stage template?")) return;
     const res = await deleteStageTemplate(id);
     if (res?.error) {
-      alert(res.error);
+      toast.error(res.error);
     } else {
       router.refresh();
     }

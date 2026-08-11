@@ -73,7 +73,7 @@ export default async function InviteCheckPage() {
     );
   }
 
-  // OWNER or PRODUCTION_MANAGER — standard accept screen
+  // OWNER or PRODUCTION_DEPARTMENT — standard accept screen
   return (
     <InviteAcceptScreen
       inviteId={pendingInvite.id}

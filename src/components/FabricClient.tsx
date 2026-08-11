@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Plus, Minus, Search, Trash2, ShieldAlert, Sparkles, Loader2 } from "lucide-react";
 import { createFabricItem, updateFabricQuantity, deleteFabricItem } from "@/app/actions/fabric";
+import { toast } from "react-hot-toast";
 
 type FabricItem = {
   id: string;
@@ -51,7 +52,7 @@ export default function FabricClient({ initialItems }: { initialItems: FabricIte
       setItems((prev) =>
         prev.map((item) => (item.id === id ? { ...item, quantityMeters: currentQty } : item))
       );
-      alert(result.error);
+      toast.error(result.error);
     }
   };
 
@@ -63,7 +64,7 @@ export default function FabricClient({ initialItems }: { initialItems: FabricIte
     setLoading(null);
 
     if (result?.error) {
-      alert(result.error);
+      toast.error(result.error);
     } else {
       setItems((prev) => prev.filter((item) => item.id !== id));
     }

@@ -91,7 +91,7 @@ export async function createOrganizationAction(formData: FormData) {
   }
 
   // Prevent duplicate factory creation — a user can only OWN one factory
-  // (but they can be a PRODUCTION_MANAGER at other factories simultaneously)
+  // (but they can be a PRODUCTION_DEPARTMENT at other factories simultaneously)
   const existingOwnership = await prisma.orgMembership.findFirst({
     where: { clerkUserId: userId, role: "OWNER", deletedAt: null },
     include: { organization: true },

@@ -1,109 +1,187 @@
 import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
+import { prisma } from "@/lib/prisma";
 import Link from "next/link";
-import { Plus, Calculator, Trash, Calendar, FileText } from "lucide-react";
-import { getCostingSheets } from "@/app/actions/costing";
-import DeleteCostingButton from "@/components/DeleteCostingButton";
+import {
+  Calculator,
+  Plus,
+  Eye,
+  Printer,
+  FileCheck2,
+  FileText
+} from "lucide-react";
 
-export default async function CostingSheetsPage() {
+export default async function CostingListPage() {
   const { userId, orgId } = await auth();
   if (!userId) redirect("/sign-in");
+  if (!orgId) redirect("/onboarding");
 
-  // Retrieve costing sheets
-  const { sheets } = await getCostingSheets();
+  const organization = await prisma.organization.findUnique({
+    where: { clerkOrgId: orgId },
+  });
+  if (!organization) redirect("/onboarding");
+
+  const costingSheets = await prisma.costingSheet.findMany({
+    where: { organizationId: organization.id },
+    orderBy: { createdAt: "desc" },
+  });
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case "DRAFT":
+        return "bg-slate-100 text-slate-700 border-slate-200";
+      case "APPROVED":
+        return "bg-blue-50 text-blue-700 border-blue-200";
+      case "SENT":
+        return "bg-cyan-50 text-cyan-700 border-cyan-200";
+      case "CONVERTED":
+        return "bg-emerald-50 text-emerald-700 border-emerald-200";
+      default:
+        return "bg-slate-100 text-slate-700 border-slate-200";
+    }
+  };
+
+  const draftCount = costingSheets.filter(s => s.status === "DRAFT").length;
+  const approvedCount = costingSheets.filter(s => s.status === "APPROVED").length;
+  const convertedCount = costingSheets.filter(s => s.status === "CONVERTED").length;
 
   return (
-    <div className="space-y-8 max-w-7xl mx-auto w-full">
-      {/* Page Header */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-200 pb-5">
+    <div className="space-y-8 max-w-7xl mx-auto w-full pb-12">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-3xl font-bold text-slate-900 tracking-tight">Costing Software</h2>
-          <p className="text-slate-600 mt-1">Calculate manufacturing costs, markup margins, and selling price quotes</p>
+          <h2 className="text-3xl font-bold text-slate-900 tracking-tight">Costing Sheets</h2>
+          <p className="text-slate-600 mt-1">
+            Create and manage professional garment costings for your buyers.
+          </p>
         </div>
         <Link
           href="/dashboard/costing/new"
-          className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 active:scale-95 transition-all shadow-sm"
+          className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-700 active:scale-95 transition-all shadow-sm"
         >
           <Plus className="h-4 w-4" />
           <span>New Costing Sheet</span>
         </Link>
       </div>
 
-      {/* Sheets List Table */}
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-        {sheets.length === 0 ? (
-          <div className="p-12 text-center">
-            <Calculator className="h-12 w-12 text-slate-300 mx-auto mb-4" />
-            <h3 className="text-lg font-bold text-slate-800">No costing sheets yet</h3>
-            <p className="text-slate-500 mt-1 max-w-sm mx-auto text-sm">
-              Calculate costs for yarn, fabrics, trims, cutting, stitching, washing, packing, and bank/agent overheads.
-            </p>
-            <Link
-              href="/dashboard/costing/new"
-              className="inline-flex items-center gap-1.5 px-4 py-2 mt-4 rounded-xl text-xs font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 transition-colors"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>Create Costing Sheet</span>
-            </Link>
+      {/* Stats */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm flex flex-col gap-2">
+          <div className="flex justify-between items-start">
+            <span className="p-2 rounded-lg bg-slate-100 text-slate-600">
+              <FileText className="h-5 w-5" />
+            </span>
           </div>
-        ) : (
+          <h4 className="text-slate-500 text-xs font-semibold uppercase tracking-wider mt-2">Drafts</h4>
+          <p className="text-slate-900 text-2xl font-bold">
+            {draftCount} <span className="text-slate-500 font-normal text-sm">Sheets</span>
+          </p>
+        </div>
+
+        <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm flex flex-col gap-2">
+          <div className="flex justify-between items-start">
+            <span className="p-2 rounded-lg bg-blue-50 text-blue-600">
+              <Calculator className="h-5 w-5" />
+            </span>
+          </div>
+          <h4 className="text-slate-500 text-xs font-semibold uppercase tracking-wider mt-2">Approved</h4>
+          <p className="text-slate-900 text-2xl font-bold">
+            {approvedCount} <span className="text-slate-500 font-normal text-sm">Sheets</span>
+          </p>
+        </div>
+
+        <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm flex flex-col gap-2">
+          <div className="flex justify-between items-start">
+            <span className="p-2 rounded-lg bg-emerald-50 text-emerald-600">
+              <FileCheck2 className="h-5 w-5" />
+            </span>
+          </div>
+          <h4 className="text-slate-500 text-xs font-semibold uppercase tracking-wider mt-2">Converted to Invoice</h4>
+          <p className="text-slate-900 text-2xl font-bold">
+            {convertedCount} <span className="text-slate-500 font-normal text-sm">Sheets</span>
+          </p>
+        </div>
+      </div>
+
+      {/* Table */}
+      {costingSheets.length === 0 ? (
+        <div className="bg-white border border-slate-200 p-12 rounded-2xl flex flex-col items-center justify-center text-center shadow-sm">
+          <div className="h-16 w-16 rounded-full bg-blue-50 flex items-center justify-center text-blue-600 text-2xl mb-6">
+            <Calculator className="h-7 w-7" />
+          </div>
+          <h2 className="text-xl font-bold text-slate-900 mb-2">No costing sheets yet</h2>
+          <p className="text-slate-500 max-w-sm mb-6">
+            Create your first costing sheet to calculate precise garment costs and export pricing.
+          </p>
+          <Link
+            href="/dashboard/costing/new"
+            className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-700 transition-all shadow-sm"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Create First Costing Sheet</span>
+          </Link>
+        </div>
+      ) : (
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full text-left border-collapse text-sm whitespace-nowrap">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/75 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                  <th className="py-4 px-6">Style Name</th>
-                  <th className="py-4 px-6">Order Quantity</th>
-                  <th className="py-4 px-6">Cost / Unit</th>
-                  <th className="py-4 px-6">Margin %</th>
-                  <th className="py-4 px-6">Suggested Selling Price</th>
-                  <th className="py-4 px-6">Created Date</th>
-                  <th className="py-4 px-6 text-right">Actions</th>
+                <tr className="bg-slate-50 border-b border-slate-200">
+                  <th className="px-6 py-4 font-semibold text-slate-500 uppercase tracking-wider text-xs">Sheet #</th>
+                  <th className="px-6 py-4 font-semibold text-slate-500 uppercase tracking-wider text-xs">Customer</th>
+                  <th className="px-6 py-4 font-semibold text-slate-500 uppercase tracking-wider text-xs">Style</th>
+                  <th className="px-6 py-4 font-semibold text-slate-500 uppercase tracking-wider text-xs">Description</th>
+                  <th className="px-6 py-4 font-semibold text-slate-500 uppercase tracking-wider text-xs">FOB Price</th>
+                  <th className="px-6 py-4 font-semibold text-slate-500 uppercase tracking-wider text-xs">DDP Price</th>
+                  <th className="px-6 py-4 font-semibold text-slate-500 uppercase tracking-wider text-xs">Status</th>
+                  <th className="px-6 py-4 font-semibold text-slate-500 uppercase tracking-wider text-xs">Date</th>
+                  <th className="px-6 py-4 font-semibold text-slate-500 uppercase tracking-wider text-xs text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
-                {sheets.map((sheet) => {
-                  const createdDate = new Date(sheet.createdAt).toLocaleDateString("en-US", {
-                    month: "short",
-                    day: "numeric",
-                    year: "numeric",
-                  });
-
-                  return (
-                    <tr key={sheet.id} className="hover:bg-slate-50/50 transition-colors">
-                      <td className="py-4 px-6 font-bold text-slate-900">{sheet.styleName}</td>
-                      <td className="py-4 px-6 text-slate-500">{sheet.quantity.toLocaleString()} units</td>
-                      <td className="py-4 px-6 font-semibold text-slate-900">
-                        ${sheet.totalCostPerUnit.toFixed(2)}
-                      </td>
-                      <td className="py-4 px-6">
-                        <span className="bg-blue-50 border border-blue-100 text-blue-700 text-xs px-2 py-0.5 rounded-full font-bold">
-                          {sheet.marginPercent}%
-                        </span>
-                      </td>
-                      <td className="py-4 px-6 font-bold text-emerald-600">
-                        ${sheet.suggestedPrice?.toFixed(2) || "—"}
-                      </td>
-                      <td className="py-4 px-6 text-slate-600">
-                        <div className="flex items-center gap-1.5">
-                          <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                          <span>{createdDate}</span>
-                        </div>
-                      </td>
-                      <td className="py-4 px-6 text-right">
-                        <DeleteCostingButton id={sheet.id} />
-                      </td>
-                    </tr>
-                  );
-                })}
+              <tbody className="divide-y divide-slate-100">
+                {costingSheets.map((sheet) => (
+                  <tr key={sheet.id} className="hover:bg-slate-50 transition-colors group">
+                    <td className="px-6 py-4 font-bold text-slate-900">
+                      <Link href={`/dashboard/costing/${sheet.id}`} className="hover:underline">
+                        {sheet.sheetNumber}
+                      </Link>
+                    </td>
+                    <td className="px-6 py-4 font-medium text-slate-900">{sheet.customerName}</td>
+                    <td className="px-6 py-4 text-slate-600">{sheet.styleCode || "-"}</td>
+                    <td className="px-6 py-4 text-slate-600 max-w-[200px] truncate" title={sheet.styleDescription}>
+                      {sheet.styleDescription}
+                    </td>
+                    <td className="px-6 py-4 font-semibold text-slate-900">
+                      {sheet.fobPriceUSD ? `$${sheet.fobPriceUSD.toFixed(2)}` : "-"}
+                    </td>
+                    <td className="px-6 py-4 font-semibold text-slate-900">
+                      {sheet.ddpPriceUSD ? `$${sheet.ddpPriceUSD.toFixed(2)}` : "-"}
+                    </td>
+                    <td className="px-6 py-4">
+                      <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase border tracking-wider ${getStatusColor(sheet.status)}`}>
+                        {sheet.status}
+                      </span>
+                    </td>
+                    <td className="px-6 py-4 text-slate-500 text-xs">
+                      {new Date(sheet.createdAt).toLocaleDateString()}
+                    </td>
+                    <td className="px-6 py-4 text-right">
+                      <div className="flex items-center justify-end space-x-2">
+                        <Link href={`/dashboard/costing/${sheet.id}`} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors" title="View / Edit">
+                          <Eye className="h-4 w-4" />
+                        </Link>
+                        <Link href={`/dashboard/costing/${sheet.id}/print`} target="_blank" className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded transition-colors" title="Print">
+                          <Printer className="h-4 w-4" />
+                        </Link>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
-        )}
-      </div>
-
-      <p className="text-[10px] text-slate-400 text-center">
-        Powered by Threadline
-      </p>
+        </div>
+      )}
     </div>
   );
 }

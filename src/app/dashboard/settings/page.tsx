@@ -57,14 +57,17 @@ export default async function SettingsPage() {
       orderBy: { createdAt: "desc" },
     });
   }
+  const activeEmails = mappedMemberships.map(m => m.email.toLowerCase());
 
-  const pendingInvitations = teamInvites.map((inv) => ({
-    id: inv.id,
-    email: inv.invitedEmail,
-    role: inv.role,
-    createdAt: inv.createdAt?.toISOString?.() || inv.createdAt,
-    expiresAt: inv.expiresAt?.toISOString?.() || inv.expiresAt,
-  }));
+  const pendingInvitations = teamInvites
+    .filter((inv) => !activeEmails.includes(inv.invitedEmail.toLowerCase()))
+    .map((inv) => ({
+      id: inv.id,
+      email: inv.invitedEmail,
+      role: inv.role,
+      createdAt: inv.createdAt?.toISOString?.() || inv.createdAt,
+      expiresAt: inv.expiresAt?.toISOString?.() || inv.expiresAt,
+    }));
 
   return (
     <div className="max-w-4xl mx-auto w-full space-y-8">

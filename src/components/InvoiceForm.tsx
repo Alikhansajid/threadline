@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash, Download, Mail, Save, FileText, ArrowLeft, Loader2, Printer } from "lucide-react";
 import dynamic from "next/dynamic";
+import { toast } from "react-hot-toast";
 import { createInvoice, updateInvoice, sendInvoiceEmail } from "@/app/actions/invoices";
 import { InvoicePDF } from "./InvoicePDF";
 
@@ -141,7 +142,7 @@ export default function InvoiceForm({
   // Save draft
   const handleSave = async () => {
     if (!buyerName.trim()) {
-      alert("Please enter a Buyer Name.");
+      toast.error("Please enter a Buyer Name.");
       return;
     }
 
@@ -178,8 +179,9 @@ export default function InvoiceForm({
 
       router.push("/dashboard/invoices");
       router.refresh();
+      toast.success("Invoice saved successfully!");
     } catch (e: any) {
-      alert("Error saving invoice: " + e.message);
+      toast.error("Error saving invoice: " + e.message);
     } finally {
       setSubmitting(false);
     }
@@ -188,11 +190,11 @@ export default function InvoiceForm({
   // Send to buyer
   const handleSendEmail = async () => {
     if (!initialInvoice?.id) {
-      alert("Please save the invoice as a draft first before sending.");
+      toast.error("Please save the invoice as a draft first before sending.");
       return;
     }
     if (!buyerEmail.trim()) {
-      alert("Please specify the Buyer Email to send the invoice.");
+      toast.error("Please specify the Buyer Email to send the invoice.");
       return;
     }
 
@@ -226,12 +228,15 @@ export default function InvoiceForm({
 
       const res = await sendInvoiceEmail(initialInvoice.id);
       if (res.success) {
+        toast.success(`Invoice successfully sent to ${buyerEmail}`);
         setEmailStatus({ type: "success", message: `Invoice successfully sent to ${buyerEmail}` });
         router.refresh();
       } else {
+        toast.error(res.error || "Failed to send email");
         setEmailStatus({ type: "error", message: res.error || "Failed to send email" });
       }
     } catch (e: any) {
+      toast.error(e.message || "An unexpected error occurred");
       setEmailStatus({ type: "error", message: e.message || "An unexpected error occurred" });
     } finally {
       setSendingEmail(false);

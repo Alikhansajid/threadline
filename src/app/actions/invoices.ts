@@ -7,6 +7,7 @@ import { pdf } from "@react-pdf/renderer";
 import React from "react";
 import { InvoicePDF } from "@/components/InvoicePDF";
 import { sendEmail } from "@/lib/send-email";
+import { logActivity } from "@/lib/activity";
 
 // Helper to check authentication and return the organization
 async function getOrgContext() {
@@ -144,6 +145,16 @@ export async function createInvoice(data: {
     },
   });
 
+  const { userId } = await auth();
+  if (userId) {
+    await logActivity({
+      orgId: organization.id,
+      userId,
+      action: `created invoice ${invoiceNumber}`,
+      orderId: data.orderId
+    });
+  }
+
   revalidatePath("/dashboard/invoices");
   return { success: true, invoiceId: invoice.id };
 }
@@ -216,6 +227,16 @@ export async function updateInvoice(id: string, data: {
       status: data.status || invoice.status,
     },
   });
+
+  const { userId } = await auth();
+  if (userId) {
+    await logActivity({
+      orgId: organization.id,
+      userId,
+      action: `updated invoice ${invoice.invoiceNumber}`,
+      orderId: data.orderId
+    });
+  }
 
   revalidatePath("/dashboard/invoices");
   revalidatePath(`/dashboard/invoices/${id}`);

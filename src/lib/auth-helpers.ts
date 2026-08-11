@@ -29,6 +29,7 @@ export async function getOrgContextWithRole() {
     role: membership.role as OrgRole,
     subscription: organization.subscription,
     isOwner: membership.role === "OWNER",
-    isProductionManager: membership.role === "PRODUCTION_MANAGER",
+    isProductionDepartment: membership.role === "PRODUCTION_DEPARTMENT",
+    isMarketingDepartment: membership.role === "MARKETING_DEPARTMENT",
   };
 }

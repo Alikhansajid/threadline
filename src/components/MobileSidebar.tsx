@@ -7,7 +7,7 @@ import { usePathname } from "next/navigation";
 import { UserButton } from "@clerk/nextjs";
 import SidebarNav from "@/components/SidebarNav";
 
-export function MobileSidebar() {
+export function MobileSidebar({ role }: { role: string }) {
   const [isOpen, setIsOpen] = useState(false);
   const pathname = usePathname();
 
@@ -70,7 +70,7 @@ export function MobileSidebar() {
           </button>
         </div>
         <div className="p-6 overflow-y-auto h-[calc(100vh-4rem)]">
-          <SidebarNav />
+          <SidebarNav role={role} />
         </div>
       </div>
     </div>

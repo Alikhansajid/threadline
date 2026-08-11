@@ -14,24 +14,24 @@ import {
   Bell,
 } from "lucide-react";
 
-export default function SidebarNav() {
+export default function SidebarNav({ role }: { role: string }) {
+  console.log("SidebarNav role prop:", role);
   const pathname = usePathname();
-
   const navItems = [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-    { href: "/dashboard/progress", label: "Garment Progress", icon: Activity },
-    { href: "/dashboard/orders", label: "Orders", icon: ShoppingCart },
-    { href: "/dashboard/invoices", label: "Invoices", icon: FileText },
-    { href: "/dashboard/fabric", label: "Fabric Inventory", icon: Layers },
-    { href: "/dashboard/costing", label: "Costing", icon: Calculator },
+    { href: "/dashboard/progress", label: "Garment Progress", icon: Activity, roles: ["OWNER", "PRODUCTION_DEPARTMENT", "MARKETING_DEPARTMENT"] },
+    { href: "/dashboard/orders", label: "Orders", icon: ShoppingCart, roles: ["OWNER", "PRODUCTION_DEPARTMENT", "MARKETING_DEPARTMENT"] },
+    { href: "/dashboard/costing", label: "Costing", icon: Calculator, roles: ["OWNER", "MARKETING_DEPARTMENT"] },
+    { href: "/dashboard/invoices", label: "Invoices", icon: FileText, roles: ["OWNER", "MARKETING_DEPARTMENT"] },
+    { href: "/dashboard/fabric", label: "Fabric Inventory", icon: Layers, roles: ["OWNER", "PRODUCTION_DEPARTMENT"] },
     { href: "/dashboard/billing", label: "Billing", icon: CreditCard },
-    { href: "/dashboard/settings", label: "Settings", icon: Settings },
-    { href: "/dashboard/settings/notifications", label: "Notification Log", icon: Bell },
+    { href: "/dashboard/settings", label: "Settings", icon: Settings, roles: ["OWNER"] },
+    { href: "/dashboard/settings/notifications", label: "Notification Log", icon: Bell, roles: ["OWNER"] },
   ];
 
   return (
     <nav className="flex flex-col gap-2">
-      {navItems.map((item) => {
+      {navItems.filter(item => !item.roles || role === "OWNER" || item.roles.includes(role)).map((item) => {
         const isActive =
           item.href === "/dashboard"
             ? pathname === "/dashboard"

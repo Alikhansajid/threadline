@@ -68,7 +68,7 @@ export async function POST(req: Request) {
       const clerkOrgId = data.organization.id;
       const clerkRole = data.role;
 
-      const role = clerkRole === "org:admin" ? "OWNER" : "PRODUCTION_MANAGER";
+      const role = clerkRole === "org:admin" ? "OWNER" : "PRODUCTION_DEPARTMENT";
 
       const organization = await prisma.organization.findUnique({
         where: { clerkOrgId },

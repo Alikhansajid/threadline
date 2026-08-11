@@ -49,7 +49,8 @@ model User {
 
 enum OrgRole {
   OWNER
-  PRODUCTION_MANAGER
+  PRODUCTION_DEPARTMENT
+  MARKETING_DEPARTMENT
   BUYER
 }
 
@@ -314,7 +315,7 @@ model TeamInvite {
   orderId         String?      // linked order for BUYER role invites
   invitedEmail    String
   invitedByUserId String       // clerkUserId of the owner who sent it
-  role            OrgRole      @default(PRODUCTION_MANAGER)
+  role            OrgRole      @default(PRODUCTION_DEPARTMENT)
   status          InviteStatus @default(PENDING)
   clerkInviteId   String?      // Clerk's invitation ID for cancellation
   expiresAt       DateTime     // 7 days or 30 days for buyer
@@ -359,21 +360,96 @@ model InvoiceRecord {
 }
 
 model CostingSheet {
-  id             String   @id @default(cuid())
-  organizationId String
-  styleName      String
-  description    String?
-  quantity       Int
-  targetPrice    Float?
-  components     Json
-  totalCostPerUnit Float
-  suggestedPrice Float?
-  marginPercent  Float    @default(20)
-  profitPerUnit  Float?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id              String   @id @default(cuid())
+  organizationId  String
+  sheetNumber     String   // auto: CST-2026-001
+  customerName    String
+  styleCode       String?
+  styleDescription String
+  fabricType      String
+  gsm             Int?
+  color           String?
+  quantity        Int
+  quantityBuffer  Float    @default(0.05) // 5% extra
+  sizeRange       String?
+  moq             String?
+  category        String?  // mens, womens, kids
+  embellishment   String?  // screen print, embroidery, rhinestones
+  washType        String?  // garment dye, acid wash, etc.
 
-  organization   Organization @relation(fields: [organizationId], references: [id])
+  // Yarn components (stored as JSON array)
+  // Each: { count, usagePercent, bagRate, perKgRate }
+  yarnComponents  Json     @default("[]")
+  bagWeightKg     Float    @default(45.36)
+  perKgKnittingRate Float  @default(35)
+  knittingWastage Float    @default(0.025)
+  perKgDyeingRate Float    @default(230)
+  dyeingWastage   Float    @default(0.07)
+  perKgAOP        Float    @default(0)
+  aopWastage      Float    @default(0)
+
+  // Fabric components (multiple: main body, rib, trim)
+  // Each: { name, consumptionGrams, fabricPkgRate }
+  fabricComponents Json    @default("[]")
+
+  // CMT and processing
+  cmtCost         Float    @default(0)
+  rhinestones     Float    @default(0)
+  printCost       Float    @default(0)
+  embellishmentCost Float  @default(0)
+  testingCost     Float    @default(0)
+  samplingCost    Float    @default(0)
+
+  // Wash
+  washCostPerKg   Float   @default(0)
+  washType2       String?
+
+  // Logistics
+  localLogistics  Float  @default(0)
+  miscCost        Float    @default(0)
+
+  // Overheads (percentages as decimals)
+  excessCuttingPct Float   @default(0.07)
+  overheadsPct    Float    @default(0.10)
+  bankChargesPct  Float    @default(0.03)
+
+  // Conversion and pricing
+  baseCurrency    String   @default("USD")
+  targetCurrency  String   @default("PKR")
+  conversionRate  Float    @default(280)
+  targetMarginPct Float    @default(0.10)
+
+  // International pricing
+  dutiesPct       Float    @default(0)
+  seaFreightPerPcs Float   @default(0)
+  domesticTruckingPerPcs Float @default(0)
+  ddpTarget       Float?
+
+  // Accessories (JSON array)
+  // Each: { item, price }
+  accessories     Json     @default("[]")
+
+  // Computed outputs (stored for invoice conversion)
+  fabricPerKgRate Float?
+  perPcsFabricCost Float?
+  totalCost       Float?
+  netPriceUSD     Float?
+  salePriceUSD    Float?
+  profitPerPcsUSD Float?
+  profitPct       Float?
+  fobPriceUSD     Float?
+  ldpPriceUSD     Float?
+  ddpPriceUSD     Float?
+
+  status          String   @default("DRAFT") // DRAFT | APPROVED | SENT | CONVERTED
+  notes           String?
+  linkedOrderId   String?
+  invoiceId       String?
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  organization    Organization @relation(fields: [organizationId], references: [id])
 
   @@index([organizationId])
 }

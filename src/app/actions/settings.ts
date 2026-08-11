@@ -93,7 +93,7 @@ export async function removeMember(membershipId: string) {
   }
 }
 
-export async function inviteMember(email: string, role: "OWNER" | "PRODUCTION_MANAGER" = "PRODUCTION_MANAGER") {
+export async function inviteMember(email: string, role: "OWNER" | "PRODUCTION_DEPARTMENT" = "PRODUCTION_DEPARTMENT") {
   const { userId, orgId, organization, role: currentRole } = await getOrgContextWithRole();
 
   if (currentRole !== "OWNER") {
@@ -158,7 +158,7 @@ export async function inviteMember(email: string, role: "OWNER" | "PRODUCTION_MA
         organizationId: organization.id,
         invitedEmail: normalizedEmail,
         invitedByUserId: userId,
-        role: role === "OWNER" ? "OWNER" : "PRODUCTION_MANAGER",
+        role: role === "OWNER" ? "OWNER" : "PRODUCTION_DEPARTMENT",
         status: "PENDING",
         clerkInviteId: invitation.id,
         expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days

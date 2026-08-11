@@ -85,7 +85,7 @@ export default async function DashboardLayout({
     }
 
     const localRole =
-      clerkMembership.role === "org:admin" ? "OWNER" : "PRODUCTION_MANAGER";
+      clerkMembership.role === "org:admin" ? "OWNER" : "PRODUCTION_DEPARTMENT";
 
     // Upsert local User first
     const clerkUser = await clerk.users.getUser(userId);
@@ -136,7 +136,7 @@ export default async function DashboardLayout({
   return (
     <div className="flex h-screen bg-slate-50 text-slate-900 overflow-hidden flex-col md:flex-row">
       {/* Mobile Sidebar & Header */}
-      <MobileSidebar />
+      <MobileSidebar role={membership.role} />
 
       {/* Desktop Sidebar */}
       <aside className="w-[var(--spacing-sidebar-width)] bg-slate-50 border-r border-slate-200 hidden md:flex flex-col justify-between p-6 shrink-0 z-10 h-screen max-h-screen">
@@ -148,7 +148,7 @@ export default async function DashboardLayout({
 
           {/* Nav Links */}
           <div className="flex-1 overflow-y-auto min-h-0 pr-1 custom-scrollbar">
-            <SidebarNav />
+            <SidebarNav role={membership.role} />
           </div>
         </div>
 

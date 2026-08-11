@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { deleteOrder } from "@/app/actions/order";
 import { Loader2, Trash2 } from "lucide-react";
+import { toast } from "react-hot-toast";
 
 export function OrderDeleteButton({
   orderId,
@@ -20,11 +21,13 @@ export function OrderDeleteButton({
     setLoading(true);
     const result = await deleteOrder(orderId);
     if (result?.error) {
-      alert(result.error);
+      toast.error(result.error);
       setLoading(false);
       setShowConfirm(false);
     } else {
+      toast.success("Order deleted successfully.");
       router.push("/dashboard/orders");
+      router.refresh();
     }
   };
 

@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { inviteBuyerToOrder, revokeBuyerAccess } from "@/app/actions/buyer";
+import { toast } from "react-hot-toast";
 import { UserPlus, Mail, Shield, Trash2, AlertCircle, CheckCircle2, Loader2, X, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 
@@ -87,7 +88,7 @@ export function BuyerPortalSection({
     setRevokingId(null);
 
     if (res?.error) {
-      alert(res.error);
+      toast.error(res.error);
     } else {
       router.refresh();
     }

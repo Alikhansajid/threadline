@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash, Download, Save, ArrowLeft, Loader2, ArrowRight } from "lucide-react";
 import dynamic from "next/dynamic";
+import { toast } from "react-hot-toast";
 import { createCostingSheet } from "@/app/actions/costing";
 import { CostingPDF } from "./CostingPDF";
 
@@ -115,11 +116,11 @@ export default function CostingForm({ organizationName }: CostingFormProps) {
   // Save Costing Sheet
   const handleSave = async () => {
     if (!styleName.trim()) {
-      alert("Please enter a Style Name.");
+      toast.error("Please enter a Style Name.");
       return;
     }
     if (!quantity || quantity <= 0) {
-      alert("Please enter a valid Order Quantity.");
+      toast.error("Please enter a valid Order Quantity.");
       return;
     }
 
@@ -144,10 +145,10 @@ export default function CostingForm({ organizationName }: CostingFormProps) {
 
       if (res.success) {
         setSavedSheetId(res.sheetId);
-        alert("Costing sheet saved successfully!");
+        toast.success("Costing sheet saved successfully!");
       }
     } catch (e: any) {
-      alert("Error saving costing sheet: " + e.message);
+      toast.error("Error saving costing sheet: " + (e as Error).message);
     } finally {
       setSubmitting(false);
     }

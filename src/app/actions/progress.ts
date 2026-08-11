@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { getOrgContextWithRole } from "@/lib/auth-helpers";
 import { notifyBuyersOfProgress } from "@/app/actions/buyer";
+import { logActivity } from "@/lib/activity";
 
 export async function getOrgContext() {
   const { userId, orgId } = await auth();
@@ -176,7 +177,7 @@ export async function logProductionProgress(data: {
   stageStatus?: string;
 }) {
   const { userId, organization, role } = await getOrgContextWithRole();
-  if (role !== "OWNER" && role !== "PRODUCTION_MANAGER") {
+  if (role !== "OWNER" && role !== "PRODUCTION_DEPARTMENT") {
     return { error: "Unauthorized" };
   }
 
@@ -218,6 +219,13 @@ export async function logProductionProgress(data: {
 
     // Fire-and-forget — email failure must never block progress logging
     notifyBuyersOfProgress(lineItem.orderId, { stageName: validation.targetStage.name }).catch(console.error);
+
+    await logActivity({
+      orgId: lineItem.organizationId,
+      userId,
+      action: `logged ${data.quantity} units at ${validation.targetStage.name} for style ${lineItem.styleName}`,
+      orderId: lineItem.orderId
+    });
 
     revalidatePath("/dashboard");
     revalidatePath("/dashboard/progress");

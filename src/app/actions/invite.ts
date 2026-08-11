@@ -85,7 +85,7 @@ export async function acceptInviteAction(inviteId: string) {
     return { success: true, isBuyer: true };
   }
 
-  // ── Handle OWNER / PRODUCTION_MANAGER role invite ──────────────────────────────
+  // ── Handle OWNER / PRODUCTION_DEPARTMENT role invite ──────────────────────────────
   // Add to Clerk organization if not already a member
   try {
     await clerk.organizations.createOrganizationMembership({

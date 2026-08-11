@@ -3,117 +3,153 @@
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { logActivity } from "@/lib/activity";
 
-// Helper to check authentication and return the organization
-async function getOrgContext() {
+export async function saveCostingSheet(data: any, existingId?: string) {
   const { userId, orgId } = await auth();
   if (!userId || !orgId) {
-    throw new Error("Unauthorized: Must be signed in with an active organization.");
+    return { success: false, error: "Unauthorized" };
   }
 
   const organization = await prisma.organization.findUnique({
     where: { clerkOrgId: orgId },
   });
-
   if (!organization) {
-    throw new Error("Organization not found in database. Please complete onboarding.");
+    return { success: false, error: "Organization not found" };
   }
 
-  return { userId, orgId, organization };
+  try {
+    let costingSheetId = existingId;
+
+    if (existingId) {
+      // Update existing
+      await prisma.costingSheet.update({
+        where: { id: existingId, organizationId: organization.id },
+        data: {
+          ...data
+        },
+      });
+    } else {
+      // Create new
+      // Generate sheet number
+      const year = new Date().getFullYear();
+      const count = await prisma.costingSheet.count({
+        where: {
+          organizationId: organization.id,
+          createdAt: {
+            gte: new Date(`${year}-01-01`),
+          }
+        }
+      });
+      const sequence = (count + 1).toString().padStart(3, "0");
+      const sheetNumber = `CST-${year}-${sequence}`;
+
+      const newSheet = await prisma.costingSheet.create({
+        data: {
+          ...data,
+          sheetNumber,
+          organizationId: organization.id,
+        },
+      });
+      costingSheetId = newSheet.id;
+    }
+
+    revalidatePath("/dashboard/costing");
+    
+    await logActivity({
+      orgId: organization.id,
+      userId,
+      action: existingId ? `updated costing sheet ${data.sheetNumber || ''}` : `created costing sheet ${sheetNumber}`,
+    });
+
+    return { success: true, costingSheetId };
+  } catch (error) {
+    console.error("Failed to save costing sheet:", error);
+    return { success: false, error: "Failed to save costing sheet" };
+  }
 }
 
-// Get all costing sheets for the organization
-export async function getCostingSheets() {
-  const { organization } = await getOrgContext();
-
-  const sheets = await prisma.costingSheet.findMany({
-    where: { organizationId: organization.id },
-    orderBy: { createdAt: "desc" },
-  });
-
-  return { sheets };
-}
-
-// Get costing sheet by ID
-export async function getCostingSheetById(id: string) {
-  const { organization } = await getOrgContext();
-
-  const sheet = await prisma.costingSheet.findUnique({
-    where: { id },
-  });
-
-  if (!sheet || sheet.organizationId !== organization.id) {
-    throw new Error("Costing sheet not found");
+export async function convertCostingToInvoice(costingSheetId: string, useDDP: boolean) {
+  const { userId, orgId } = await auth();
+  if (!userId || !orgId) {
+    return { success: false, error: "Unauthorized" };
   }
 
-  return { sheet };
-}
-
-// Create new costing sheet
-export async function createCostingSheet(data: {
-  styleName: string;
-  description?: string;
-  quantity: number;
-  targetPrice?: number;
-  components: {
-    fabrics: any[];
-    trims: any[];
-    processing: {
-      cutting: number;
-      stitching: number;
-      printing: number;
-      washing: number;
-      finishing: number;
-    };
-    overhead: {
-      packing: number;
-      freight: number;
-      bankChargesPercent: number;
-      agentCommissionPercent: number;
-    };
-  };
-  totalCostPerUnit: number;
-  suggestedPrice?: number;
-  marginPercent: number;
-  profitPerUnit?: number;
-}) {
-  const { organization } = await getOrgContext();
-
-  const sheet = await prisma.costingSheet.create({
-    data: {
-      organizationId: organization.id,
-      styleName: data.styleName,
-      description: data.description || null,
-      quantity: data.quantity,
-      targetPrice: data.targetPrice || null,
-      components: data.components as any,
-      totalCostPerUnit: data.totalCostPerUnit,
-      suggestedPrice: data.suggestedPrice || null,
-      marginPercent: data.marginPercent,
-      profitPerUnit: data.profitPerUnit || null,
-    },
+  const organization = await prisma.organization.findUnique({
+    where: { clerkOrgId: orgId },
   });
-
-  revalidatePath("/dashboard/costing");
-  return { success: true, sheetId: sheet.id };
-}
-
-// Delete costing sheet
-export async function deleteCostingSheet(id: string) {
-  const { organization } = await getOrgContext();
-
-  const sheet = await prisma.costingSheet.findUnique({
-    where: { id },
-  });
-
-  if (!sheet || sheet.organizationId !== organization.id) {
-    throw new Error("Costing sheet not found");
+  if (!organization) {
+    return { success: false, error: "Organization not found" };
   }
 
-  await prisma.costingSheet.delete({
-    where: { id },
-  });
+  try {
+    const costingSheet = await prisma.costingSheet.findUnique({
+      where: { id: costingSheetId, organizationId: organization.id },
+    });
 
-  revalidatePath("/dashboard/costing");
-  return { success: true };
+    if (!costingSheet) {
+      return { success: false, error: "Costing sheet not found" };
+    }
+
+    const unitPrice = useDDP ? (costingSheet.ddpPriceUSD || 0) : (costingSheet.salePriceUSD || 0);
+    const quantity = costingSheet.quantity || 0;
+    const total = unitPrice * quantity;
+
+    const lineItems = [{
+      description: costingSheet.styleDescription,
+      styleCode: costingSheet.styleCode,
+      quantity,
+      unitPrice,
+      total
+    }];
+
+    // Generate Invoice Number
+    const year = new Date().getFullYear();
+    const count = await prisma.invoiceRecord.count({
+      where: {
+        organizationId: organization.id,
+        createdAt: {
+          gte: new Date(`${year}-01-01`),
+        }
+      }
+    });
+    const sequence = (count + 1).toString().padStart(3, "0");
+    const invoiceNumber = `INV-${year}-${sequence}`;
+
+    const newInvoice = await prisma.invoiceRecord.create({
+      data: {
+        organizationId: organization.id,
+        invoiceNumber,
+        buyerName: costingSheet.customerName,
+        currency: "USD",
+        lineItems,
+        subtotal: total,
+        total: total,
+        notes: `FOB: $${costingSheet.fobPriceUSD?.toFixed(2)} | LDP: $${costingSheet.ldpPriceUSD?.toFixed(2)} | DDP: $${costingSheet.ddpPriceUSD?.toFixed(2)}`,
+        status: "DRAFT",
+      },
+    });
+
+    await prisma.costingSheet.update({
+      where: { id: costingSheetId },
+      data: {
+        status: "CONVERTED",
+        invoiceId: newInvoice.id,
+      },
+    });
+
+    revalidatePath("/dashboard/costing");
+    revalidatePath("/dashboard/invoices");
+
+    await logActivity({
+      orgId: organization.id,
+      userId,
+      action: `converted costing sheet to invoice ${invoiceNumber}`,
+    });
+
+    return { success: true, invoiceId: newInvoice.id };
+  } catch (error) {
+    console.error("Failed to convert to invoice:", error);
+    return { success: false, error: "Failed to convert to invoice" };
+  }
 }
