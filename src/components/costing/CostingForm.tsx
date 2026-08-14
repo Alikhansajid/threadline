@@ -9,50 +9,65 @@ import { toast } from "react-hot-toast";
 type YarnComponent = {
   id: string;
   count: string;
-  usagePercent: number;
-  bagRate: number;
+  usagePercent: string;
+  bagRate: string;
 };
 
-type FabricComponent = {
+type MeasurementComponent = {
   id: string;
   name: string;
-  consumptionGrams: number;
+  gsm: string;
+  length: string;
+  lMargin: string;
+  width: string;
+  wMargin: string;
+  pcs: string;
 };
 
 type Accessory = {
   id: string;
   item: string;
-  price: number;
+  price: string;
 };
 
 const DEFAULT_ACCESSORIES = [
-  { id: "1", item: "Main Label", price: 0.02 },
-  { id: "2", item: "Size Label", price: 0 },
-  { id: "3", item: "Care Label", price: 0.01 },
-  { id: "4", item: "PO Label", price: 0 },
-  { id: "5", item: "Hang Tag (3-Layer)", price: 0 },
-  { id: "6", item: "Hang Tag (2-Layer)", price: 0 },
-  { id: "7", item: "Elastic Tape", price: 0 },
-  { id: "8", item: "Buttons", price: 0 },
-  { id: "9", item: "Carton", price: 0.03 },
-  { id: "10", item: "Stiffener", price: 0 },
-  { id: "11", item: "Master Polybag", price: 0 },
-  { id: "12", item: "Polybag", price: 0.03 },
-  { id: "13", item: "Safety Pin (Silver)", price: 0 },
-  { id: "14", item: "Sewing Thread (2500yrd)", price: 0.11 },
+  { id: "1", item: "Main Label", price: "" },
+  { id: "2", item: "Size Label", price: "" },
+  { id: "3", item: "Care Label", price: "" },
+  { id: "4", item: "PO Label", price: "" },
+  { id: "5", item: "Hang Tag (3-Layer)", price: "" },
+  { id: "6", item: "Hang Tag (2-Layer)", price: "" },
+  { id: "7", item: "Elastic Tape", price: "" },
+  { id: "8", item: "Buttons", price: "" },
+  { id: "9", item: "Carton", price: "" },
+  { id: "10", item: "Stiffener", price: "" },
+  { id: "11", item: "Master Polybag", price: "" },
+  { id: "12", item: "Polybag", price: "" },
+  { id: "13", item: "Safety Pin (Silver)", price: "" },
+  { id: "14", item: "Sewing Thread (2500yrd)", price: "" },
 ];
 
 const TABS = [
   "Style Header",
   "Yarn & Processing",
   "Fabric Consumption",
-  "CMT & Processing",
-  "Wash & Logistics",
+  "CMT & Embellishment",
   "Accessories",
+  "Miscellaneous",
   "Pricing & Export"
 ];
 
 const CURRENCIES = ["USD", "EUR", "GBP", "PKR", "INR", "BDT", "CNY"];
+
+function calcComponentConsumption(c: MeasurementComponent) {
+  const length = parseFloat(c.length) || 0;
+  const lMargin = parseFloat(c.lMargin) || 0;
+  const width = parseFloat(c.width) || 0;
+  const wMargin = parseFloat(c.wMargin) || 0;
+  const gsm = parseFloat(c.gsm) || 0;
+  const pcs = parseFloat(c.pcs) || 1;
+  return (((length + lMargin) * (width + wMargin) * gsm) / 1550) * pcs;
+}
 
 export default function CostingForm({ initialData = null }: { initialData?: any }) {
   const router = useRouter();
@@ -62,12 +77,12 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
   // CURRENCY SETTINGS
   const [baseCurrency, setBaseCurrency] = useState(initialData?.baseCurrency || "USD");
   const [targetCurrency, setTargetCurrency] = useState(initialData?.targetCurrency || "PKR");
-  const [conversionRate, setConversionRate] = useState<number>(initialData?.conversionRate || 280);
+  const [conversionRate, setConversionRate] = useState<string>(initialData?.conversionRate?.toString() || "");
   const [fetchingRate, setFetchingRate] = useState(false);
 
   const fetchExchangeRate = async () => {
     if (baseCurrency === targetCurrency) {
-      setConversionRate(1);
+      setConversionRate("1");
       return;
     }
     setFetchingRate(true);
@@ -75,7 +90,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
       const res = await fetch(`https://api.exchangerate-api.com/v4/latest/${baseCurrency}`);
       const data = await res.json();
       if (data && data.rates && data.rates[targetCurrency]) {
-        setConversionRate(data.rates[targetCurrency]);
+        setConversionRate(String(data.rates[targetCurrency]));
         toast.success(`Updated conversion rate: 1 ${baseCurrency} = ${data.rates[targetCurrency]} ${targetCurrency}`);
       }
     } catch (e) {
@@ -97,119 +112,235 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
   const [styleDescription, setStyleDescription] = useState(initialData?.styleDescription || "");
   const [category, setCategory] = useState(initialData?.category || "Womens");
   const [fabricType, setFabricType] = useState(initialData?.fabricType || "");
-  const [gsm, setGsm] = useState<number | "">(initialData?.gsm || "");
+  const [gsm, setGsm] = useState<string>(initialData?.gsm?.toString() || "");
   const [color, setColor] = useState(initialData?.color || "");
   const [sizeRange, setSizeRange] = useState(initialData?.sizeRange || "");
-  const [quantity, setQuantity] = useState<number | "">(initialData?.quantity || "");
+  const [quantity, setQuantity] = useState<string>(initialData?.quantity?.toString() || "");
   const [moq, setMoq] = useState(initialData?.moq || "");
   const [embellishment, setEmbellishment] = useState(initialData?.embellishment || "");
   const [washType, setWashType] = useState(initialData?.washType || "");
 
-  // SECTION 2: Yarn & Knitting/Dyeing
-  const [bagWeightKg, setBagWeightKg] = useState<number>(initialData?.bagWeightKg || 45.36);
+  // SECTION 2: Yarn & Knitting/Dyeing (Main Body)
+  const [bagWeightKg, setBagWeightKg] = useState<string>(initialData?.bagWeightKg?.toString() || "");
+  const initYarn = initialData?.yarnComponents ? (typeof initialData.yarnComponents === 'string' ? JSON.parse(initialData.yarnComponents) : initialData.yarnComponents) : [];
   const [yarnComponents, setYarnComponents] = useState<YarnComponent[]>(
-    initialData?.yarnComponents ? 
-      (typeof initialData.yarnComponents === 'string' ? JSON.parse(initialData.yarnComponents) : initialData.yarnComponents) 
-      : [{ id: "y1", count: "", usagePercent: 1.0, bagRate: 0 }]
+    initYarn.length > 0 ? initYarn.map((y:any) => ({...y, usagePercent: y.usagePercent?.toString() || "", bagRate: y.bagRate?.toString() || ""})) 
+    : [{ id: "y1", count: "", usagePercent: "", bagRate: "" }]
   );
   
-  const [perKgKnittingRate, setPerKgKnittingRate] = useState<number>(initialData?.perKgKnittingRate || 0.12);
-  const [knittingWastage, setKnittingWastage] = useState<number>(initialData?.knittingWastage || 0.025);
-  const [perKgDyeingRate, setPerKgDyeingRate] = useState<number>(initialData?.perKgDyeingRate || 0.82);
-  const [dyeingWastage, setDyeingWastage] = useState<number>(initialData?.dyeingWastage || 0.07);
-  const [perKgAOP, setPerKgAOP] = useState<number>(initialData?.perKgAOP || 0);
-  const [aopWastage, setAopWastage] = useState<number>(initialData?.aopWastage || 0);
+  const [perKgKnittingRate, setPerKgKnittingRate] = useState<string>(initialData?.perKgKnittingRate?.toString() || "");
+  const [knittingWastage, setKnittingWastage] = useState<string>(initialData?.knittingWastage !== undefined ? (initialData.knittingWastage * 100).toString() : "");
+  const [perKgDyeingRate, setPerKgDyeingRate] = useState<string>(initialData?.perKgDyeingRate?.toString() || "");
+  const [dyeingWastage, setDyeingWastage] = useState<string>(initialData?.dyeingWastage !== undefined ? (initialData.dyeingWastage * 100).toString() : "");
+  const [perKgAOP, setPerKgAOP] = useState<string>(initialData?.perKgAOP?.toString() || "");
+  const [aopWastage, setAopWastage] = useState<string>(initialData?.aopWastage !== undefined ? (initialData.aopWastage * 100).toString() : "");
 
   // SECTION 3: Fabric Consumption
-  const [fabricComponents, setFabricComponents] = useState<FabricComponent[]>(
-    initialData?.fabricComponents ? 
-      (typeof initialData.fabricComponents === 'string' ? JSON.parse(initialData.fabricComponents) : initialData.fabricComponents) 
-      : [{ id: "f1", name: "", consumptionGrams: 0 }]
+  const initMainBody = initialData?.mainBodyComponents ? (typeof initialData.mainBodyComponents === 'string' ? JSON.parse(initialData.mainBodyComponents) : initialData.mainBodyComponents) : [];
+  const [mainBodyComponents, setMainBodyComponents] = useState<MeasurementComponent[]>(
+    initMainBody.length > 0 ? initMainBody.map((c:any) => ({
+      id: c.id || Math.random().toString(), name: c.name || "", gsm: c.gsm?.toString() || "", 
+      length: c.length?.toString() || "", lMargin: c.lMargin?.toString() || "", 
+      width: c.width?.toString() || "", wMargin: c.wMargin?.toString() || "", pcs: c.pcs?.toString() || ""
+    }))
+    : [
+      { id: "m1", name: "FRONT + BACK", gsm: "", length: "", lMargin: "2", width: "", wMargin: "2", pcs: "2" },
+      { id: "m2", name: "SLEEVE", gsm: "", length: "", lMargin: "2", width: "", wMargin: "2", pcs: "2" },
+      { id: "m3", name: "BACK NECK TAPE", gsm: "", length: "", lMargin: "", width: "", wMargin: "", pcs: "" }
+    ]
   );
+  const [mainBodyWastage, setMainBodyWastage] = useState<string>(initialData?.mainBodyWastage !== undefined ? (initialData.mainBodyWastage * 100).toString() : "");
+
+  const [hasRib, setHasRib] = useState<boolean>(initialData?.hasRib || false);
+  const [ribFabricName, setRibFabricName] = useState<string>(initialData?.ribFabricName || "");
+  const [ribGsm, setRibGsm] = useState<string>(initialData?.ribGsm?.toString() || "");
+  const initRibYarn = initialData?.ribYarnComponents ? (typeof initialData.ribYarnComponents === 'string' ? JSON.parse(initialData.ribYarnComponents) : initialData.ribYarnComponents) : [];
+  const [ribYarnComponents, setRibYarnComponents] = useState<YarnComponent[]>(
+    initRibYarn.length > 0 ? initRibYarn.map((y:any) => ({...y, usagePercent: y.usagePercent?.toString() || "", bagRate: y.bagRate?.toString() || ""})) 
+    : [{ id: "ry1", count: "", usagePercent: "", bagRate: "" }]
+  );
+  const [ribKnittingRate, setRibKnittingRate] = useState<string>(initialData?.ribKnittingRate?.toString() || "");
+  const [ribKnittingWastage, setRibKnittingWastage] = useState<string>(initialData?.ribKnittingWastage !== undefined ? (initialData.ribKnittingWastage * 100).toString() : "");
+  const [ribDyeingRate, setRibDyeingRate] = useState<string>(initialData?.ribDyeingRate?.toString() || "");
+  const [ribDyeingWastage, setRibDyeingWastage] = useState<string>(initialData?.ribDyeingWastage !== undefined ? (initialData.ribDyeingWastage * 100).toString() : "");
+  const [ribAOP, setRibAOP] = useState<string>(initialData?.ribAOP?.toString() || "");
+  
+  const initRibComps = initialData?.ribComponents ? (typeof initialData.ribComponents === 'string' ? JSON.parse(initialData.ribComponents) : initialData.ribComponents) : [];
+  const [ribComponents, setRibComponents] = useState<MeasurementComponent[]>(
+    initRibComps.length > 0 ? initRibComps.map((c:any) => ({
+      id: c.id || Math.random().toString(), name: c.name || "", gsm: c.gsm?.toString() || "", 
+      length: c.length?.toString() || "", lMargin: c.lMargin?.toString() || "", 
+      width: c.width?.toString() || "", wMargin: c.wMargin?.toString() || "", pcs: c.pcs?.toString() || ""
+    }))
+    : [
+      { id: "r1", name: "Neck", gsm: "", length: "", lMargin: "1", width: "", wMargin: "1.5", pcs: "2" },
+      { id: "r2", name: "Cuff", gsm: "", length: "", lMargin: "1", width: "", wMargin: "1", pcs: "4" },
+      { id: "r3", name: "Bottom Band", gsm: "", length: "", lMargin: "1", width: "", wMargin: "1", pcs: "2" },
+    ]
+  );
+  const [ribWastage, setRibWastage] = useState<string>(initialData?.ribWastage !== undefined ? (initialData.ribWastage * 100).toString() : "");
+
+  const [jerseyTrimGrams, setJerseyTrimGrams] = useState<string>(initialData?.jerseyTrimGrams?.toString() || "");
 
   // SECTION 4: CMT
-  const [cmtCost, setCmtCost] = useState<number>(initialData?.cmtCost || 0);
-  const [rhinestones, setRhinestones] = useState<number>(initialData?.rhinestones || 0);
-  const [printCost, setPrintCost] = useState<number>(initialData?.printCost || 0);
-  const [embellishmentCost, setEmbellishmentCost] = useState<number>(initialData?.embellishmentCost || 0);
-  const [testingCost, setTestingCost] = useState<number>(initialData?.testingCost || 0);
-  const [samplingCost, setSamplingCost] = useState<number>(initialData?.samplingCost || 0);
+  const [cmtCost, setCmtCost] = useState<string>(initialData?.cmtCost?.toString() || "");
+  const [printCost, setPrintCost] = useState<string>(initialData?.printCost?.toString() || "");
+  const [embellishmentCost, setEmbellishmentCost] = useState<string>(initialData?.embellishmentCost?.toString() || "");
+  const [testingCost, setTestingCost] = useState<string>(initialData?.testingCost?.toString() || "");
+  const [samplingCost, setSamplingCost] = useState<string>(initialData?.samplingCost?.toString() || "");
 
   // SECTION 5: Wash & Logistics
-  const [washCostPerKg, setWashCostPerKg] = useState<number>(initialData?.washCostPerKg || 0);
-  const [localLogistics, setLocalLogistics] = useState<number>(initialData?.localLogistics || 0); // TOTAL
-  const [miscCost, setMiscCost] = useState<number>(initialData?.miscCost || 0);
+  const [washCostPerKg, setWashCostPerKg] = useState<string>(initialData?.washCostPerKg?.toString() || "");
+  const [localLogistics, setLocalLogistics] = useState<string>(initialData?.localLogistics?.toString() || ""); 
+  const [miscCost, setMiscCost] = useState<string>(initialData?.miscCost?.toString() || "");
 
   // SECTION 6: Accessories
+  const initAcc = initialData?.accessories ? (typeof initialData.accessories === 'string' ? JSON.parse(initialData.accessories) : initialData.accessories) : [];
   const [accessories, setAccessories] = useState<Accessory[]>(
-    initialData?.accessories && (typeof initialData.accessories === 'string' ? JSON.parse(initialData.accessories) : initialData.accessories).length > 0
-      ? (typeof initialData.accessories === 'string' ? JSON.parse(initialData.accessories) : initialData.accessories)
+    initAcc.length > 0
+      ? initAcc.map((a:any) => ({...a, price: a.price?.toString() || ""}))
       : DEFAULT_ACCESSORIES
   );
 
   // SECTION 7 & 8: Overheads, Margins, Export
-  const [excessCuttingPct, setExcessCuttingPct] = useState<number>(initialData?.excessCuttingPct ?? 0.07);
-  const [overheadsPct, setOverheadsPct] = useState<number>(initialData?.overheadsPct ?? 0.10);
-  const [bankChargesPct, setBankChargesPct] = useState<number>(initialData?.bankChargesPct ?? 0.03);
-  const [profitPct, setProfitPct] = useState<number>(initialData?.targetMarginPct ?? 0.10);
-  const [dutiesPct, setDutiesPct] = useState<number>(initialData?.dutiesPct ?? 0);
-  const [seaFreightPerPcs, setSeaFreightPerPcs] = useState<number>(initialData?.seaFreightPerPcs || 0);
-  const [domesticTruckingPerPcs, setDomesticTruckingPerPcs] = useState<number>(initialData?.domesticTruckingPerPcs || 0);
-  const [ddpTarget, setDdpTarget] = useState<number | "">(initialData?.ddpTarget || "");
+  const [excessCuttingPct, setExcessCuttingPct] = useState<string>(initialData?.excessCuttingPct !== undefined ? (initialData.excessCuttingPct * 100).toString() : "");
+  const [overheadsPct, setOverheadsPct] = useState<string>(initialData?.overheadsPct !== undefined ? (initialData.overheadsPct * 100).toString() : "");
+  const [bankChargesPct, setBankChargesPct] = useState<string>(initialData?.bankChargesPct !== undefined ? (initialData.bankChargesPct * 100).toString() : "");
+  const [profitPct, setProfitPct] = useState<string>(initialData?.targetMarginPct !== undefined ? (initialData.targetMarginPct * 100).toString() : "");
+  const [dutiesPct, setDutiesPct] = useState<string>(initialData?.dutiesPct !== undefined ? (initialData.dutiesPct * 100).toString() : "");
+  const [seaFreightPerPcs, setSeaFreightPerPcs] = useState<string>(initialData?.seaFreightPerPcs?.toString() || "");
+  const [domesticTruckingPerPcs, setDomesticTruckingPerPcs] = useState<string>(initialData?.domesticTruckingPerPcs?.toString() || "");
+  const [ddpTarget, setDdpTarget] = useState<string>(initialData?.ddpTarget?.toString() || "");
 
   // CALCULATIONS (Live)
-  const totalYarnUsage = yarnComponents.reduce((acc, y) => acc + y.usagePercent, 0);
-  const perKgYarnCost = bagWeightKg > 0 
-    ? yarnComponents.reduce((acc, y) => acc + (y.usagePercent * y.bagRate), 0) / bagWeightKg 
+  const c_bagWeightKg = parseFloat(bagWeightKg) || 45.36;
+  const c_quantity = parseFloat(quantity) || 1;
+  const c_conversionRate = parseFloat(conversionRate) || 280;
+
+  // Main Body Yarn
+  const totalYarnUsage = yarnComponents.reduce((acc, y) => acc + (parseFloat(y.usagePercent) / 100 || 0), 0);
+  const perKgYarnCost = c_bagWeightKg > 0 
+    ? yarnComponents.reduce((acc, y) => acc + ((parseFloat(y.usagePercent) / 100 || 0) * (parseFloat(y.bagRate) || 0)), 0) / c_bagWeightKg 
     : 0;
 
-  const knittingCostPerKg = (perKgYarnCost + perKgKnittingRate) * (1 + knittingWastage);
-  const dyeingCostPerKg = (knittingCostPerKg + perKgDyeingRate) * (1 + dyeingWastage);
-  const fabricPerKgRate = (dyeingCostPerKg + perKgAOP) * (1 + aopWastage);
+  const c_knittingRate = parseFloat(perKgKnittingRate) || 35;
+  const c_knittingWastage = (parseFloat(knittingWastage) / 100) || 0.025;
+  const c_dyeingRate = parseFloat(perKgDyeingRate) || 230;
+  const c_dyeingWastage = (parseFloat(dyeingWastage) / 100) || 0.07;
+  const c_aopRate = parseFloat(perKgAOP) || 0;
+  const c_aopWastage = (parseFloat(aopWastage) / 100) || 0;
 
-  const totalFabricGrams = fabricComponents.reduce((acc, f) => acc + f.consumptionGrams, 0);
-  const fabricCostPerPcs = fabricComponents.reduce((acc, f) => acc + (f.consumptionGrams * fabricPerKgRate) / 1000, 0);
+  const knittingCostPerKg = (perKgYarnCost + c_knittingRate) * (1 + c_knittingWastage);
+  const dyeingCostPerKg = (knittingCostPerKg + c_dyeingRate) * (1 + c_dyeingWastage);
+  const mainBodyFabricPerKgRate = (dyeingCostPerKg + c_aopRate) * (1 + c_aopWastage);
 
-  const washCostPerPcs = (totalFabricGrams * washCostPerKg) / 1000;
-  const safeQty = typeof quantity === 'number' && quantity > 0 ? quantity : 1;
-  const perPcsLogistics = localLogistics / safeQty;
+  // Rib Yarn
+  const c_ribKnittingRate = parseFloat(ribKnittingRate) || 40;
+  const c_ribKnittingWastage = (parseFloat(ribKnittingWastage) / 100) || 0.025;
+  const c_ribDyeingRate = parseFloat(ribDyeingRate) || 450;
+  const c_ribDyeingWastage = (parseFloat(ribDyeingWastage) / 100) || 0.07;
+  const c_ribAopRate = parseFloat(ribAOP) || 0;
 
-  const totalAccessoriesCost = accessories.reduce((acc, a) => acc + a.price, 0);
+  const ribYarnUsage = ribYarnComponents.reduce((acc, y) => acc + (parseFloat(y.usagePercent) / 100 || 0), 0);
+  const ribPerKgYarnCost = c_bagWeightKg > 0 
+    ? ribYarnComponents.reduce((acc, y) => acc + ((parseFloat(y.usagePercent) / 100 || 0) * (parseFloat(y.bagRate) || 0)), 0) / c_bagWeightKg 
+    : 0;
+  
+  const ribKnittingCostPerKg = (ribPerKgYarnCost + c_ribKnittingRate) * (1 + c_ribKnittingWastage);
+  const ribDyeingCostPerKg = (ribKnittingCostPerKg + c_ribDyeingRate) * (1 + c_ribDyeingWastage);
+  const ribFabricPerKgRate = (ribDyeingCostPerKg + c_ribAopRate);
 
-  const totalCostDirect = fabricCostPerPcs + cmtCost + rhinestones + printCost + embellishmentCost 
-                    + testingCost + samplingCost + washCostPerPcs + perPcsLogistics + miscCost
+  // Main Body Consumption
+  const mainBodyRawTotal = mainBodyComponents.reduce((sum, c) => c.name === "BACK NECK TAPE" ? sum : sum + calcComponentConsumption(c), 0);
+  const c_mainBodyWastage = (parseFloat(mainBodyWastage) / 100) || 0.08;
+  const mainBodyAfterWastage = mainBodyRawTotal * (1 + c_mainBodyWastage);
+  const mainBodyKg = mainBodyAfterWastage / 1000;
+  const mainBodyCost = mainBodyKg * mainBodyFabricPerKgRate;
+
+  // Rib Consumption
+  const ribRawTotal = ribComponents.reduce((sum, c) => sum + calcComponentConsumption(c), 0);
+  const c_ribWastage = (parseFloat(ribWastage) / 100) || 0.08;
+  const ribAfterWastage = ribRawTotal * (1 + c_ribWastage);
+  const ribKg = hasRib ? ribAfterWastage / 1000 : 0;
+  const ribCost = hasRib ? ribKg * ribFabricPerKgRate : 0;
+
+  // Jersey Trim
+  const c_jerseyTrimGrams = parseFloat(jerseyTrimGrams) || 10;
+  const jerseyTrimCost = (c_jerseyTrimGrams * mainBodyFabricPerKgRate) / 1000;
+
+  const perPcsFabricCost = mainBodyCost + jerseyTrimCost + ribCost;
+
+  // Wash Uses Garment Net Weight (mainBodyKg * 0.8 as per real file)
+  const c_washRatePerKg = parseFloat(washCostPerKg) || 0;
+  const washCostPerPcs = (mainBodyKg * 0.8 * c_washRatePerKg);
+
+  const c_localLogistics = parseFloat(localLogistics) || 0;
+  const perPcsLogistics = c_localLogistics / c_quantity;
+  const c_miscCost = parseFloat(miscCost) || 0;
+
+  const c_cmtCost = parseFloat(cmtCost) || 0;
+  const c_printCost = parseFloat(printCost) || 0;
+  const c_embellishmentCost = parseFloat(embellishmentCost) || 0;
+  const c_testingCost = parseFloat(testingCost) || 0;
+  const c_samplingCost = parseFloat(samplingCost) || 0;
+
+  const totalAccessoriesCost = accessories.reduce((acc, a) => acc + (parseFloat(a.price) || 0), 0);
+
+  const totalCostDirect = perPcsFabricCost + c_cmtCost + c_printCost + c_embellishmentCost 
+                    + c_testingCost + c_samplingCost + washCostPerPcs + perPcsLogistics + c_miscCost
                     + totalAccessoriesCost;
 
-  const afterCutting = totalCostDirect * (1 + excessCuttingPct);
-  const afterOverheads = afterCutting * (1 + overheadsPct);
-  const finalCostBase = afterOverheads * (1 + bankChargesPct); // e.g., in USD
+  const c_excessCuttingPct = (parseFloat(excessCuttingPct) / 100) || 0.07;
+  const c_overheadsPct = (parseFloat(overheadsPct) / 100) || 0.10;
+  const c_bankChargesPct = (parseFloat(bankChargesPct) / 100) || 0.03;
 
-  const netPriceUSD = baseCurrency === "USD" ? finalCostBase : (conversionRate > 0 ? finalCostBase / conversionRate : 0);
-  const salePriceUSD = netPriceUSD * (1 + profitPct);
+  const afterCutting = totalCostDirect * (1 + c_excessCuttingPct);
+  const afterOverheads = afterCutting * (1 + c_overheadsPct);
+  const finalCostBase = afterOverheads * (1 + c_bankChargesPct); 
+
+  const netPriceUSD = baseCurrency === targetCurrency ? finalCostBase : (finalCostBase * c_conversionRate);
+  const c_profitPct = (parseFloat(profitPct) / 100) || 0.10;
+  const salePriceUSD = netPriceUSD * (1 + c_profitPct);
   const profitPerPcsUSD = salePriceUSD - netPriceUSD;
 
   const fobUSD = salePriceUSD;
-  const afterDuties = fobUSD * (1 + dutiesPct);
-  const ldpUSD = afterDuties + seaFreightPerPcs;
-  const ddpUSD = ldpUSD + domesticTruckingPerPcs;
+  const c_dutiesPct = (parseFloat(dutiesPct) / 100) || 0;
+  const afterDuties = fobUSD * (1 + c_dutiesPct);
+  const c_seaFreight = parseFloat(seaFreightPerPcs) || 0;
+  const ldpUSD = afterDuties + c_seaFreight;
+  const c_domesticTrucking = parseFloat(domesticTruckingPerPcs) || 0;
+  const ddpUSD = ldpUSD + c_domesticTrucking;
 
-  const target = typeof ddpTarget === 'number' ? ddpTarget : 0;
+  const target = parseFloat(ddpTarget) || 0;
   const variance = target > 0 ? ((ddpUSD - target) / target) * 100 : null;
 
-  // Handlers for dynamic arrays
-  const addYarn = () => setYarnComponents([...yarnComponents, { id: Math.random().toString(), count: "", usagePercent: 0, bagRate: 0 }]);
+  // Array Handlers
+  const addYarn = () => setYarnComponents([...yarnComponents, { id: Math.random().toString(), count: "", usagePercent: "", bagRate: "" }]);
   const updateYarn = (id: string, field: keyof YarnComponent, value: any) => {
     setYarnComponents(yarnComponents.map(y => y.id === id ? { ...y, [field]: value } : y));
   };
   const removeYarn = (id: string) => setYarnComponents(yarnComponents.filter(y => y.id !== id));
 
-  const addFabric = () => setFabricComponents([...fabricComponents, { id: Math.random().toString(), name: "", consumptionGrams: 0 }]);
-  const updateFabric = (id: string, field: keyof FabricComponent, value: any) => {
-    setFabricComponents(fabricComponents.map(f => f.id === id ? { ...f, [field]: value } : f));
+  const addMainBodyComponent = () => setMainBodyComponents([...mainBodyComponents, { id: Math.random().toString(), name: "", gsm: "", length: "", lMargin: "", width: "", wMargin: "", pcs: "1" }]);
+  const updateMainBodyComponent = (id: string, field: keyof MeasurementComponent, value: any) => {
+    setMainBodyComponents(mainBodyComponents.map(c => c.id === id ? { ...c, [field]: value } : c));
   };
-  const removeFabric = (id: string) => setFabricComponents(fabricComponents.filter(f => f.id !== id));
+  const removeMainBodyComponent = (id: string) => setMainBodyComponents(mainBodyComponents.length > 1 ? mainBodyComponents.filter(c => c.id !== id) : mainBodyComponents);
 
-  const addAccessory = () => setAccessories([...accessories, { id: Math.random().toString(), item: "", price: 0 }]);
+  const addRibYarn = () => setRibYarnComponents([...ribYarnComponents, { id: Math.random().toString(), count: "", usagePercent: "", bagRate: "" }]);
+  const updateRibYarn = (id: string, field: keyof YarnComponent, value: any) => {
+    setRibYarnComponents(ribYarnComponents.map(y => y.id === id ? { ...y, [field]: value } : y));
+  };
+  const removeRibYarn = (id: string) => setRibYarnComponents(ribYarnComponents.filter(y => y.id !== id));
+
+  const addRibComponent = () => setRibComponents([...ribComponents, { id: Math.random().toString(), name: "", gsm: "", length: "", lMargin: "", width: "", wMargin: "", pcs: "1" }]);
+  const updateRibComponent = (id: string, field: keyof MeasurementComponent, value: any) => {
+    setRibComponents(ribComponents.map(c => c.id === id ? { ...c, [field]: value } : c));
+  };
+  const removeRibComponent = (id: string) => setRibComponents(ribComponents.length > 1 ? ribComponents.filter(c => c.id !== id) : ribComponents);
+
+
+  const addAccessory = () => setAccessories([...accessories, { id: Math.random().toString(), item: "", price: "" }]);
   const updateAccessory = (id: string, field: keyof Accessory, value: any) => {
     setAccessories(accessories.map(a => a.id === id ? { ...a, [field]: value } : a));
   };
@@ -225,21 +356,31 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
     setIsSaving(true);
     const dataToSave = {
       customerName, styleCode, styleDescription, category, fabricType,
-      gsm: Number(gsm), color, sizeRange, quantity: Number(quantity),
+      gsm: parseFloat(gsm) || 0, color, sizeRange, quantity: c_quantity,
       moq, embellishment, washType,
-      bagWeightKg, perKgKnittingRate, knittingWastage, perKgDyeingRate, dyeingWastage, perKgAOP, aopWastage,
-      cmtCost, rhinestones, printCost, embellishmentCost, testingCost, samplingCost,
-      washCostPerKg, localLogistics, miscCost,
-      excessCuttingPct, overheadsPct, bankChargesPct, conversionRate, targetMarginPct: profitPct,
-      dutiesPct, seaFreightPerPcs, domesticTruckingPerPcs,
+      bagWeightKg: c_bagWeightKg, perKgKnittingRate: c_knittingRate, knittingWastage: c_knittingWastage, 
+      perKgDyeingRate: c_dyeingRate, dyeingWastage: c_dyeingWastage, perKgAOP: c_aopRate, aopWastage: c_aopWastage,
+      cmtCost: c_cmtCost, printCost: c_printCost, embellishmentCost: c_embellishmentCost, 
+      testingCost: c_testingCost, samplingCost: c_samplingCost,
+      washCostPerKg: c_washRatePerKg, localLogistics: c_localLogistics, miscCost: c_miscCost,
+      excessCuttingPct: c_excessCuttingPct, overheadsPct: c_overheadsPct, bankChargesPct: c_bankChargesPct, 
+      conversionRate: c_conversionRate, targetMarginPct: c_profitPct,
+      dutiesPct: c_dutiesPct, seaFreightPerPcs: c_seaFreight, domesticTruckingPerPcs: c_domesticTrucking,
       baseCurrency, targetCurrency,
-      ddpTarget: ddpTarget === "" ? null : Number(ddpTarget),
+      ddpTarget: ddpTarget === "" ? null : parseFloat(ddpTarget),
       // JSONs
-      yarnComponents: yarnComponents,
-      fabricComponents: fabricComponents,
-      accessories: accessories,
+      yarnComponents: yarnComponents.map(y => ({...y, usagePercent: parseFloat(y.usagePercent)||0, bagRate: parseFloat(y.bagRate)||0})),
+      mainBodyComponents: mainBodyComponents.map(c => ({...c, gsm: parseFloat(c.gsm)||0, length: parseFloat(c.length)||0, lMargin: parseFloat(c.lMargin)||0, width: parseFloat(c.width)||0, wMargin: parseFloat(c.wMargin)||0, pcs: parseFloat(c.pcs)||1})),
+      mainBodyWastage: c_mainBodyWastage,
+      hasRib, ribFabricName, ribGsm: parseFloat(ribGsm)||0,
+      ribYarnComponents: ribYarnComponents.map(y => ({...y, usagePercent: parseFloat(y.usagePercent)||0, bagRate: parseFloat(y.bagRate)||0})),
+      ribKnittingRate: c_ribKnittingRate, ribKnittingWastage: c_ribKnittingWastage,
+      ribDyeingRate: c_ribDyeingRate, ribDyeingWastage: c_ribDyeingWastage, ribAOP: c_ribAopRate,
+      ribComponents: ribComponents.map(c => ({...c, gsm: parseFloat(c.gsm)||0, length: parseFloat(c.length)||0, lMargin: parseFloat(c.lMargin)||0, width: parseFloat(c.width)||0, wMargin: parseFloat(c.wMargin)||0, pcs: parseFloat(c.pcs)||1})),
+      ribWastage: c_ribWastage, jerseyTrimGrams: c_jerseyTrimGrams,
+      accessories: accessories.map(a => ({...a, price: parseFloat(a.price)||0})),
       // Computed outputs
-      fabricPerKgRate, perPcsFabricCost: fabricCostPerPcs, totalCost: finalCostBase,
+      fabricPerKgRate: mainBodyFabricPerKgRate, perPcsFabricCost, totalCost: finalCostBase,
       netPriceUSD, salePriceUSD, profitPerPcsUSD, fobPriceUSD: fobUSD, ldpPriceUSD: ldpUSD, ddpPriceUSD: ddpUSD
     };
 
@@ -270,7 +411,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
           <button
             onClick={handleSave}
             disabled={isSaving}
-            className="inline-flex items-center justify-center space-x-2 px-5 py-2.5 rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-700 active:scale-95 transition-all shadow-sm disabled:opacity-50"
+            className="inline-flex items-center justify-center space-x-2 px-5 py-2.5 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 active:scale-95 transition-all shadow-sm disabled:opacity-50"
           >
             {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
             <span>Save Costing</span>
@@ -305,7 +446,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Customer *</label>
-                  <input type="text" value={customerName} onChange={e => setCustomerName(e.target.value)} className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="e.g. Boot Barn" />
+                  <input type="text" value={customerName} onChange={e => setCustomerName(e.target.value)} className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" placeholder="e.g. Boot Barn" />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Style Code</label>
@@ -313,7 +454,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
                 </div>
                 <div className="md:col-span-2 xl:col-span-2">
                   <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Description *</label>
-                  <input type="text" value={styleDescription} onChange={e => setStyleDescription(e.target.value)} className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" placeholder="e.g. Rhinestone Tee" />
+                  <input type="text" value={styleDescription} onChange={e => setStyleDescription(e.target.value)} className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" placeholder="e.g. Graphic Tee" />
                 </div>
                 
                 <div>
@@ -328,7 +469,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">GSM *</label>
-                  <input type="number" value={gsm} onChange={e => setGsm(Number(e.target.value))} className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+                  <input type="number" value={gsm} onChange={e => setGsm(e.target.value)} placeholder="e.g. 180" className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Color / PMS</label>
@@ -341,7 +482,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Quantity *</label>
-                  <input type="number" value={quantity} onChange={e => setQuantity(Number(e.target.value))} className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+                  <input type="number" value={quantity} onChange={e => setQuantity(e.target.value)} placeholder="e.g. 1000" className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">MOQ/MCQ</label>
@@ -364,20 +505,20 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
             <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
               <div className="mb-4">
                 <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Bag Weight (kg)</label>
-                <input type="number" step="0.01" value={bagWeightKg} onChange={e => setBagWeightKg(Number(e.target.value))} className="w-32 border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
+                <input type="number" step="0.01" value={bagWeightKg} onChange={e => setBagWeightKg(e.target.value)} placeholder="45.36" className="w-32 border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
               </div>
 
               <div className="space-y-3 mb-4">
                 <div className="grid grid-cols-[2fr_1fr_1fr_1fr_auto] gap-2 text-xs font-semibold text-slate-500 uppercase">
-                  <div>Count/Type *</div><div>Usage % (0-1)</div><div>Bag Rate ({baseCurrency})</div><div>Per KG Rate</div><div></div>
+                  <div>Count/Type *</div><div>Usage % (0-100)</div><div>Bag Rate ({baseCurrency})</div><div>Per KG Rate</div><div></div>
                 </div>
                 {yarnComponents.map(y => (
                   <div key={y.id} className="grid grid-cols-[2fr_1fr_1fr_1fr_auto] gap-2 items-center">
                     <input type="text" value={y.count} onChange={e => updateYarn(y.id, 'count', e.target.value)} className="border border-slate-200 rounded-lg px-3 py-1.5 text-sm" placeholder="e.g. 20/S CTN" />
-                    <input type="number" step="0.01" value={y.usagePercent} onChange={e => updateYarn(y.id, 'usagePercent', Number(e.target.value))} className="border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
-                    <input type="number" value={y.bagRate} onChange={e => updateYarn(y.id, 'bagRate', Number(e.target.value))} className="border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
+                    <input type="number" step="0.1" value={y.usagePercent} onChange={e => updateYarn(y.id, 'usagePercent', e.target.value)} placeholder="100" className="border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
+                    <input type="number" value={y.bagRate} onChange={e => updateYarn(y.id, 'bagRate', e.target.value)} placeholder="e.g. 8500" className="border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
                     <div className="px-3 py-1.5 bg-slate-50 text-slate-600 rounded-lg text-sm font-medium">
-                      {bagWeightKg > 0 ? (y.usagePercent * y.bagRate / bagWeightKg).toFixed(2) : '0.00'}
+                      {c_bagWeightKg > 0 ? (((parseFloat(y.usagePercent) / 100 || 0) * (parseFloat(y.bagRate) || 0)) / c_bagWeightKg).toFixed(2) : '0.00'}
                     </div>
                     <button onClick={() => removeYarn(y.id)} className="p-1.5 text-slate-400 hover:text-red-500 transition-colors"><Trash2 className="h-4 w-4" /></button>
                   </div>
@@ -402,11 +543,11 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
                 <div className="space-y-4">
                   <div>
                     <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Knitting Rate ({baseCurrency}/kg)</label>
-                    <input type="number" value={perKgKnittingRate} onChange={e => setPerKgKnittingRate(Number(e.target.value))} className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
+                    <input type="number" value={perKgKnittingRate} onChange={e => setPerKgKnittingRate(e.target.value)} placeholder="35" className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Knitting Wastage (0-1)</label>
-                    <input type="number" step="0.001" value={knittingWastage} onChange={e => setKnittingWastage(Number(e.target.value))} className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
+                    <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Knitting Wastage (%)</label>
+                    <input type="number" step="0.1" value={knittingWastage} onChange={e => setKnittingWastage(e.target.value)} placeholder="2.5" className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
                   </div>
                   <div className="text-sm bg-slate-50 p-2 rounded border border-slate-100 text-slate-700">
                     Cost after knitting: <span className="font-semibold">{knittingCostPerKg.toFixed(2)}</span>
@@ -415,11 +556,11 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
                 <div className="space-y-4">
                   <div>
                     <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Dyeing Rate ({baseCurrency}/kg)</label>
-                    <input type="number" value={perKgDyeingRate} onChange={e => setPerKgDyeingRate(Number(e.target.value))} className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
+                    <input type="number" value={perKgDyeingRate} onChange={e => setPerKgDyeingRate(e.target.value)} placeholder="230" className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Dyeing Wastage (0-1)</label>
-                    <input type="number" step="0.001" value={dyeingWastage} onChange={e => setDyeingWastage(Number(e.target.value))} className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
+                    <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Dyeing Wastage (%)</label>
+                    <input type="number" step="0.1" value={dyeingWastage} onChange={e => setDyeingWastage(e.target.value)} placeholder="7" className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
                   </div>
                   <div className="text-sm bg-slate-50 p-2 rounded border border-slate-100 text-slate-700">
                     Cost after dyeing: <span className="font-semibold">{dyeingCostPerKg.toFixed(2)}</span>
@@ -431,16 +572,16 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
                  <div className="flex gap-4">
                    <div className="flex-1">
                      <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">AOP Rate ({baseCurrency}/kg)</label>
-                     <input type="number" value={perKgAOP} onChange={e => setPerKgAOP(Number(e.target.value))} className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
+                     <input type="number" value={perKgAOP} onChange={e => setPerKgAOP(e.target.value)} placeholder="0" className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
                    </div>
                    <div className="flex-1">
-                     <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">AOP Wastage (0-1)</label>
-                     <input type="number" step="0.001" value={aopWastage} onChange={e => setAopWastage(Number(e.target.value))} className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
+                     <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">AOP Wastage (%)</label>
+                     <input type="number" step="0.1" value={aopWastage} onChange={e => setAopWastage(e.target.value)} placeholder="0" className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
                    </div>
                  </div>
                  <div className="bg-blue-600 rounded-xl p-4 text-white text-center shadow-sm">
                     <div className="text-xs text-blue-200 font-semibold uppercase tracking-wider mb-1">Final Fabric Per KG Rate</div>
-                    <div className="text-3xl font-bold">{fabricPerKgRate.toFixed(2)} <span className="text-sm font-normal text-blue-200">{baseCurrency}</span></div>
+                    <div className="text-3xl font-bold">{mainBodyFabricPerKgRate.toFixed(2)} <span className="text-sm font-normal text-blue-200">{baseCurrency}</span></div>
                  </div>
               </div>
             </div>
@@ -449,39 +590,195 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
           {/* TAB 2: FABRIC CONSUMPTION */}
           {activeTab === 2 && (
             <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
-              <div className="mb-4">
-                <p className="text-sm text-slate-500 mb-4">Enter consumption in grams for each component.</p>
+              
+              <div className="flex flex-col xl:flex-row gap-6 items-start">
+                {/* Left Block - Main Body */}
+                <div className="flex-1 w-full bg-slate-50 rounded-xl p-4 border border-slate-200 overflow-hidden">
+                  <h4 className="font-bold mb-4 text-slate-800 text-sm uppercase">{fabricType || "Main Body Fabric"}</h4>
+                  <div className="overflow-x-auto pb-2">
+                    <table className="w-full text-left border-collapse min-w-[700px]">
+                      <thead>
+                        <tr className="border-b border-slate-300 text-[10px] text-slate-500 uppercase">
+                          <th className="py-2 px-2">Component</th>
+                          <th className="py-2 px-1 w-16">GSM</th>
+                          <th className="py-2 px-1 w-16">L(in)</th>
+                          <th className="py-2 px-1 w-16">L.Mar</th>
+                          <th className="py-2 px-1 w-16">W(in)</th>
+                          <th className="py-2 px-1 w-16">W.Mar</th>
+                          <th className="py-2 px-1 w-16">Pcs</th>
+                          <th className="py-2 px-1 text-right w-20">Grams</th>
+                          <th></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {mainBodyComponents.map((c, i) => (
+                          <tr key={c.id} className="border-b border-slate-200 last:border-0">
+                            <td className="py-1.5 px-2">
+                              {c.name === "BACK NECK TAPE" ? 
+                                <span className="text-sm font-semibold text-slate-600">BACK NECK TAPE</span> : 
+                                <input type="text" value={c.name} onChange={e => updateMainBodyComponent(c.id, 'name', e.target.value)} className="w-full border border-slate-200 rounded px-2 py-1 text-xs" />
+                              }
+                            </td>
+                            {c.name === "BACK NECK TAPE" ? <td colSpan={7}></td> : <>
+                              <td className="py-1.5 px-1"><input type="number" value={c.gsm} onChange={e => updateMainBodyComponent(c.id, 'gsm', e.target.value)} placeholder="e.g. 180" className="w-full border border-slate-200 rounded px-2 py-1 text-xs" /></td>
+                              <td className="py-1.5 px-1"><input type="number" step="0.1" value={c.length} onChange={e => updateMainBodyComponent(c.id, 'length', e.target.value)} placeholder="e.g. 27" className="w-full border border-slate-200 rounded px-2 py-1 text-xs" /></td>
+                              <td className="py-1.5 px-1"><input type="number" step="0.1" value={c.lMargin} onChange={e => updateMainBodyComponent(c.id, 'lMargin', e.target.value)} placeholder="2" className="w-full border border-slate-200 rounded px-2 py-1 text-xs" /></td>
+                              <td className="py-1.5 px-1"><input type="number" step="0.1" value={c.width} onChange={e => updateMainBodyComponent(c.id, 'width', e.target.value)} placeholder="e.g. 21" className="w-full border border-slate-200 rounded px-2 py-1 text-xs" /></td>
+                              <td className="py-1.5 px-1"><input type="number" step="0.1" value={c.wMargin} onChange={e => updateMainBodyComponent(c.id, 'wMargin', e.target.value)} placeholder="2" className="w-full border border-slate-200 rounded px-2 py-1 text-xs" /></td>
+                              <td className="py-1.5 px-1"><input type="number" value={c.pcs} onChange={e => updateMainBodyComponent(c.id, 'pcs', e.target.value)} placeholder="1" className="w-full border border-slate-200 rounded px-2 py-1 text-xs" /></td>
+                              <td className="py-1.5 px-1 text-right text-xs font-bold text-slate-700">{calcComponentConsumption(c).toFixed(1)}</td>
+                              <td className="py-1.5 px-1">
+                                <button onClick={() => removeMainBodyComponent(c.id)} className="p-1 text-slate-400 hover:text-red-500"><Trash2 className="h-3 w-3" /></button>
+                              </td>
+                            </>}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <button onClick={addMainBodyComponent} className="text-xs text-blue-600 font-bold mt-2 flex items-center hover:underline">
+                    <Plus className="h-3 w-3 mr-1" /> Add Component
+                  </button>
+
+                  <div className="mt-4 border-t border-slate-200 pt-3 space-y-2 text-sm text-slate-700">
+                    <div className="flex justify-between items-center font-semibold">
+                      <span>RAW TOTAL (grams):</span>
+                      <span>{mainBodyRawTotal.toFixed(1)}</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span>WASTAGE %:</span>
+                      <input type="number" step="0.1" value={mainBodyWastage} onChange={e => setMainBodyWastage(e.target.value)} placeholder="8" className="w-16 border border-slate-200 rounded px-2 py-1 text-xs text-right" />
+                    </div>
+                    <div className="flex justify-between items-center font-bold text-slate-900 pt-2 border-t border-slate-200">
+                      <span>CONSUMPTION (kg):</span>
+                      <span className="text-blue-700 text-lg">{mainBodyKg.toFixed(3)} kg</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right Block - Trim */}
+                <div className={`flex-1 w-full rounded-xl p-4 border transition-all ${hasRib ? 'bg-slate-50 border-slate-200' : 'bg-transparent border-dashed border-slate-300 flex items-center justify-center min-h-[200px]'}`}>
+                  {!hasRib ? (
+                    <button onClick={() => setHasRib(true)} className="flex items-center gap-2 text-sm font-bold text-slate-500 hover:text-blue-600 transition-colors">
+                      <Plus className="h-5 w-5" /> Add Trim Fabric
+                    </button>
+                  ) : (
+                    <div className="overflow-hidden w-full">
+                      <div className="flex justify-between items-center mb-4">
+                        <h4 className="font-bold text-slate-800 text-sm uppercase">Trim Fabric</h4>
+                        <button onClick={() => setHasRib(false)} className="text-xs text-red-500 font-bold hover:underline">Remove Trim</button>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 mb-4">
+                        <input type="text" value={ribFabricName} onChange={e => setRibFabricName(e.target.value)} placeholder="Trim Name e.g. 2x1 300GSM" className="w-full border border-slate-200 rounded px-3 py-1.5 text-xs" />
+                        <input type="number" value={ribGsm} onChange={e => setRibGsm(e.target.value)} placeholder="GSM e.g. 300" className="w-full border border-slate-200 rounded px-3 py-1.5 text-xs" />
+                      </div>
+
+                      <div className="bg-white p-3 rounded-lg border border-slate-200 mb-4 space-y-2">
+                        <h5 className="text-[10px] font-bold text-slate-500 uppercase">Trim Yarn & Processing</h5>
+                        {ribYarnComponents.map(y => (
+                          <div key={y.id} className="grid grid-cols-[2fr_1fr_1fr_auto] gap-1 items-center">
+                            <input type="text" value={y.count} onChange={e => updateRibYarn(y.id, 'count', e.target.value)} className="border border-slate-200 rounded px-2 py-1 text-xs" placeholder="Yarn Count" />
+                            <input type="number" step="0.1" value={y.usagePercent} onChange={e => updateRibYarn(y.id, 'usagePercent', e.target.value)} placeholder="100%" className="border border-slate-200 rounded px-2 py-1 text-xs" />
+                            <input type="number" value={y.bagRate} onChange={e => updateRibYarn(y.id, 'bagRate', e.target.value)} placeholder="Rate" className="border border-slate-200 rounded px-2 py-1 text-xs" />
+                            <button onClick={() => removeRibYarn(y.id)} className="p-1 text-slate-400 hover:text-red-500"><Trash2 className="h-3 w-3" /></button>
+                          </div>
+                        ))}
+                        <button onClick={addRibYarn} className="text-[10px] text-blue-600 font-bold flex items-center hover:underline"><Plus className="h-3 w-3 mr-1"/> Add Trim Yarn</button>
+                        
+                        <div className="grid grid-cols-3 gap-1 pt-2">
+                          <input type="number" value={ribKnittingRate} onChange={e => setRibKnittingRate(e.target.value)} placeholder="Knit Rate(40)" className="border border-slate-200 rounded px-2 py-1 text-[10px]" />
+                          <input type="number" value={ribDyeingRate} onChange={e => setRibDyeingRate(e.target.value)} placeholder="Dye Rate(450)" className="border border-slate-200 rounded px-2 py-1 text-[10px]" />
+                          <input type="number" value={ribAOP} onChange={e => setRibAOP(e.target.value)} placeholder="AOP Rate(0)" className="border border-slate-200 rounded px-2 py-1 text-[10px]" />
+                        </div>
+                        <div className="text-[10px] text-slate-600 font-bold text-right pt-1">
+                          Trim Fabric Rate: {ribFabricPerKgRate.toFixed(2)} /kg
+                        </div>
+                      </div>
+
+                      <div className="overflow-x-auto pb-2">
+                        <table className="w-full text-left border-collapse min-w-[500px]">
+                          <thead>
+                            <tr className="border-b border-slate-300 text-[10px] text-slate-500 uppercase">
+                              <th className="py-1 px-1">Component</th>
+                              <th className="py-1 px-1 w-12">GSM</th>
+                              <th className="py-1 px-1 w-12">L(in)</th>
+                              <th className="py-1 px-1 w-10">L.Mar</th>
+                              <th className="py-1 px-1 w-12">W(in)</th>
+                              <th className="py-1 px-1 w-10">W.Mar</th>
+                              <th className="py-1 px-1 w-10">Pcs</th>
+                              <th className="py-1 px-1 text-right w-14">Grams</th>
+                              <th></th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {ribComponents.map((c, i) => (
+                              <tr key={c.id} className="border-b border-slate-200 last:border-0">
+                                <td className="py-1 px-1"><input type="text" value={c.name} onChange={e => updateRibComponent(c.id, 'name', e.target.value)} className="w-full border border-slate-200 rounded px-1.5 py-1 text-[10px]" /></td>
+                                <td className="py-1 px-1"><input type="number" value={c.gsm} onChange={e => updateRibComponent(c.id, 'gsm', e.target.value)} placeholder="GSM" className="w-full border border-slate-200 rounded px-1.5 py-1 text-[10px]" /></td>
+                                <td className="py-1 px-1"><input type="number" step="0.1" value={c.length} onChange={e => updateRibComponent(c.id, 'length', e.target.value)} placeholder="L" className="w-full border border-slate-200 rounded px-1.5 py-1 text-[10px]" /></td>
+                                <td className="py-1 px-1"><input type="number" step="0.1" value={c.lMargin} onChange={e => updateRibComponent(c.id, 'lMargin', e.target.value)} placeholder="1" className="w-full border border-slate-200 rounded px-1.5 py-1 text-[10px]" /></td>
+                                <td className="py-1 px-1"><input type="number" step="0.1" value={c.width} onChange={e => updateRibComponent(c.id, 'width', e.target.value)} placeholder="W" className="w-full border border-slate-200 rounded px-1.5 py-1 text-[10px]" /></td>
+                                <td className="py-1 px-1"><input type="number" step="0.1" value={c.wMargin} onChange={e => updateRibComponent(c.id, 'wMargin', e.target.value)} placeholder="1" className="w-full border border-slate-200 rounded px-1.5 py-1 text-[10px]" /></td>
+                                <td className="py-1 px-1"><input type="number" value={c.pcs} onChange={e => updateRibComponent(c.id, 'pcs', e.target.value)} placeholder="1" className="w-full border border-slate-200 rounded px-1.5 py-1 text-[10px]" /></td>
+                                <td className="py-1 px-1 text-right text-[10px] font-bold text-slate-700">{calcComponentConsumption(c).toFixed(1)}</td>
+                                <td className="py-1 px-1"><button onClick={() => removeRibComponent(c.id)} className="p-0.5 text-slate-400 hover:text-red-500"><Trash2 className="h-3 w-3" /></button></td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                      <button onClick={addRibComponent} className="text-[10px] text-blue-600 font-bold mt-1 flex items-center hover:underline">
+                        <Plus className="h-3 w-3 mr-1" /> Add Trim Component
+                      </button>
+
+                      <div className="mt-3 border-t border-slate-200 pt-2 space-y-1 text-[11px] text-slate-700">
+                        <div className="flex justify-between items-center font-semibold">
+                          <span>RAW TOTAL (grams):</span>
+                          <span>{ribRawTotal.toFixed(1)}</span>
+                        </div>
+                        <div className="flex justify-between items-center">
+                          <span>WASTAGE %:</span>
+                          <input type="number" step="0.1" value={ribWastage} onChange={e => setRibWastage(e.target.value)} placeholder="8" className="w-12 border border-slate-200 rounded px-1.5 py-0.5 text-right" />
+                        </div>
+                        <div className="flex justify-between items-center font-bold text-slate-900 pt-1 border-t border-slate-200">
+                          <span>CONSUMPTION (kg):</span>
+                          <span className="text-blue-700 text-sm">{ribKg.toFixed(3)} kg</span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
 
-              <div className="space-y-3 mb-4">
-                <div className="grid grid-cols-[2fr_1fr_1fr_auto] gap-2 text-xs font-semibold text-slate-500 uppercase">
-                  <div>Component Name *</div><div>Grams *</div><div>Per Pcs Cost</div><div></div>
-                </div>
-                {fabricComponents.map(f => (
-                  <div key={f.id} className="grid grid-cols-[2fr_1fr_1fr_auto] gap-2 items-center">
-                    <input type="text" value={f.name} onChange={e => updateFabric(f.id, 'name', e.target.value)} className="border border-slate-200 rounded-lg px-3 py-1.5 text-sm" placeholder="e.g. Main Body" />
-                    <input type="number" step="0.1" value={f.consumptionGrams} onChange={e => updateFabric(f.id, 'consumptionGrams', Number(e.target.value))} className="border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
-                    <div className="px-3 py-1.5 bg-slate-50 text-slate-600 rounded-lg text-sm font-medium">
-                      {((f.consumptionGrams * fabricPerKgRate) / 1000).toFixed(2)} {baseCurrency}
-                    </div>
-                    <button onClick={() => removeFabric(f.id)} className="p-1.5 text-slate-400 hover:text-red-500 transition-colors"><Trash2 className="h-4 w-4" /></button>
+              {/* Fabric Cost Summary Block */}
+              <div className="mt-6 bg-slate-100 rounded-xl p-4 border border-slate-300">
+                <h4 className="font-bold text-slate-900 mb-3 text-sm uppercase">Total Fabric Cost / PCS</h4>
+                <div className="space-y-2 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">Main Body ({mainBodyKg.toFixed(3)} kg @ {mainBodyFabricPerKgRate.toFixed(2)})</span>
+                    <span className="font-semibold text-slate-900">{mainBodyCost.toFixed(2)}</span>
                   </div>
-                ))}
+                  <div className="flex justify-between items-center">
+                    <span className="text-slate-600 flex items-center gap-2">
+                      Trims Jersey
+                      <input type="number" value={jerseyTrimGrams} onChange={e => setJerseyTrimGrams(e.target.value)} placeholder="10" className="w-16 border border-slate-200 rounded px-2 py-1 text-xs" /> grams
+                    </span>
+                    <span className="font-semibold text-slate-900">{jerseyTrimCost.toFixed(2)}</span>
+                  </div>
+                  {hasRib && (
+                    <div className="flex justify-between">
+                      <span className="text-slate-600">Trims Rib ({ribKg.toFixed(3)} kg @ {ribFabricPerKgRate.toFixed(2)})</span>
+                      <span className="font-semibold text-slate-900">{ribCost.toFixed(2)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between pt-2 border-t border-slate-300 font-bold text-lg text-blue-800">
+                    <span>Total Fabric Cost</span>
+                    <span>{perPcsFabricCost.toFixed(2)} {baseCurrency}</span>
+                  </div>
+                </div>
               </div>
-              <button onClick={addFabric} className="text-sm text-blue-600 font-medium hover:text-blue-700 flex items-center mb-4">
-                <Plus className="h-4 w-4 mr-1" /> Add Fabric Component
-              </button>
-              
-              <div className="flex justify-between items-center bg-slate-50 p-4 rounded-xl border border-slate-200">
-                 <div>
-                   <div className="text-xs font-semibold text-slate-500 uppercase">Total Weight</div>
-                   <div className="font-semibold text-slate-700">{totalFabricGrams.toFixed(1)}g</div>
-                 </div>
-                 <div className="text-right">
-                   <div className="text-xs font-semibold text-slate-500 uppercase">Total Fabric Cost / Pcs</div>
-                   <div className="text-xl font-bold text-blue-700">{fabricCostPerPcs.toFixed(2)} {baseCurrency}</div>
-                 </div>
-              </div>
+
             </div>
           )}
 
@@ -490,59 +787,23 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
             <div className="grid grid-cols-2 md:grid-cols-3 gap-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
               <div>
                 <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">CMT Cost ({baseCurrency}) *</label>
-                <input type="number" value={cmtCost} onChange={e => setCmtCost(Number(e.target.value))} className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Rhinestones/Gems</label>
-                <input type="number" value={rhinestones} onChange={e => setRhinestones(Number(e.target.value))} className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Print Cost</label>
-                <input type="number" value={printCost} onChange={e => setPrintCost(Number(e.target.value))} className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
+                <input type="number" value={cmtCost} onChange={e => setCmtCost(e.target.value)} placeholder="e.g. 150" className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Embellishment/EMD</label>
-                <input type="number" value={embellishmentCost} onChange={e => setEmbellishmentCost(Number(e.target.value))} className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Testing Cost</label>
-                <input type="number" value={testingCost} onChange={e => setTestingCost(Number(e.target.value))} className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Sampling Cost</label>
-                <input type="number" value={samplingCost} onChange={e => setSamplingCost(Number(e.target.value))} className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
+                <input type="number" value={embellishmentCost} onChange={e => setEmbellishmentCost(e.target.value)} placeholder="0" className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
               </div>
             </div>
           )}
 
-          {/* TAB 4: Wash & Logistics */}
+          {/* TAB 4: Accessories */}
           {activeTab === 4 && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
-              <div>
-                <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Wash Rate ({baseCurrency}/kg)</label>
-                <input type="number" value={washCostPerKg} onChange={e => setWashCostPerKg(Number(e.target.value))} className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
-                <div className="text-xs text-slate-500 mt-1">Per pcs: {washCostPerPcs.toFixed(2)} {baseCurrency}</div>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Local Logistics (Total {baseCurrency})</label>
-                <input type="number" value={localLogistics} onChange={e => setLocalLogistics(Number(e.target.value))} className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
-                <div className="text-xs text-slate-500 mt-1">Per pcs: {perPcsLogistics.toFixed(2)} {baseCurrency}</div>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Misc Cost ({baseCurrency}/pcs)</label>
-                <input type="number" value={miscCost} onChange={e => setMiscCost(Number(e.target.value))} className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
-              </div>
-            </div>
-          )}
-
-          {/* TAB 5: Accessories */}
-          {activeTab === 5 && (
             <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3 mb-4">
                 {accessories.map(a => (
                   <div key={a.id} className="flex items-center gap-2">
                     <input type="text" value={a.item} onChange={e => updateAccessory(a.id, 'item', e.target.value)} className="flex-1 border border-slate-200 rounded-lg px-3 py-1.5 text-sm" placeholder="Item Name" />
-                    <input type="number" step="0.01" value={a.price} onChange={e => updateAccessory(a.id, 'price', Number(e.target.value))} className="w-24 border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
+                    <input type="number" step="0.01" value={a.price} onChange={e => updateAccessory(a.id, 'price', e.target.value)} placeholder="0" className="w-24 border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
                     <button onClick={() => removeAccessory(a.id)} className="p-1.5 text-slate-400 hover:text-red-500 transition-colors"><Trash2 className="h-4 w-4" /></button>
                   </div>
                 ))}
@@ -556,6 +817,38 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
                   <span className="text-xs font-semibold text-slate-500 uppercase mr-3">Total Accessories</span>
                   <span className="text-lg font-bold text-slate-900">{totalAccessoriesCost.toFixed(2)} {baseCurrency}</span>
                 </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 5: Miscellaneous */}
+          {activeTab === 5 && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Print Cost</label>
+                <input type="number" value={printCost} onChange={e => setPrintCost(e.target.value)} placeholder="0" className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Testing Cost</label>
+                <input type="number" value={testingCost} onChange={e => setTestingCost(e.target.value)} placeholder="0" className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Sampling Cost</label>
+                <input type="number" value={samplingCost} onChange={e => setSamplingCost(e.target.value)} placeholder="0" className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Wash Rate ({baseCurrency}/kg)</label>
+                <input type="number" value={washCostPerKg} onChange={e => setWashCostPerKg(e.target.value)} placeholder="0" className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
+                <div className="text-xs text-slate-500 mt-1">Per pcs: {washCostPerPcs.toFixed(2)} {baseCurrency} (Net Wt: {(mainBodyKg * 0.8).toFixed(3)}kg)</div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Local Logistics (Total {baseCurrency})</label>
+                <input type="number" value={localLogistics} onChange={e => setLocalLogistics(e.target.value)} placeholder="0" className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
+                <div className="text-xs text-slate-500 mt-1">Per pcs: {perPcsLogistics.toFixed(2)} {baseCurrency}</div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Misc Cost ({baseCurrency}/pcs)</label>
+                <input type="number" value={miscCost} onChange={e => setMiscCost(e.target.value)} placeholder="0" className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
               </div>
             </div>
           )}
@@ -582,14 +875,14 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
                 <div>
                    <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Conversion Rate</label>
                    <div className="flex items-center gap-2">
-                     <input type="number" step="0.01" value={conversionRate} onChange={e => setConversionRate(Number(e.target.value))} className="w-32 border border-slate-200 rounded-lg px-3 py-2 text-sm font-semibold text-slate-900" />
+                     <input type="number" step="0.01" value={conversionRate} onChange={e => setConversionRate(e.target.value)} placeholder="280" className="w-32 border border-slate-200 rounded-lg px-3 py-2 text-sm font-semibold text-slate-900" />
                      <button onClick={fetchExchangeRate} disabled={fetchingRate} className="p-2 bg-blue-100 text-blue-700 hover:bg-blue-200 rounded-lg transition-colors" title="Fetch live rate">
                        <RefreshCw className={`h-4 w-4 ${fetchingRate ? 'animate-spin' : ''}`} />
                      </button>
                    </div>
                 </div>
                 <div className="ml-auto pb-2 text-xs text-slate-500 italic">
-                  1 {baseCurrency} = {conversionRate} {targetCurrency}
+                  1 {baseCurrency} = {c_conversionRate} {targetCurrency}
                 </div>
               </div>
 
@@ -610,24 +903,24 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
                   
                   <div className="flex justify-between items-center">
                     <span className="flex items-center gap-2">
-                      + Excess Cutting
-                      <input type="number" step="0.01" value={excessCuttingPct} onChange={e => setExcessCuttingPct(Number(e.target.value))} className="w-16 bg-slate-800 border-none rounded px-2 py-0.5 text-xs text-white" />
+                      + Excess Cutting (%)
+                      <input type="number" step="0.1" value={excessCuttingPct} onChange={e => setExcessCuttingPct(e.target.value)} placeholder="7" className="w-16 bg-slate-800 border-none rounded px-2 py-0.5 text-xs text-white" />
                     </span>
                     <span>{afterCutting.toFixed(2)}</span>
                   </div>
                   
                   <div className="flex justify-between items-center">
                     <span className="flex items-center gap-2">
-                      + Overheads
-                      <input type="number" step="0.01" value={overheadsPct} onChange={e => setOverheadsPct(Number(e.target.value))} className="w-16 bg-slate-800 border-none rounded px-2 py-0.5 text-xs text-white" />
+                      + Overheads (%)
+                      <input type="number" step="0.1" value={overheadsPct} onChange={e => setOverheadsPct(e.target.value)} placeholder="10" className="w-16 bg-slate-800 border-none rounded px-2 py-0.5 text-xs text-white" />
                     </span>
                     <span>{afterOverheads.toFixed(2)}</span>
                   </div>
 
                   <div className="flex justify-between items-center">
                     <span className="flex items-center gap-2">
-                      + Bank/NOC
-                      <input type="number" step="0.01" value={bankChargesPct} onChange={e => setBankChargesPct(Number(e.target.value))} className="w-16 bg-slate-800 border-none rounded px-2 py-0.5 text-xs text-white" />
+                      + Bank/NOC (%)
+                      <input type="number" step="0.1" value={bankChargesPct} onChange={e => setBankChargesPct(e.target.value)} placeholder="3" className="w-16 bg-slate-800 border-none rounded px-2 py-0.5 text-xs text-white" />
                     </span>
                     <span className="font-bold text-white">{finalCostBase.toFixed(2)} {baseCurrency}</span>
                   </div>
@@ -635,14 +928,14 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
                   <div className="bg-blue-900/40 border border-blue-800/50 rounded-xl p-4 mt-4">
                     <div className="flex justify-between items-end mb-1">
                       <span className="text-xs font-semibold uppercase text-blue-200">Net Cost / Pcs</span>
-                      <span className="text-3xl font-bold text-white">${netPriceUSD.toFixed(2)} USD</span>
+                      <span className="text-3xl font-bold text-white">${netPriceUSD.toFixed(2)} {targetCurrency}</span>
                     </div>
                   </div>
 
                   <div className="flex justify-between items-center mt-4">
                     <span className="flex items-center gap-2 text-white font-medium">
-                      Target Margin
-                      <input type="number" step="0.01" value={profitPct} onChange={e => setProfitPct(Number(e.target.value))} className="w-16 bg-slate-800 border-none rounded px-2 py-0.5 text-xs text-white" />
+                      Target Margin (%)
+                      <input type="number" step="0.1" value={profitPct} onChange={e => setProfitPct(e.target.value)} placeholder="10" className="w-16 bg-slate-800 border-none rounded px-2 py-0.5 text-xs text-white" />
                     </span>
                     <span className="text-emerald-400">${profitPerPcsUSD.toFixed(2)} profit</span>
                   </div>
@@ -650,7 +943,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
                   <div className="bg-emerald-900/20 border border-emerald-800/30 rounded-xl p-4 mt-2">
                     <div className="flex justify-between items-end mb-1">
                       <span className="text-xs font-semibold uppercase text-emerald-200">Sale Price / Pcs</span>
-                      <span className="text-3xl font-bold text-emerald-400">${salePriceUSD.toFixed(2)} USD</span>
+                      <span className="text-3xl font-bold text-emerald-400">${salePriceUSD.toFixed(2)} {targetCurrency}</span>
                     </div>
                   </div>
                 </div>
@@ -659,7 +952,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
               {/* Export Pricing */}
               <div className="bg-slate-50 rounded-2xl border border-slate-200 overflow-hidden">
                 <div className="p-5 border-b border-slate-200 bg-white">
-                  <h3 className="text-lg font-bold text-slate-900">Export Pricing (USD)</h3>
+                  <h3 className="text-lg font-bold text-slate-900">Export Pricing ({targetCurrency})</h3>
                 </div>
                 
                 <div className="p-5 space-y-4 text-sm text-slate-600">
@@ -670,16 +963,16 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
                   
                   <div className="flex justify-between items-center">
                     <span className="flex items-center gap-2">
-                      Duties %
-                      <input type="number" step="0.01" value={dutiesPct} onChange={e => setDutiesPct(Number(e.target.value))} className="w-16 border border-slate-200 rounded px-2 py-0.5 text-xs bg-white" />
+                      Duties (%)
+                      <input type="number" step="0.1" value={dutiesPct} onChange={e => setDutiesPct(e.target.value)} placeholder="0" className="w-16 border border-slate-200 rounded px-2 py-0.5 text-xs bg-white" />
                     </span>
                     <span>${afterDuties.toFixed(2)}</span>
                   </div>
 
                   <div className="flex justify-between items-center">
                     <span className="flex items-center gap-2">
-                      Sea Freight / Pcs
-                      <input type="number" step="0.01" value={seaFreightPerPcs} onChange={e => setSeaFreightPerPcs(Number(e.target.value))} className="w-20 border border-slate-200 rounded px-2 py-0.5 text-xs bg-white" />
+                      Sea Freight / Pcs ($)
+                      <input type="number" step="0.01" value={seaFreightPerPcs} onChange={e => setSeaFreightPerPcs(e.target.value)} placeholder="0" className="w-20 border border-slate-200 rounded px-2 py-0.5 text-xs bg-white" />
                     </span>
                   </div>
 
@@ -690,8 +983,8 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
 
                   <div className="flex justify-between items-center">
                     <span className="flex items-center gap-2">
-                      Domestic Trucking
-                      <input type="number" step="0.01" value={domesticTruckingPerPcs} onChange={e => setDomesticTruckingPerPcs(Number(e.target.value))} className="w-20 border border-slate-200 rounded px-2 py-0.5 text-xs bg-white" />
+                      Domestic Trucking ($)
+                      <input type="number" step="0.01" value={domesticTruckingPerPcs} onChange={e => setDomesticTruckingPerPcs(e.target.value)} placeholder="0" className="w-20 border border-slate-200 rounded px-2 py-0.5 text-xs bg-white" />
                     </span>
                   </div>
 
@@ -704,7 +997,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
                     <div className="flex justify-between items-center mb-2">
                       <span className="font-semibold text-slate-900">Buyer DDP Target</span>
                       <span className="flex items-center">
-                        $ <input type="number" step="0.01" value={ddpTarget} onChange={e => setDdpTarget(e.target.value === "" ? "" : Number(e.target.value))} className="w-24 border border-slate-200 rounded px-2 py-1 text-sm ml-1 text-right font-bold bg-white" />
+                        $ <input type="number" step="0.01" value={ddpTarget} onChange={e => setDdpTarget(e.target.value)} placeholder="e.g. 15.00" className="w-24 border border-slate-200 rounded px-2 py-1 text-sm ml-1 text-right font-bold bg-white" />
                       </span>
                     </div>
                     

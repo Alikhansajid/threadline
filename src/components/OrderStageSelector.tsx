@@ -265,7 +265,7 @@ export default function OrderStageSelector({
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors ${
                       isAdded
                         ? "bg-slate-200 text-slate-500 cursor-not-allowed"
-                        : "bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white"
+                        : "bg-emerald-50 text-emerald-600 hover:bg-emerald-600 hover:text-white font-bold"
                     }`}
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -314,7 +314,7 @@ export default function OrderStageSelector({
             <button
               type="button"
               onClick={() => setShowAddCustom(true)}
-              className="w-full py-2.5 border border-dashed border-slate-300 hover:border-blue-400 text-slate-600 hover:text-blue-600 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors bg-slate-50/50"
+              className="w-full py-2.5 border border-dashed border-slate-300 hover:border-emerald-400 text-slate-600 hover:text-emerald-600 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors bg-slate-50/50"
             >
               <Plus className="w-3.5 h-3.5" />
               Add Custom Stage
@@ -334,7 +334,7 @@ export default function OrderStageSelector({
                       handleAddCustomStage();
                     }
                   }}
-                  className="flex-1 px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                  className="flex-1 px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                 />
                 <input
                   type="color"
@@ -356,7 +356,7 @@ export default function OrderStageSelector({
                 <button
                   type="button"
                   onClick={handleAddCustomStage}
-                  className="px-3 py-1 bg-blue-600 text-white rounded-lg text-xs font-semibold hover:bg-blue-700 transition-colors"
+                  className="px-3 py-1 bg-emerald-600 text-white rounded-lg text-xs font-bold hover:bg-emerald-700 transition-colors"
                 >
                   Add Custom Stage
                 </button>

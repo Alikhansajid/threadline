@@ -39,7 +39,7 @@ export default function ErrorBoundary({
           </button>
           <Link
             href="/dashboard"
-            className="w-full sm:w-auto px-6 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 transition-colors flex items-center justify-center gap-2"
+            className="w-full sm:w-auto px-6 py-2.5 bg-emerald-600 text-white rounded-lg text-sm font-bold hover:bg-emerald-700 transition-colors flex items-center justify-center gap-2"
           >
             <Home className="h-4 w-4" />
             Go to Dashboard

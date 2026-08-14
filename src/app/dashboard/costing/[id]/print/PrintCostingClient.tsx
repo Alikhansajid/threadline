@@ -9,10 +9,11 @@ import { logClientActivity } from "@/app/actions/activity";
 
 export default function PrintCostingClient({ costingSheet, organization }: { costingSheet: any, organization: any }) {
   const router = useRouter();
-  
+
   // JSON parsing
   const yarnComponents = typeof costingSheet.yarnComponents === 'string' ? JSON.parse(costingSheet.yarnComponents) : costingSheet.yarnComponents;
-  const fabricComponents = typeof costingSheet.fabricComponents === 'string' ? JSON.parse(costingSheet.fabricComponents) : costingSheet.fabricComponents;
+  const mainBodyComponents = typeof costingSheet.mainBodyComponents === 'string' ? JSON.parse(costingSheet.mainBodyComponents) : (costingSheet.mainBodyComponents || []);
+  const ribComponents = typeof costingSheet.ribComponents === 'string' ? JSON.parse(costingSheet.ribComponents) : (costingSheet.ribComponents || []);
   const accessories = typeof costingSheet.accessories === 'string' ? JSON.parse(costingSheet.accessories) : costingSheet.accessories;
 
   useEffect(() => {
@@ -30,12 +31,12 @@ export default function PrintCostingClient({ costingSheet, organization }: { cos
           Back to Costing
         </button>
         <div className="flex gap-3 print:hidden">
-          <button 
+          <button
             onClick={() => {
               logClientActivity(organization.id, `printed costing sheet ${costingSheet.sheetNumber}`);
               window.print();
-            }} 
-            className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-700 transition-colors shadow-sm shadow-blue-200"
+            }}
+            className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 transition-colors shadow-sm"
           >
             <Printer className="h-4 w-4" />
             <span>Print Document</span>
@@ -49,7 +50,7 @@ export default function PrintCostingClient({ costingSheet, organization }: { cos
 
       {/* Printable Area - A4 aspect ratio approximation */}
       <div className="max-w-[1000px] mx-auto bg-white p-10 min-h-[1056px] text-black">
-        
+
         {/* Header */}
         <div className="flex justify-between items-start border-b-2 border-black pb-4 mb-6">
           <div>
@@ -68,7 +69,7 @@ export default function PrintCostingClient({ costingSheet, organization }: { cos
           <div><p className="text-xs text-gray-500 font-semibold uppercase">Customer</p><p className="font-bold text-sm">{costingSheet.customerName}</p></div>
           <div><p className="text-xs text-gray-500 font-semibold uppercase">Style Code</p><p className="font-bold text-sm">{costingSheet.styleCode || "N/A"}</p></div>
           <div className="col-span-2"><p className="text-xs text-gray-500 font-semibold uppercase">Description</p><p className="font-bold text-sm truncate">{costingSheet.styleDescription}</p></div>
-          
+
           <div><p className="text-xs text-gray-500 font-semibold uppercase">Fabric</p><p className="font-bold text-sm">{costingSheet.fabricType}</p></div>
           <div><p className="text-xs text-gray-500 font-semibold uppercase">GSM</p><p className="font-bold text-sm">{costingSheet.gsm} gsm</p></div>
           <div><p className="text-xs text-gray-500 font-semibold uppercase">Color</p><p className="font-bold text-sm">{costingSheet.color || "N/A"}</p></div>
@@ -77,7 +78,7 @@ export default function PrintCostingClient({ costingSheet, organization }: { cos
 
         {/* Two columns layout for details */}
         <div className="grid grid-cols-2 gap-8 mb-8">
-          
+
           {/* Left Column - Yarn & Processing */}
           <div>
             <h3 className="text-sm font-bold border-b border-gray-300 pb-1 mb-3 uppercase tracking-wider">Yarn Composition</h3>
@@ -99,7 +100,7 @@ export default function PrintCostingClient({ costingSheet, organization }: { cos
                 ))}
               </tbody>
             </table>
-            
+
             <div className="space-y-1 text-xs">
               <div className="flex justify-between"><span className="text-gray-600">Per KG Yarn Cost</span><span className="font-bold">{costingSheet.baseCurrency} {((yarnComponents.reduce((acc: number, y: any) => acc + (y.usagePercent * y.bagRate), 0)) / costingSheet.bagWeightKg).toFixed(2)}</span></div>
               <div className="flex justify-between"><span className="text-gray-600">Knitting Cost</span><span>{costingSheet.baseCurrency} {costingSheet.perKgKnittingRate} (+{(costingSheet.knittingWastage * 100).toFixed(1)}%)</span></div>
@@ -149,20 +150,54 @@ export default function PrintCostingClient({ costingSheet, organization }: { cos
             </thead>
             <tbody>
               {/* Fabric */}
-              {fabricComponents.map((f: any, i: number) => (
-                <tr key={i}>
-                  <td className="px-3 py-1.5 border border-gray-200 font-medium">Fabric: {f.name}</td>
-                  <td className="px-3 py-1.5 border border-gray-200 text-right text-gray-600">{f.consumptionGrams}g</td>
-                  <td className="px-3 py-1.5 border border-gray-200 text-right">{((f.consumptionGrams * (costingSheet.fabricPerKgRate || 0)) / 1000).toFixed(2)}</td>
+              {mainBodyComponents.map((f: any, i: number) => {
+                const l = parseFloat(f.length) || 0; const lm = parseFloat(f.lMargin) || 0;
+                const w = parseFloat(f.width) || 0; const wm = parseFloat(f.wMargin) || 0;
+                const g = parseFloat(f.gsm) || 0; const p = parseFloat(f.pcs) || 1;
+                const grams = (((l + lm) * (w + wm) * g) / 1550) * p;
+                return (
+                  <tr key={'mb' + i}>
+                    <td className="px-3 py-1.5 border border-gray-200 font-medium">Main: {f.name}</td>
+                    <td className="px-3 py-1.5 border border-gray-200 text-right text-gray-600">{grams.toFixed(1)}g</td>
+                    <td className="px-3 py-1.5 border border-gray-200 text-right">{((grams * (costingSheet.fabricPerKgRate || 0)) / 1000).toFixed(2)}</td>
+                  </tr>
+                )
+              })}
+              {costingSheet.jerseyTrimGrams > 0 && (
+                <tr>
+                  <td className="px-3 py-1.5 border border-gray-200 font-medium">Trims Jersey</td>
+                  <td className="px-3 py-1.5 border border-gray-200 text-right text-gray-600">{costingSheet.jerseyTrimGrams}g</td>
+                  <td className="px-3 py-1.5 border border-gray-200 text-right">{((costingSheet.jerseyTrimGrams * (costingSheet.fabricPerKgRate || 0)) / 1000).toFixed(2)}</td>
                 </tr>
-              ))}
+              )}
+              {costingSheet.hasRib && ribComponents.map((f: any, i: number) => {
+                const l = parseFloat(f.length) || 0; const lm = parseFloat(f.lMargin) || 0;
+                const w = parseFloat(f.width) || 0; const wm = parseFloat(f.wMargin) || 0;
+                const g = parseFloat(f.gsm) || 0; const p = parseFloat(f.pcs) || 1;
+                const grams = (((l + lm) * (w + wm) * g) / 1550) * p;
+                return (
+                  <tr key={'rb' + i}>
+                    <td className="px-3 py-1.5 border border-gray-200 font-medium">Trim: {f.name}</td>
+                    <td className="px-3 py-1.5 border border-gray-200 text-right text-gray-600">{grams.toFixed(1)}g</td>
+                    <td className="px-3 py-1.5 border border-gray-200 text-right">{((grams * (costingSheet.ribFabricPerKgRate || costingSheet.fabricPerKgRate || 0)) / 1000).toFixed(2)}</td>
+                  </tr>
+                )
+              })}
               <tr className="bg-blue-50/50"><td colSpan={2} className="px-3 py-1.5 border border-gray-200 font-semibold text-right">Total Fabric Cost</td><td className="px-3 py-1.5 border border-gray-200 text-right font-bold">{costingSheet.perPcsFabricCost?.toFixed(2)}</td></tr>
-              
+
               {/* Processing & CMT */}
               <tr><td className="px-3 py-1.5 border border-gray-200">CMT Cost</td><td className="px-3 py-1.5 border border-gray-200 text-right"></td><td className="px-3 py-1.5 border border-gray-200 text-right">{costingSheet.cmtCost?.toFixed(2)}</td></tr>
               {costingSheet.printCost > 0 && <tr><td className="px-3 py-1.5 border border-gray-200">Printing</td><td className="px-3 py-1.5 border border-gray-200 text-right"></td><td className="px-3 py-1.5 border border-gray-200 text-right">{costingSheet.printCost?.toFixed(2)}</td></tr>}
-              {costingSheet.rhinestones > 0 && <tr><td className="px-3 py-1.5 border border-gray-200">Rhinestones/Gems</td><td className="px-3 py-1.5 border border-gray-200 text-right"></td><td className="px-3 py-1.5 border border-gray-200 text-right">{costingSheet.rhinestones?.toFixed(2)}</td></tr>}
-              {costingSheet.washCostPerKg > 0 && <tr><td className="px-3 py-1.5 border border-gray-200">Wash Cost</td><td className="px-3 py-1.5 border border-gray-200 text-right">@ {costingSheet.washCostPerKg}/kg</td><td className="px-3 py-1.5 border border-gray-200 text-right">{((costingSheet.washCostPerKg * fabricComponents.reduce((a: number, c: any) => a + c.consumptionGrams, 0)) / 1000).toFixed(2)}</td></tr>}
+              {costingSheet.washCostPerKg > 0 && <tr><td className="px-3 py-1.5 border border-gray-200">Wash Cost</td><td className="px-3 py-1.5 border border-gray-200 text-right">@ {costingSheet.washCostPerKg}/kg</td><td className="px-3 py-1.5 border border-gray-200 text-right">
+                {
+                  (((costingSheet.washCostPerKg * (mainBodyComponents.reduce((a: number, f: any) => {
+                    const l = parseFloat(f.length) || 0; const lm = parseFloat(f.lMargin) || 0;
+                    const w = parseFloat(f.width) || 0; const wm = parseFloat(f.wMargin) || 0;
+                    const g = parseFloat(f.gsm) || 0; const p = parseFloat(f.pcs) || 1;
+                    return a + (((l + lm) * (w + wm) * g) / 1550) * p;
+                  }, 0) * (1 + (costingSheet.mainBodyWastage || 0.08)))) / 1000) * 0.8).toFixed(2)
+                }
+              </td></tr>}
               <tr><td className="px-3 py-1.5 border border-gray-200">Local Logistics</td><td className="px-3 py-1.5 border border-gray-200 text-right"></td><td className="px-3 py-1.5 border border-gray-200 text-right">{(costingSheet.localLogistics / (costingSheet.quantity || 1)).toFixed(2)}</td></tr>
               <tr><td className="px-3 py-1.5 border border-gray-200">Accessories & Trims</td><td className="px-3 py-1.5 border border-gray-200 text-right"></td><td className="px-3 py-1.5 border border-gray-200 text-right">{accessories.reduce((acc: number, a: any) => acc + a.price, 0).toFixed(2)}</td></tr>
 
@@ -174,11 +209,15 @@ export default function PrintCostingClient({ costingSheet, organization }: { cos
                     (costingSheet.perPcsFabricCost || 0) +
                     costingSheet.cmtCost +
                     costingSheet.printCost +
-                    costingSheet.rhinestones +
                     costingSheet.embellishmentCost +
                     costingSheet.testingCost +
                     costingSheet.samplingCost +
-                    ((costingSheet.washCostPerKg * fabricComponents.reduce((a: number, c: any) => a + c.consumptionGrams, 0)) / 1000) +
+                    (((costingSheet.washCostPerKg * (mainBodyComponents.reduce((a: number, f: any) => {
+                      const l = parseFloat(f.length) || 0; const lm = parseFloat(f.lMargin) || 0;
+                      const w = parseFloat(f.width) || 0; const wm = parseFloat(f.wMargin) || 0;
+                      const g = parseFloat(f.gsm) || 0; const p = parseFloat(f.pcs) || 1;
+                      return a + (((l + lm) * (w + wm) * g) / 1550) * p;
+                    }, 0) * (1 + (costingSheet.mainBodyWastage || 0.08)))) / 1000) * 0.8) +
                     (costingSheet.localLogistics / (costingSheet.quantity || 1)) +
                     costingSheet.miscCost +
                     accessories.reduce((acc: number, a: any) => acc + a.price, 0)
@@ -223,12 +262,12 @@ export default function PrintCostingClient({ costingSheet, organization }: { cos
             </div>
           </div>
           {costingSheet.ddpTarget && (
-             <div className="mt-4 pt-4 border-t border-gray-300 text-center">
-                <span className="text-sm font-bold text-gray-700 mr-4">Buyer DDP Target: ${costingSheet.ddpTarget.toFixed(2)}</span>
-                <span className={`text-sm font-bold uppercase px-3 py-1 rounded ${costingSheet.ddpPriceUSD <= costingSheet.ddpTarget ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
-                   {costingSheet.ddpPriceUSD <= costingSheet.ddpTarget ? 'Within Target' : 'Exceeds Target'}
-                </span>
-             </div>
+            <div className="mt-4 pt-4 border-t border-gray-300 text-center">
+              <span className="text-sm font-bold text-gray-700 mr-4">Buyer DDP Target: ${costingSheet.ddpTarget.toFixed(2)}</span>
+              <span className={`text-sm font-bold uppercase px-3 py-1 rounded ${costingSheet.ddpPriceUSD <= costingSheet.ddpTarget ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
+                {costingSheet.ddpPriceUSD <= costingSheet.ddpTarget ? 'Within Target' : 'Exceeds Target'}
+              </span>
+            </div>
           )}
         </div>
 

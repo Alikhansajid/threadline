@@ -111,7 +111,7 @@ export function BuyerInviteAcceptScreen({
               <button
                 onClick={handleAccept}
                 disabled={isLoading}
-                className="w-full py-3 px-6 rounded-xl bg-blue-600 text-white font-bold text-sm hover:bg-blue-700 disabled:opacity-50 transition-all shadow-md flex items-center justify-center gap-2"
+                className="w-full py-3 px-6 rounded-xl bg-emerald-600 text-white font-bold text-sm hover:bg-emerald-700 disabled:opacity-50 transition-all shadow-md flex items-center justify-center gap-2"
               >
                 {acceptPending ? (
                   <>

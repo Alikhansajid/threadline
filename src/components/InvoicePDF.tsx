@@ -1,314 +1,225 @@
-import React from "react";
-import { Document, Page, Text, View, StyleSheet, Font } from "@react-pdf/renderer";
+import React from 'react';
+import { Page, Text, View, Document, StyleSheet } from '@react-pdf/renderer';
 
-// Define styling
 const styles = StyleSheet.create({
-  page: {
-    padding: 40,
-    fontFamily: "Helvetica",
-    fontSize: 10,
-    color: "#334155",
-    lineHeight: 1.5,
-  },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    borderBottomWidth: 1,
-    borderBottomColor: "#E2E8F0",
-    paddingBottom: 20,
-    marginBottom: 20,
-  },
-  factoryTitle: {
-    fontSize: 20,
-    fontWeight: "bold",
-    color: "#1E40AF",
-  },
-  factoryDetails: {
-    textAlign: "right",
-    fontSize: 9,
-    color: "#64748B",
-  },
-  detailsContainer: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 20,
-  },
-  detailsBlock: {
-    width: "45%",
-  },
-  blockTitle: {
-    fontSize: 9,
-    fontWeight: "bold",
-    textTransform: "uppercase",
-    color: "#64748B",
-    marginBottom: 5,
-    borderBottomWidth: 1,
-    borderBottomColor: "#F1F5F9",
-    paddingBottom: 3,
-  },
-  metaContainer: {
-    width: "45%",
-    textAlign: "right",
-  },
-  metaRow: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    marginBottom: 4,
-  },
-  metaLabel: {
-    fontWeight: "bold",
-    width: 100,
-    textAlign: "right",
-    marginRight: 10,
-    color: "#64748B",
-  },
-  metaValue: {
-    width: 100,
-    textAlign: "right",
-  },
-  tableHeader: {
-    flexDirection: "row",
-    backgroundColor: "#EFF6FF",
-    borderBottomWidth: 1,
-    borderBottomColor: "#BFDBFE",
-    paddingVertical: 6,
-    paddingHorizontal: 8,
-    fontWeight: "bold",
-    color: "#1E40AF",
-  },
-  tableRow: {
-    flexDirection: "row",
-    borderBottomWidth: 1,
-    borderBottomColor: "#E2E8F0",
-    paddingVertical: 8,
-    paddingHorizontal: 8,
-  },
-  colDesc: {
-    flex: 4,
-  },
-  colQty: {
-    flex: 1,
-    textAlign: "center",
-  },
-  colPrice: {
-    flex: 1.5,
-    textAlign: "right",
-  },
-  colTotal: {
-    flex: 1.5,
-    textAlign: "right",
-  },
-  totalsContainer: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    marginTop: 15,
-    marginBottom: 20,
-  },
-  totalsBlock: {
-    width: "40%",
-  },
-  totalRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingVertical: 3,
-  },
-  grandTotalRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingVertical: 5,
-    borderTopWidth: 1,
-    borderTopColor: "#BFDBFE",
-    marginTop: 5,
-    fontWeight: "bold",
-    fontSize: 12,
-    color: "#1E40AF",
-  },
-  footerSection: {
-    marginTop: "auto",
-    borderTopWidth: 1,
-    borderTopColor: "#E2E8F0",
-    paddingTop: 15,
-  },
-  notesBlock: {
-    marginBottom: 10,
-  },
-  bankBlock: {
-    backgroundColor: "#F8FAFC",
-    padding: 10,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-  },
-  poweredBy: {
-    textAlign: "center",
-    color: "#94A3B8",
-    fontSize: 8,
-    marginTop: 15,
-  },
+  page: { padding: 30, fontSize: 10, fontFamily: 'Helvetica', color: '#1E293B' },
+  header: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 30 },
+  factoryInfo: { width: '50%' },
+  factoryName: { fontSize: 20, fontWeight: 'bold', textTransform: 'uppercase', marginBottom: 4 },
+  factoryAddress: { fontSize: 10, color: '#475569', lineHeight: 1.4 },
+  
+  metaGrid: { width: '50%', paddingLeft: 20 },
+  metaRow: { flexDirection: 'row', marginBottom: 4 },
+  metaLabel: { width: 100, fontWeight: 'bold', color: '#475569', fontSize: 9 },
+  metaValue: { flex: 1, color: '#0F172A', fontSize: 9 },
+  
+  consigneeBlock: { marginBottom: 30 },
+  consigneeLabel: { fontWeight: 'bold', fontSize: 10, marginBottom: 4 },
+  consigneeName: { fontSize: 12, fontWeight: 'bold', marginBottom: 2 },
+  consigneePo: { fontSize: 10, fontWeight: 'bold' },
+  
+  table: { width: '100%', borderStyle: 'solid', borderWidth: 1, borderColor: '#CBD5E1', borderBottomWidth: 0, borderRightWidth: 0 },
+  tableHeader: { flexDirection: 'row', backgroundColor: '#F1F5F9', borderBottomWidth: 1, borderColor: '#CBD5E1' },
+  thItem: { width: '15%', padding: 5, borderRightWidth: 1, borderColor: '#CBD5E1', fontWeight: 'bold', fontSize: 9 },
+  thDesc: { width: '40%', padding: 5, borderRightWidth: 1, borderColor: '#CBD5E1', fontWeight: 'bold', fontSize: 9 },
+  thQty: { width: '15%', padding: 5, borderRightWidth: 1, borderColor: '#CBD5E1', fontWeight: 'bold', fontSize: 9, textAlign: 'center' },
+  thPrice: { width: '15%', padding: 5, borderRightWidth: 1, borderColor: '#CBD5E1', fontWeight: 'bold', fontSize: 9, textAlign: 'right' },
+  thTotal: { width: '15%', padding: 5, borderRightWidth: 1, borderColor: '#CBD5E1', fontWeight: 'bold', fontSize: 9, textAlign: 'right' },
+  
+  trRow: { flexDirection: 'row', borderBottomWidth: 1, borderColor: '#CBD5E1' },
+  tdItem: { width: '15%', padding: 5, borderRightWidth: 1, borderColor: '#CBD5E1' },
+  tdDesc: { width: '40%', padding: 5, borderRightWidth: 1, borderColor: '#CBD5E1' },
+  tdQty: { width: '15%', padding: 5, borderRightWidth: 1, borderColor: '#CBD5E1', textAlign: 'center' },
+  tdPrice: { width: '15%', padding: 5, borderRightWidth: 1, borderColor: '#CBD5E1', textAlign: 'right' },
+  tdTotal: { width: '15%', padding: 5, borderRightWidth: 1, borderColor: '#CBD5E1', textAlign: 'right' },
+  
+  totalsRow: { flexDirection: 'row', borderBottomWidth: 1, borderColor: '#CBD5E1', backgroundColor: '#F8FAFC' },
+  tdTotalLabel: { width: '55%', padding: 5, borderRightWidth: 1, borderColor: '#CBD5E1', textAlign: 'right', fontWeight: 'bold' },
+  tdTotalQty: { width: '15%', padding: 5, borderRightWidth: 1, borderColor: '#CBD5E1', textAlign: 'center', fontWeight: 'bold' },
+  tdTotalEmpty: { width: '15%', padding: 5, borderRightWidth: 1, borderColor: '#CBD5E1' },
+  tdTotalAmount: { width: '15%', padding: 5, borderRightWidth: 1, borderColor: '#CBD5E1', textAlign: 'right', fontWeight: 'bold' },
+
+  summaryBlock: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 10 },
+  summaryTable: { width: 200, borderWidth: 1, borderColor: '#CBD5E1', borderBottomWidth: 0, borderRightWidth: 0 },
+  summaryRow: { flexDirection: 'row', borderBottomWidth: 1, borderColor: '#CBD5E1', padding: 5 },
+  summaryLabel: { flex: 1, fontWeight: 'bold' },
+  summaryVal: { width: 80, textAlign: 'right' },
+  
+  footer: { marginTop: 30 },
+  bankTitle: { fontSize: 10, fontWeight: 'bold', borderBottomWidth: 1, borderColor: '#0F172A', paddingBottom: 4, marginBottom: 8, width: 200 },
+  bankRow: { flexDirection: 'row', marginBottom: 4 },
+  bankLabel: { width: 100, fontWeight: 'bold', fontSize: 9 },
+  bankValue: { flex: 1, fontSize: 9 },
+  
+  notesSection: { marginTop: 15 },
+  notesTitle: { fontSize: 10, fontWeight: 'bold', marginBottom: 4 },
+  notesText: { fontSize: 9, color: '#475569' },
+  
+  watermark: { marginTop: 40, textAlign: 'center', fontSize: 8, color: '#94A3B8' }
 });
 
-interface InvoiceItem {
-  description: string;
-  quantity: number;
-  unitPrice: number;
-}
+export function InvoicePDF({ invoice }: { invoice: any }) {
+  const {
+    invoiceNumber,
+    buyerName,
+    poNumber,
+    currency,
+    lineItems = [],
+    total,
+    discount = 0,
+    tax = 0,
+    notes,
+    paymentTerms,
+    dueDate,
+    deliveryTerms,
+    portOfLoading,
+    factoryName,
+    factoryAddress,
+    bankBeneficiaryName,
+    bankName,
+    bankAccountNo,
+    bankSwift,
+    bankIban
+  } = invoice;
 
-interface InvoicePDFProps {
-  invoice: {
-    invoiceNumber: string;
-    buyerName: string;
-    buyerEmail?: string | null;
-    poNumber?: string | null;
-    currency: string;
-    lineItems: any; // InvoiceItem[]
-    subtotal: number;
-    discount: number;
-    tax: number;
-    total: number;
-    notes?: string | null;
-    paymentTerms?: string | null;
-    dueDate?: any;
-    createdAt?: any;
-    factoryName?: string;
-    factoryAddress?: string;
-    factoryPhone?: string;
-    factoryEmail?: string;
-    bankName?: string;
-    accountTitle?: string;
-    iban?: string;
-  };
-}
+  const totalQty = lineItems.reduce((acc: number, item: any) => acc + (item.quantity || 0), 0);
 
-export const InvoicePDF: React.FC<InvoicePDFProps> = ({ invoice }) => {
-  const items = Array.isArray(invoice.lineItems) ? (invoice.lineItems as InvoiceItem[]) : [];
-  
-  // Format dates
-  const formatDate = (dateInput: any) => {
-    if (!dateInput) return "N/A";
-    const date = new Date(dateInput);
-    return date.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+  const formatDate = (d: any) => {
+    if (!d) return '—';
+    return new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase();
   };
 
   return (
     <Document>
       <Page size="A4" style={styles.page}>
+        
         {/* Header */}
         <View style={styles.header}>
-          <View>
-            <Text style={styles.factoryTitle}>{invoice.factoryName || "FACTORY INVOICE"}</Text>
-            {invoice.factoryAddress && <Text style={{ color: "#64748B", fontSize: 9, marginTop: 4 }}>{invoice.factoryAddress}</Text>}
+          <View style={styles.factoryInfo}>
+            <Text style={styles.factoryName}>{factoryName || "FACTORY INVOICE"}</Text>
+            {factoryAddress && <Text style={styles.factoryAddress}>{factoryAddress}</Text>}
           </View>
-          <View style={styles.factoryDetails}>
-            {invoice.factoryPhone && <Text>Phone: {invoice.factoryPhone}</Text>}
-            {invoice.factoryEmail && <Text>Email: {invoice.factoryEmail}</Text>}
+          <View style={styles.metaGrid}>
+            <View style={styles.metaRow}>
+              <Text style={styles.metaLabel}>INVOICE TYPE:</Text>
+              <Text style={styles.metaValue}>PROFORMA INVOICE</Text>
+            </View>
+            <View style={styles.metaRow}>
+              <Text style={styles.metaLabel}>INVOICE NO:</Text>
+              <Text style={styles.metaValue}>{invoiceNumber}</Text>
+            </View>
+            <View style={styles.metaRow}>
+              <Text style={styles.metaLabel}>DATED:</Text>
+              <Text style={styles.metaValue}>{formatDate(new Date())}</Text>
+            </View>
+            <View style={styles.metaRow}>
+              <Text style={styles.metaLabel}>PAYMENT TERMS:</Text>
+              <Text style={styles.metaValue}>{paymentTerms || '—'}</Text>
+            </View>
+            <View style={styles.metaRow}>
+              <Text style={styles.metaLabel}>DELIVERY DATE:</Text>
+              <Text style={styles.metaValue}>{formatDate(dueDate)}</Text>
+            </View>
+            <View style={styles.metaRow}>
+              <Text style={styles.metaLabel}>DELIVERY TERMS:</Text>
+              <Text style={styles.metaValue}>{deliveryTerms || '—'}</Text>
+            </View>
+            <View style={styles.metaRow}>
+              <Text style={styles.metaLabel}>PORT OF LOADING:</Text>
+              <Text style={styles.metaValue}>{portOfLoading || '—'}</Text>
+            </View>
           </View>
         </View>
 
-        {/* Details Section */}
-        <View style={styles.detailsContainer}>
-          <View style={styles.detailsBlock}>
-            <Text style={styles.blockTitle}>Bill To</Text>
-            <Text style={{ fontWeight: "bold", fontSize: 11, color: "#1E293B" }}>{invoice.buyerName}</Text>
-            {invoice.buyerEmail && <Text style={{ color: "#64748B", marginTop: 2 }}>{invoice.buyerEmail}</Text>}
-          </View>
-          <View style={styles.metaContainer}>
-            <Text style={styles.blockTitle}>Invoice Info</Text>
-            <View style={styles.metaRow}>
-              <Text style={styles.metaLabel}>Invoice No:</Text>
-              <Text style={styles.metaValue}>{invoice.invoiceNumber}</Text>
-            </View>
-            <View style={styles.metaRow}>
-              <Text style={styles.metaLabel}>Date:</Text>
-              <Text style={styles.metaValue}>{formatDate(invoice.createdAt || new Date())}</Text>
-            </View>
-            <View style={styles.metaRow}>
-              <Text style={styles.metaLabel}>Due Date:</Text>
-              <Text style={styles.metaValue}>{formatDate(invoice.dueDate)}</Text>
-            </View>
-            {invoice.poNumber && (
-              <View style={styles.metaRow}>
-                <Text style={styles.metaLabel}>PO Number:</Text>
-                <Text style={styles.metaValue}>{invoice.poNumber}</Text>
-              </View>
-            )}
-          </View>
+        {/* Consignee */}
+        <View style={styles.consigneeBlock}>
+          <Text style={styles.consigneeLabel}>CONSIGNEE:</Text>
+          <Text style={styles.consigneeName}>{buyerName || '—'}</Text>
+          {poNumber && <Text style={styles.consigneePo}>PO#{poNumber}</Text>}
         </View>
 
-        {/* Items Table */}
-        <View>
+        {/* Table */}
+        <View style={styles.table}>
           <View style={styles.tableHeader}>
-            <Text style={styles.colDesc}>Description</Text>
-            <Text style={styles.colQty}>Qty</Text>
-            <Text style={styles.colPrice}>Unit Price ({invoice.currency})</Text>
-            <Text style={styles.colTotal}>Total ({invoice.currency})</Text>
+            <Text style={styles.thItem}>ITEM#</Text>
+            <Text style={styles.thDesc}>PRODUCT / DESCRIPTION</Text>
+            <Text style={styles.thQty}>QTY</Text>
+            <Text style={styles.thPrice}>PRICE $</Text>
+            <Text style={styles.thTotal}>TOTAL $</Text>
           </View>
-
-          {items.map((item, idx) => (
-            <View key={idx} style={styles.tableRow}>
-              <Text style={styles.colDesc}>{item.description}</Text>
-              <Text style={styles.colQty}>{item.quantity}</Text>
-              <Text style={styles.colPrice}>{Number(item.unitPrice).toFixed(2)}</Text>
-              <Text style={styles.colTotal}>{(item.quantity * item.unitPrice).toFixed(2)}</Text>
+          
+          {lineItems.map((item: any, i: number) => (
+            <View style={styles.trRow} key={i}>
+              <Text style={styles.tdItem}>{item.itemCode || '—'}</Text>
+              <Text style={styles.tdDesc}>{item.description || '—'}</Text>
+              <Text style={styles.tdQty}>{item.quantity}</Text>
+              <Text style={styles.tdPrice}>{(item.unitPrice || 0).toFixed(2)}</Text>
+              <Text style={styles.tdTotal}>{((item.quantity || 0) * (item.unitPrice || 0)).toFixed(2)}</Text>
             </View>
           ))}
-        </View>
-
-        {/* Totals */}
-        <View style={styles.totalsContainer}>
-          <View style={styles.totalsBlock}>
-            <View style={styles.totalRow}>
-              <Text style={{ color: "#64748B" }}>Subtotal:</Text>
-              <Text>{invoice.subtotal.toFixed(2)} {invoice.currency}</Text>
-            </View>
-            {invoice.discount > 0 && (
-              <View style={styles.totalRow}>
-                <Text style={{ color: "#64748B" }}>Discount:</Text>
-                <Text>-{invoice.discount.toFixed(2)} {invoice.currency}</Text>
-              </View>
-            )}
-            {invoice.tax > 0 && (
-              <View style={styles.totalRow}>
-                <Text style={{ color: "#64748B" }}>Tax:</Text>
-                <Text>{invoice.tax.toFixed(2)} {invoice.currency}</Text>
-              </View>
-            )}
-            <View style={styles.grandTotalRow}>
-              <Text>Total:</Text>
-              <Text>{invoice.total.toFixed(2)} {invoice.currency}</Text>
-            </View>
+          
+          <View style={styles.totalsRow}>
+            <Text style={styles.tdTotalLabel}>TOTAL</Text>
+            <Text style={styles.tdTotalQty}>{totalQty}</Text>
+            <Text style={styles.tdTotalEmpty}></Text>
+            <Text style={styles.tdTotalAmount}>{(total || 0).toFixed(2)}</Text>
           </View>
         </View>
 
-        {/* Payment Terms & Bank Details */}
-        <View style={styles.footerSection}>
-          {invoice.paymentTerms && (
-            <View style={styles.notesBlock}>
-              <Text style={{ fontWeight: "bold", color: "#64748B", marginBottom: 3 }}>Payment Terms</Text>
-              <Text style={{ color: "#475569", fontSize: 9 }}>{invoice.paymentTerms}</Text>
+        {/* Summary (Discount, Tax) */}
+        {(discount > 0 || tax > 0) && (
+          <View style={styles.summaryBlock}>
+            <View style={styles.summaryTable}>
+              {discount > 0 && (
+                <View style={styles.summaryRow}>
+                  <Text style={styles.summaryLabel}>DISCOUNT:</Text>
+                  <Text style={styles.summaryVal}>-{discount.toFixed(2)} {currency}</Text>
+                </View>
+              )}
+              {tax > 0 && (
+                <View style={styles.summaryRow}>
+                  <Text style={styles.summaryLabel}>TAX:</Text>
+                  <Text style={styles.summaryVal}>{tax.toFixed(2)} {currency}</Text>
+                </View>
+              )}
+            </View>
+          </View>
+        )}
+
+        {/* Bank & Footer */}
+        <View style={styles.footer}>
+          <Text style={styles.bankTitle}>BENEFICIARY AND BANK DETAILS:</Text>
+          <View style={styles.bankRow}>
+            <Text style={styles.bankLabel}>Beneficiary Name:</Text>
+            <Text style={styles.bankValue}>{bankBeneficiaryName || '—'}</Text>
+          </View>
+          <View style={styles.bankRow}>
+            <Text style={styles.bankLabel}>Bank Name:</Text>
+            <Text style={styles.bankValue}>{bankName || '—'}</Text>
+          </View>
+          <View style={styles.bankRow}>
+            <Text style={styles.bankLabel}>Account Number:</Text>
+            <Text style={styles.bankValue}>{bankAccountNo || '—'}</Text>
+          </View>
+          <View style={styles.bankRow}>
+            <Text style={styles.bankLabel}>SWIFT Code:</Text>
+            <Text style={styles.bankValue}>{bankSwift || '—'}</Text>
+          </View>
+          <View style={styles.bankRow}>
+            <Text style={styles.bankLabel}>IBAN:</Text>
+            <Text style={styles.bankValue}>{bankIban || '—'}</Text>
+          </View>
+          
+          {notes && (
+            <View style={styles.notesSection}>
+              <Text style={styles.notesTitle}>NOTES:</Text>
+              <Text style={styles.notesText}>{notes}</Text>
             </View>
           )}
 
-          {(invoice.bankName || invoice.accountTitle || invoice.iban) && (
-            <View style={styles.bankBlock}>
-              <Text style={{ fontWeight: "bold", color: "#1E40AF", marginBottom: 4, fontSize: 9 }}>Bank Transfer Details</Text>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 15, fontSize: 8.5 }}>
-                {invoice.bankName && <Text><Text style={{ fontWeight: "bold" }}>Bank:</Text> {invoice.bankName}</Text>}
-                {invoice.accountTitle && <Text><Text style={{ fontWeight: "bold" }}>Title:</Text> {invoice.accountTitle}</Text>}
-                {invoice.iban && <Text><Text style={{ fontWeight: "bold" }}>Account/IBAN:</Text> {invoice.iban}</Text>}
-              </View>
-            </View>
-          )}
-
-          {invoice.notes && (
-            <View style={{ marginTop: 10 }}>
-              <Text style={{ fontWeight: "bold", color: "#64748B", marginBottom: 2 }}>Notes</Text>
-              <Text style={{ color: "#475569", fontSize: 8.5 }}>{invoice.notes}</Text>
-            </View>
-          )}
-
-          <Text style={styles.poweredBy}>Powered by Threadline</Text>
+          <Text style={styles.watermark}>Powered by Threadline</Text>
         </View>
       </Page>
     </Document>
   );
-};
+}

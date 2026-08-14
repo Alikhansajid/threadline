@@ -108,7 +108,7 @@ export default function AIAssistant() {
       {!isOpen && (
         <button
           onClick={() => setIsOpen(true)}
-          className="fixed bottom-6 right-6 z-50 flex items-center gap-2 px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-full shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105 group"
+          className="fixed bottom-6 right-6 z-50 flex items-center gap-2 px-5 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-full shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105 group"
           aria-label="Open AI Assistant"
         >
           <Sparkles className="h-5 w-5 group-hover:rotate-12 transition-transform" />
@@ -200,7 +200,7 @@ export default function AIAssistant() {
                   <div
                     className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                       msg.role === "user"
-                        ? "bg-blue-600 text-white rounded-br-md"
+                        ? "bg-emerald-600 text-white rounded-br-md font-medium"
                         : "bg-white border border-slate-200 text-slate-700 rounded-bl-md shadow-sm"
                     }`}
                   >
@@ -251,7 +251,7 @@ export default function AIAssistant() {
                     onKeyDown={handleKeyDown}
                     placeholder="Ask about your production data..."
                     rows={1}
-                    className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+                    className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
                     style={{
                       minHeight: "40px",
                       maxHeight: "100px",
@@ -270,7 +270,7 @@ export default function AIAssistant() {
                 <button
                   onClick={() => sendMessage()}
                   disabled={loading || !input.trim() || isOverLimit}
-                  className="shrink-0 w-10 h-10 flex items-center justify-center rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-slate-200 disabled:cursor-not-allowed text-white disabled:text-slate-400 transition-colors"
+                  className="shrink-0 w-10 h-10 flex items-center justify-center rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:cursor-not-allowed text-white disabled:text-slate-400 transition-colors"
                   aria-label="Send message"
                 >
                   <Send className="h-4 w-4" />

@@ -6,15 +6,15 @@ import { toast } from "react-hot-toast";
 import { Building2, Users, Loader2, Save, Trash2, Mail, Shield, User, CheckCircle2, AlertCircle, RefreshCw, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 
-export default function SettingsClient({ 
-  organization, 
-  memberships, 
+export default function SettingsClient({
+  organization,
+  memberships,
   pendingInvitations,
   isOwner,
   currentUserId
-}: { 
-  organization: any; 
-  memberships: any[]; 
+}: {
+  organization: any;
+  memberships: any[];
   pendingInvitations: any[];
   isOwner: boolean;
   currentUserId: string;
@@ -26,19 +26,19 @@ export default function SettingsClient({
   const [location, setLocation] = useState(organization.location || "");
   const [productType, setProductType] = useState(organization.productType || "");
   const [savingProfile, setSavingProfile] = useState(false);
-  const [profileMessage, setProfileMessage] = useState<{type: "success" | "error", text: string} | null>(null);
+  const [profileMessage, setProfileMessage] = useState<{ type: "success" | "error", text: string } | null>(null);
 
   // Members State
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [resendingId, setResendingId] = useState<string | null>(null);
-  
+
   // Invite Modal State
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteRole, setInviteRole] = useState<"OWNER" | "PRODUCTION_DEPARTMENT" | "MARKETING_DEPARTMENT">("PRODUCTION_DEPARTMENT");
+  const [inviteRole, setInviteRole] = useState<"OWNER" | "PRODUCTION_DEPARTMENT">("PRODUCTION_DEPARTMENT");
   const [inviting, setInviting] = useState(false);
-  const [inviteMessage, setInviteMessage] = useState<{type: "success" | "error", text: string} | null>(null);
+  const [inviteMessage, setInviteMessage] = useState<{ type: "success" | "error", text: string } | null>(null);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -63,7 +63,7 @@ export default function SettingsClient({
 
     setRemovingId(membershipId);
     const result = await removeMember(membershipId);
-    
+
     if (result.error) {
       toast.error(result.error);
     } else {
@@ -144,11 +144,10 @@ export default function SettingsClient({
         <div className="p-6">
           <form onSubmit={handleSaveProfile} className="space-y-6 max-w-2xl">
             {profileMessage && (
-              <div className={`p-3 rounded-lg border text-sm font-medium ${
-                profileMessage.type === "error" 
+              <div className={`p-3 rounded-lg border text-sm font-medium ${profileMessage.type === "error"
                   ? "bg-red-50 border-red-200 text-red-600"
                   : "bg-emerald-50 border-emerald-200 text-emerald-600"
-              }`}>
+                }`}>
                 {profileMessage.text}
               </div>
             )}
@@ -156,8 +155,8 @@ export default function SettingsClient({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-2">
                 <label className="text-sm font-medium text-slate-700">Organization Name</label>
-                <input 
-                  type="text" 
+                <input
+                  type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   disabled={!isOwner}
@@ -167,8 +166,8 @@ export default function SettingsClient({
               </div>
               <div className="space-y-2">
                 <label className="text-sm font-medium text-slate-700">Location</label>
-                <input 
-                  type="text" 
+                <input
+                  type="text"
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
                   disabled={!isOwner}
@@ -178,8 +177,8 @@ export default function SettingsClient({
               </div>
               <div className="space-y-2 md:col-span-2">
                 <label className="text-sm font-medium text-slate-700">Primary Product Type</label>
-                <input 
-                  type="text" 
+                <input
+                  type="text"
                   value={productType}
                   onChange={(e) => setProductType(e.target.value)}
                   disabled={!isOwner}
@@ -191,10 +190,10 @@ export default function SettingsClient({
 
             {isOwner && (
               <div className="pt-2 flex items-center justify-between border-t border-slate-100 pt-4">
-                <button 
+                <button
                   type="submit"
                   disabled={savingProfile}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 text-white rounded-xl font-semibold hover:bg-blue-700 transition-colors disabled:opacity-50 text-sm shadow-sm"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-600 text-white rounded-xl font-bold hover:bg-emerald-700 transition-colors disabled:opacity-50 text-sm shadow-sm"
                 >
                   {savingProfile ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                   Save Changes
@@ -206,6 +205,129 @@ export default function SettingsClient({
                 >
                   Manage Master Stage Library &rarr;
                 </a>
+              </div>
+            )}
+          </form>
+        </div>
+      </div>
+
+      {/* Invoice Settings */}
+      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+        <div className="p-6 border-b border-slate-200 bg-slate-50 flex items-center gap-3">
+          <div className="p-2 rounded-lg bg-blue-50 text-blue-600">
+            <Building2 className="h-5 w-5" />
+          </div>
+          <div>
+            <h3 className="font-bold text-slate-900 text-lg">Invoice Settings</h3>
+            <p className="text-xs text-slate-500">Bank details and invoice numbering format.</p>
+          </div>
+        </div>
+
+        <div className="p-6">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!isOwner) return;
+              const form = e.currentTarget;
+
+              const formData = {
+                invoicePrefix: (form.elements.namedItem("invoicePrefix") as HTMLInputElement).value,
+                bankBeneficiaryName: (form.elements.namedItem("bankBeneficiaryName") as HTMLInputElement).value,
+                bankName: (form.elements.namedItem("bankName") as HTMLInputElement).value,
+                bankAccountNo: (form.elements.namedItem("bankAccountNo") as HTMLInputElement).value,
+                bankSwift: (form.elements.namedItem("bankSwift") as HTMLInputElement).value,
+                bankIban: (form.elements.namedItem("bankIban") as HTMLInputElement).value,
+              };
+
+              const btn = form.querySelector('button[type="submit"]') as HTMLButtonElement;
+              const originalText = btn.innerHTML;
+              btn.disabled = true;
+              btn.innerHTML = 'Saving...';
+
+              const { updateOrgBankDetails } = await import("@/app/actions/settings");
+              const result = await updateOrgBankDetails(formData);
+
+              if (result.error) toast.error(result.error);
+              else toast.success("Invoice settings updated successfully");
+
+              btn.disabled = false;
+              btn.innerHTML = originalText;
+            }}
+            className="space-y-6 max-w-2xl"
+          >
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-slate-700">Invoice Prefix</label>
+                <input
+                  type="text"
+                  name="invoicePrefix"
+                  defaultValue={organization.invoicePrefix || "SMK"}
+                  disabled={!isOwner}
+                  placeholder="e.g. SMK"
+                  className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 disabled:opacity-50 text-sm"
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-slate-700">Beneficiary Name</label>
+                <input
+                  type="text"
+                  name="bankBeneficiaryName"
+                  defaultValue={organization.bankBeneficiaryName || ""}
+                  disabled={!isOwner}
+                  className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 disabled:opacity-50 text-sm"
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-slate-700">Bank Name / Branch</label>
+                <input
+                  type="text"
+                  name="bankName"
+                  defaultValue={organization.bankName || ""}
+                  disabled={!isOwner}
+                  className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 disabled:opacity-50 text-sm"
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-slate-700">Account Number</label>
+                <input
+                  type="text"
+                  name="bankAccountNo"
+                  defaultValue={organization.bankAccountNo || ""}
+                  disabled={!isOwner}
+                  className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 disabled:opacity-50 text-sm"
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-slate-700">SWIFT Code</label>
+                <input
+                  type="text"
+                  name="bankSwift"
+                  defaultValue={organization.bankSwift || ""}
+                  disabled={!isOwner}
+                  className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 disabled:opacity-50 text-sm"
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-slate-700">IBAN</label>
+                <input
+                  type="text"
+                  name="bankIban"
+                  defaultValue={organization.bankIban || ""}
+                  disabled={!isOwner}
+                  className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 disabled:opacity-50 text-sm"
+                />
+              </div>
+            </div>
+
+            {isOwner && (
+              <div className="pt-2 flex items-center justify-between border-t border-slate-100 pt-4">
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-600 text-white rounded-xl font-bold hover:bg-emerald-700 transition-colors disabled:opacity-50 text-sm shadow-sm"
+                >
+                  <Save className="h-4 w-4" />
+                  Save Settings
+                </button>
               </div>
             )}
           </form>
@@ -225,9 +347,9 @@ export default function SettingsClient({
                 <p className="text-xs text-slate-500">Manage access and role permissions for your factory team.</p>
               </div>
             </div>
-            <button 
+            <button
               onClick={() => setShowInviteModal(true)}
-              className="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 transition-colors shadow-sm"
+              className="px-4 py-2 bg-emerald-600 text-white rounded-xl text-sm font-bold hover:bg-emerald-700 transition-colors shadow-sm"
             >
               Invite Member
             </button>
@@ -251,7 +373,7 @@ export default function SettingsClient({
                     <tr key={m.id} className="hover:bg-slate-50/50 transition-colors">
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
-                           <div className="h-10 w-10 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
+                          <div className="h-10 w-10 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
                             <User className="h-5 w-5" />
                           </div>
                           <div>
@@ -302,7 +424,7 @@ export default function SettingsClient({
                     </tr>
                   );
                 })}
-                
+
               </tbody>
             </table>
           </div>
@@ -385,21 +507,20 @@ export default function SettingsClient({
           <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-md shadow-xl overflow-hidden">
             <div className="p-6 border-b border-slate-200 flex items-center justify-between bg-slate-50">
               <h3 className="font-bold text-slate-900 text-xl">Invite Team Member</h3>
-              <button 
+              <button
                 onClick={() => setShowInviteModal(false)}
                 className="text-slate-400 hover:text-slate-700"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            
+
             <form onSubmit={handleInvite} className="p-6 space-y-5">
               {inviteMessage && (
-                <div className={`p-3 rounded-lg border text-sm font-medium flex items-center gap-2 ${
-                  inviteMessage.type === "error" 
+                <div className={`p-3 rounded-lg border text-sm font-medium flex items-center gap-2 ${inviteMessage.type === "error"
                     ? "bg-red-50 border-red-200 text-red-600"
                     : "bg-emerald-50 border-emerald-200 text-emerald-600"
-                }`}>
+                  }`}>
                   {inviteMessage.type === "error" ? (
                     <AlertCircle className="h-4 w-4 shrink-0" />
                   ) : (
@@ -408,11 +529,11 @@ export default function SettingsClient({
                   {inviteMessage.text}
                 </div>
               )}
-              
+
               <div className="space-y-2">
                 <label className="text-sm font-medium text-slate-700">Email Address *</label>
-                <input 
-                  type="email" 
+                <input
+                  type="email"
                   value={inviteEmail}
                   onChange={(e) => setInviteEmail(e.target.value)}
                   placeholder="colleague@factory.com"
@@ -420,36 +541,36 @@ export default function SettingsClient({
                   required
                 />
               </div>
-              
+
               <div className="space-y-2">
                 <label className="text-sm font-medium text-slate-700">Role</label>
-                <select 
+                <select
                   value={inviteRole}
-                  onChange={(e) => setInviteRole(e.target.value as "OWNER" | "PRODUCTION_DEPARTMENT" | "MARKETING_DEPARTMENT")}
+                  onChange={(e) => setInviteRole(e.target.value as "OWNER" | "PRODUCTION_DEPARTMENT")}
                   className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-sm"
                 >
                   <option value="PRODUCTION_DEPARTMENT">Production Department</option>
-                  <option value="MARKETING_DEPARTMENT">Marketing Department</option>
+                  <option value="OWNER">Owner</option>
                 </select>
                 <p className="text-xs text-slate-500 mt-1">
-                  {inviteRole === "PRODUCTION_DEPARTMENT" 
-                    ? "Production Department can manage export orders, log progress, and track fabric inventory." 
-                    : "Marketing Department can manage costing, invoices, and orders."}
+                  {inviteRole === "PRODUCTION_DEPARTMENT"
+                    ? "Production Department can manage export orders, log progress, and track fabric inventory."
+                    : "Owners have full access to all features including billing and member management."}
                 </p>
               </div>
-              
+
               <div className="pt-4 flex justify-end gap-3 border-t border-slate-100">
-                <button 
+                <button
                   type="button"
                   onClick={() => setShowInviteModal(false)}
                   className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-medium text-sm transition-colors"
                 >
                   Cancel
                 </button>
-                <button 
+                <button
                   type="submit"
                   disabled={inviting}
-                  className="inline-flex items-center gap-2 px-5 py-2 bg-blue-600 text-white rounded-xl font-semibold hover:bg-blue-700 transition-colors disabled:opacity-50 text-sm shadow-sm"
+                  className="inline-flex items-center gap-2 px-5 py-2 bg-emerald-600 text-white rounded-xl font-bold hover:bg-emerald-700 transition-colors disabled:opacity-50 text-sm shadow-sm"
                 >
                   {inviting && <Loader2 className="h-4 w-4 animate-spin" />}
                   {inviting ? "Sending invitation..." : "Send Invitation"}

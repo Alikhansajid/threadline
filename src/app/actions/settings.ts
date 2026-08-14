@@ -45,6 +45,41 @@ export async function updateOrganization(data: { name: string; location: string;
   }
 }
 
+export async function updateOrgBankDetails(data: {
+  invoicePrefix: string;
+  bankBeneficiaryName: string;
+  bankName: string;
+  bankAccountNo: string;
+  bankSwift: string;
+  bankIban: string;
+}) {
+  const { orgId, organization, role } = await getOrgContextWithRole();
+
+  if (role !== "OWNER") {
+    return { error: "Only the organization owner can update bank settings" };
+  }
+
+  try {
+    await prisma.organization.update({
+      where: { id: organization.id },
+      data: {
+        invoicePrefix: data.invoicePrefix,
+        bankBeneficiaryName: data.bankBeneficiaryName,
+        bankName: data.bankName,
+        bankAccountNo: data.bankAccountNo,
+        bankSwift: data.bankSwift,
+        bankIban: data.bankIban,
+      },
+    });
+
+    revalidatePath("/dashboard/settings");
+    return { success: true };
+  } catch (error: any) {
+    console.error("Update Bank Details Error:", error);
+    return { error: error.message || "Failed to update bank details" };
+  }
+}
+
 export async function removeMember(membershipId: string) {
   const { userId, orgId, organization, role } = await getOrgContextWithRole();
 

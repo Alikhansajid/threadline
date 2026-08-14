@@ -20,6 +20,7 @@ export async function saveCostingSheet(data: any, existingId?: string) {
 
   try {
     let costingSheetId = existingId;
+    let finalSheetNumber = data.sheetNumber || '';
 
     if (existingId) {
       // Update existing
@@ -42,12 +43,12 @@ export async function saveCostingSheet(data: any, existingId?: string) {
         }
       });
       const sequence = (count + 1).toString().padStart(3, "0");
-      const sheetNumber = `CST-${year}-${sequence}`;
+      finalSheetNumber = `CST-${year}-${sequence}`;
 
       const newSheet = await prisma.costingSheet.create({
         data: {
           ...data,
-          sheetNumber,
+          sheetNumber: finalSheetNumber,
           organizationId: organization.id,
         },
       });
@@ -59,7 +60,7 @@ export async function saveCostingSheet(data: any, existingId?: string) {
     await logActivity({
       orgId: organization.id,
       userId,
-      action: existingId ? `updated costing sheet ${data.sheetNumber || ''}` : `created costing sheet ${sheetNumber}`,
+      action: existingId ? `updated costing sheet ${finalSheetNumber}` : `created costing sheet ${finalSheetNumber}`,
     });
 
     return { success: true, costingSheetId };
@@ -116,13 +117,33 @@ export async function convertCostingToInvoice(costingSheetId: string, useDDP: bo
     const sequence = (count + 1).toString().padStart(3, "0");
     const invoiceNumber = `INV-${year}-${sequence}`;
 
+    // Snapshot bank details
+    const bankDetails = {
+      bankBeneficiaryName: organization.bankBeneficiaryName || "",
+      bankName: organization.bankName || "",
+      bankAccountNo: organization.bankAccountNo || "",
+      bankSwift: organization.bankSwift || "",
+      bankIban: organization.bankIban || "",
+    };
+
+    const payload = {
+      items: lineItems,
+      bankDetails: bankDetails,
+      factory: {
+        name: organization.name,
+        address: organization.location || "",
+        phone: "",
+        email: ""
+      }
+    };
+
     const newInvoice = await prisma.invoiceRecord.create({
       data: {
         organizationId: organization.id,
         invoiceNumber,
-        buyerName: costingSheet.customerName,
+        buyerName: costingSheet.customerName || "Customer",
         currency: "USD",
-        lineItems,
+        lineItems: payload as any,
         subtotal: total,
         total: total,
         notes: `FOB: $${costingSheet.fobPriceUSD?.toFixed(2)} | LDP: $${costingSheet.ldpPriceUSD?.toFixed(2)} | DDP: $${costingSheet.ddpPriceUSD?.toFixed(2)}`,

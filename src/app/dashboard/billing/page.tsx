@@ -72,7 +72,7 @@ export default async function BillingPage(props: {
             "use server";
             await createCheckoutSession("monthly");
           }}>
-            <button className="shrink-0 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap">
+            <button className="shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap">
               Add Payment Method
             </button>
           </form>
@@ -287,7 +287,7 @@ export default async function BillingPage(props: {
                   "use server";
                   await createCheckoutSession("yearly");
                 }}>
-                  <button className="w-full py-2.5 px-4 rounded-xl font-bold text-white bg-blue-600 hover:bg-blue-700 active:scale-[0.98] transition-all shadow-md text-sm">
+                  <button className="w-full py-2.5 px-4 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] transition-all shadow-md text-sm text-white font-bold">
                     Subscribe — $999/yr
                   </button>
                 </form>
@@ -309,7 +309,7 @@ export default async function BillingPage(props: {
                   "use server";
                   await createCheckoutSession("yearly");
                 }}>
-                  <button className="w-full py-2.5 px-4 rounded-xl font-bold text-white bg-blue-600 hover:bg-blue-700 active:scale-[0.98] transition-all shadow-md text-sm">
+                  <button className="w-full py-2.5 px-4 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] transition-all shadow-md text-sm text-white font-bold">
                     Reactivate — $999/yr
                   </button>
                 </form>

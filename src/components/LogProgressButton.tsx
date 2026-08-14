@@ -11,9 +11,9 @@ export function LogProgressButton() {
     <>
       <button
         onClick={() => setIsModalOpen(true)}
-        className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-900 text-sm font-semibold hover:bg-slate-50 active:scale-95 transition-all shadow-sm"
+        className="inline-flex items-center space-x-2 px-4 py-2 rounded-lg bg-white border border-zinc-200 text-zinc-900 text-xs font-semibold hover:bg-emerald-50/50 hover:border-emerald-300 active:scale-95 transition-all shadow-xs"
       >
-        <PlusCircle className="h-4 w-4 text-blue-600" />
+        <PlusCircle className="h-3.5 w-3.5 text-emerald-600" />
         <span>Log Progress</span>
       </button>
 

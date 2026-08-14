@@ -21,7 +21,7 @@ export default async function NewInvoicePage({
   const notesParam = typeof params.notes === "string" ? params.notes : "";
 
   const defaultLineItems = styleNameParam
-    ? [{ description: styleNameParam, quantity: qtyParam, unitPrice: priceParam }]
+    ? [{ itemCode: "", description: styleNameParam, quantity: qtyParam, unitPrice: priceParam }]
     : undefined;
 
   // Fetch organization profile and active orders for auto-population dropdown
@@ -63,6 +63,11 @@ export default async function NewInvoicePage({
   const formattedOrg = {
     name: organization.name,
     location: organization.location,
+    bankBeneficiaryName: organization.bankBeneficiaryName,
+    bankName: organization.bankName,
+    bankAccountNo: organization.bankAccountNo,
+    bankSwift: organization.bankSwift,
+    bankIban: organization.bankIban,
   };
 
   return (

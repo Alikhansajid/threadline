@@ -102,7 +102,7 @@ export default function InviteAcceptedPage() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full bg-blue-600 text-white font-semibold py-3 rounded-xl hover:bg-blue-700 transition-colors flex justify-center"
+              className="w-full bg-emerald-600 text-white font-bold py-3 rounded-xl hover:bg-emerald-700 transition-colors flex justify-center shadow-md"
             >
               {isSubmitting ? <Loader2 className="h-5 w-5 animate-spin" /> : "Continue to Dashboard"}
             </button>

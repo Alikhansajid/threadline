@@ -20,9 +20,14 @@ const inter = Inter({
   subsets: ["latin"],
 });
 
-export const metadata = {
+export const metadata: Metadata = {
   title: "Threadline | Fabric & Order Management SaaS",
   description: "B2B Fabric & Order Management for textile factories and buying houses.",
+  icons: {
+    icon: "/favicon.jpeg",
+    shortcut: "/favicon.jpeg",
+    apple: "/favicon.jpeg",
+  },
 };
 
 export default function RootLayout({
@@ -34,7 +39,7 @@ export default function RootLayout({
     <ClerkProvider
       appearance={{
         variables: {
-          colorPrimary: "#2563EB",
+          colorPrimary: "#10B981",
           colorBackground: "#FFFFFF",
         },
       }}
@@ -44,9 +49,9 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} ${inter.variable} h-full antialiased`}
       >
         <head />
-        <body className="min-h-full flex flex-col bg-white text-slate-900">
+        <body className="min-h-full flex flex-col bg-[#FAFAFA] text-zinc-900 font-sans">
           <NextTopLoader
-            color="#2563EB"
+            color="#10B981"
             initialPosition={0.08}
             crawlSpeed={200}
             height={3}

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Plus, Trash, Download, Save, ArrowLeft, Loader2, ArrowRight } from "lucide-react";
 import dynamic from "next/dynamic";
 import { toast } from "react-hot-toast";
-import { createCostingSheet } from "@/app/actions/costing";
+import { saveCostingSheet } from "@/app/actions/costing";
 import { CostingPDF } from "./CostingPDF";
 
 // Dynamically import react-pdf components to avoid hydration/SSR errors
@@ -126,7 +126,7 @@ export default function CostingForm({ organizationName }: CostingFormProps) {
 
     setSubmitting(true);
     try {
-      const res = await createCostingSheet({
+      const res = await saveCostingSheet({
         styleName,
         description,
         quantity,
@@ -144,7 +144,7 @@ export default function CostingForm({ organizationName }: CostingFormProps) {
       });
 
       if (res.success) {
-        setSavedSheetId(res.sheetId);
+        setSavedSheetId(res.costingSheetId || null);
         toast.success("Costing sheet saved successfully!");
       }
     } catch (e: any) {
@@ -224,7 +224,7 @@ export default function CostingForm({ organizationName }: CostingFormProps) {
               <PDFDownloadLink
                 document={<CostingPDF sheet={pdfData} />}
                 fileName={`costing-${styleName.toLowerCase().replace(/\s+/g, "-")}.pdf`}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold shadow-sm transition-all text-sm"
+                className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold shadow-sm transition-all text-sm"
               >
                 {/* @ts-ignore */}
                 {({ loading }) => (

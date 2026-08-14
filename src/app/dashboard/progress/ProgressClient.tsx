@@ -328,7 +328,7 @@ export default function ProgressClient({
               <button 
                 onClick={handleSubmitYield}
                 disabled={submitting}
-                className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 rounded-xl text-white font-semibold transition-colors flex items-center justify-center gap-2 disabled:opacity-50 text-sm shadow-sm"
+                className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 rounded-xl text-white font-bold transition-colors flex items-center justify-center gap-2 disabled:opacity-50 text-sm shadow-sm"
               >
                 {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Confirm & Log"}
               </button>

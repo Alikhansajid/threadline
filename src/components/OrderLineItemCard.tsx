@@ -59,7 +59,7 @@ export function OrderLineItemCard({ orderId, lineItem, stages, readOnly = false 
           {!isCompleted && !readOnly && (
             <button
               onClick={() => setIsModalOpen(true)}
-              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 active:scale-95 transition-all shadow-sm"
+              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 active:scale-95 transition-all shadow-sm"
             >
               <PlusCircle className="h-3.5 w-3.5" />
               <span>Log Progress</span>

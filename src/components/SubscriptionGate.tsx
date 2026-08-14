@@ -46,7 +46,7 @@ export function SubscriptionGate({
             <div className="pt-2">
               <Link
                 href={`/dashboard/billing?reason=${reason || 'trial_expired'}`}
-                className="inline-flex items-center gap-2 bg-blue-600 text-white font-semibold px-6 py-2.5 rounded-lg shadow-sm hover:bg-blue-700 transition-colors"
+                className="inline-flex items-center gap-2 bg-emerald-600 text-white font-bold px-6 py-2.5 rounded-lg shadow-sm hover:bg-emerald-700 transition-colors"
               >
                 <CreditCard className="w-4 h-4" />
                 Go to Billing

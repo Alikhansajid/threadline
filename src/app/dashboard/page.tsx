@@ -18,14 +18,7 @@ export default async function DashboardPage() {
   if (!userId) redirect("/sign-in");
 
   if (!orgId) {
-    const existingMembership = await prisma.orgMembership.findFirst({
-      where: { clerkUserId: userId },
-    });
-    if (existingMembership) {
-      redirect("/onboarding");
-    } else {
-      redirect("/onboarding");
-    }
+    redirect("/onboarding");
   }
 
   const organization = await prisma.organization.findUnique({
@@ -53,7 +46,6 @@ export default async function DashboardPage() {
 
   const isOrderShipped = (order: any) => {
     if (!order.lineItems || order.lineItems.length === 0) return false;
-    // Map orderStages of the order to quickly check if a stage is shipped/final
     const shippedStageIds = new Set(
       order.stages
         .filter((s: any) => s.isFinal || s.name === "SHIPPED")
@@ -96,146 +88,155 @@ export default async function DashboardPage() {
     .slice(0, 5);
 
   return (
-    <div className="space-y-8 max-w-7xl mx-auto w-full">
+    <div className="space-y-8 max-w-7xl mx-auto w-full font-sans">
       {/* Page Header */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-zinc-200 pb-5">
         <div>
-          <h2 className="text-3xl font-bold text-slate-900 tracking-tight">
-            Operational Overview
+          <div className="flex items-center gap-2 mb-1">
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+            </span>
+            <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-emerald-600">
+              OPERATIONAL TELEMETRY
+            </span>
+          </div>
+          <h2 className="text-2xl md:text-3xl font-bold text-zinc-950 tracking-tight">
+            Production Dashboard
           </h2>
-          <p className="text-slate-600 mt-1">
-            Real-time status for {organization.name} production cycle
+          <p className="text-xs text-zinc-500 font-mono mt-0.5">
+            {organization.name} // CYCLE AUDIT ACTIVE
           </p>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3">
           <LogProgressButton />
           <Link
             href="/dashboard/orders/new"
-            className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 active:scale-95 transition-all shadow-sm"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 active:scale-95 transition-all shadow-sm"
           >
-            <Sparkles className="h-4 w-4" />
+            <Sparkles className="h-3.5 w-3.5 text-white" />
             <span>New Order</span>
           </Link>
         </div>
       </div>
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Active Orders */}
-        <div className="glass-panel p-card-padding">
-          <div className="flex justify-between items-start mb-4">
-            <div className="p-2 bg-blue-50 text-blue-600 rounded-lg">
-              <Package className="h-5 w-5" />
+        <div className="bg-white border border-zinc-200 rounded-xl p-5 shadow-xs">
+          <div className="flex justify-between items-start mb-3">
+            <div className="p-2 bg-emerald-50 text-emerald-600 rounded-lg border border-emerald-100">
+              <Package className="h-4 w-4" />
             </div>
-            <span className="bg-emerald-50 text-emerald-600 text-xs px-2.5 py-1 rounded-full font-semibold border border-emerald-100">
-              Active
+            <span className="bg-emerald-50 text-emerald-700 text-[10px] px-2 py-0.5 rounded font-mono font-bold border border-emerald-200">
+              ACTIVE
             </span>
           </div>
-          <h3 className="text-sm font-medium text-slate-500 mb-1">Active Orders</h3>
-          <p className="text-3xl font-bold text-slate-900">{activeOrdersCount}</p>
+          <h3 className="text-xs font-mono text-zinc-500 uppercase tracking-wider mb-1">Active Orders</h3>
+          <p className="text-2xl md:text-3xl font-bold font-mono text-zinc-950">{activeOrdersCount}</p>
         </div>
 
         {/* On-Time Delivery */}
-        <div className="glass-panel p-card-padding">
-          <div className="flex justify-between items-start mb-4">
-            <div className="p-2 bg-blue-50 text-blue-600 rounded-lg">
-              <Clock className="h-5 w-5" />
+        <div className="bg-white border border-zinc-200 rounded-xl p-5 shadow-xs">
+          <div className="flex justify-between items-start mb-3">
+            <div className="p-2 bg-emerald-50 text-emerald-600 rounded-lg border border-emerald-100">
+              <Clock className="h-4 w-4" />
             </div>
-            <span className="bg-emerald-50 text-emerald-600 text-xs px-2.5 py-1 rounded-full font-semibold border border-emerald-100">
+            <span className="bg-emerald-50 text-emerald-700 text-[10px] px-2 py-0.5 rounded font-mono font-bold border border-emerald-200">
               {onTimeRate}
             </span>
           </div>
-          <h3 className="text-sm font-medium text-slate-500 mb-1">On-Time Rate</h3>
-          <p className="text-3xl font-bold text-slate-900">{onTimeRate}</p>
+          <h3 className="text-xs font-mono text-zinc-500 uppercase tracking-wider mb-1">On-Time Rate</h3>
+          <p className="text-2xl md:text-3xl font-bold font-mono text-zinc-950">{onTimeRate}</p>
         </div>
 
         {/* Orders At Risk */}
-        <div className="glass-panel p-card-padding">
-          <div className="flex justify-between items-start mb-4">
-            <div className="p-2 bg-red-50 text-red-500 rounded-lg">
-              <AlertTriangle className="h-5 w-5" />
+        <div className="bg-white border border-zinc-200 rounded-xl p-5 shadow-xs">
+          <div className="flex justify-between items-start mb-3">
+            <div className="p-2 bg-red-50 text-red-500 rounded-lg border border-red-100">
+              <AlertTriangle className="h-4 w-4" />
             </div>
             {overdueOrdersCount > 0 ? (
-              <span className="bg-red-50 text-red-600 text-xs px-2.5 py-1 rounded-full font-semibold border border-red-100">
-                Urgent
+              <span className="bg-red-50 text-red-600 text-[10px] px-2 py-0.5 rounded font-mono font-bold border border-red-200">
+                URGENT
               </span>
             ) : (
-              <span className="bg-emerald-50 text-emerald-600 text-xs px-2.5 py-1 rounded-full font-semibold border border-emerald-100">
-                Good
+              <span className="bg-emerald-50 text-emerald-700 text-[10px] px-2 py-0.5 rounded font-mono font-bold border border-emerald-200">
+                NOMINAL
               </span>
             )}
           </div>
-          <h3 className="text-sm font-medium text-slate-500 mb-1">Orders At Risk</h3>
-          <p className="text-3xl font-bold text-slate-900">{overdueOrdersCount}</p>
+          <h3 className="text-xs font-mono text-zinc-500 uppercase tracking-wider mb-1">Orders At Risk</h3>
+          <p className="text-2xl md:text-3xl font-bold font-mono text-zinc-950">{overdueOrdersCount}</p>
         </div>
 
         {/* Fabric Alerts */}
-        <div className="glass-panel p-card-padding">
-          <div className="flex justify-between items-start mb-4">
-            <div className="p-2 bg-amber-50 text-amber-500 rounded-lg">
-              <AlertTriangle className="h-5 w-5" />
+        <div className="bg-white border border-zinc-200 rounded-xl p-5 shadow-xs">
+          <div className="flex justify-between items-start mb-3">
+            <div className="p-2 bg-amber-50 text-amber-500 rounded-lg border border-amber-100">
+              <AlertTriangle className="h-4 w-4" />
             </div>
-            <span className="bg-amber-50 text-amber-600 text-xs px-2.5 py-1 rounded-full font-semibold border border-amber-100">
-              {lowStockAlerts} Alerts
+            <span className="bg-amber-50 text-amber-700 text-[10px] px-2 py-0.5 rounded font-mono font-bold border border-amber-200">
+              {lowStockAlerts} ALERTS
             </span>
           </div>
-          <h3 className="text-sm font-medium text-slate-500 mb-1">Fabric Alerts</h3>
-          <p className="text-3xl font-bold text-slate-900">{lowStockAlerts}</p>
+          <h3 className="text-xs font-mono text-zinc-500 uppercase tracking-wider mb-1">Fabric Alerts</h3>
+          <p className="text-2xl md:text-3xl font-bold font-mono text-zinc-950">{lowStockAlerts}</p>
         </div>
       </div>
 
       {/* Main Content Area */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         {/* Large Panel: Production Stages Chart */}
-        <div className="xl:col-span-2 glass-panel p-card-padding">
-          <div className="flex justify-between items-center mb-8">
+        <div className="xl:col-span-2 bg-white border border-zinc-200 rounded-xl p-6 shadow-xs">
+          <div className="flex justify-between items-center mb-6 border-b border-zinc-100 pb-4">
             <div>
-              <h3 className="text-lg font-bold text-slate-900">Orders by Production Stage</h3>
-              <p className="text-sm text-slate-500 mt-1">Live breakdown across factory departments</p>
+              <h3 className="text-base font-bold text-zinc-950">Orders by Production Stage</h3>
+              <p className="text-xs text-zinc-500 font-mono mt-0.5">Live distribution across factory floor</p>
             </div>
             <Link
               href="/dashboard/orders"
-              className="flex items-center gap-1.5 text-sm text-blue-600 hover:text-blue-700 font-semibold"
+              className="flex items-center gap-1 text-xs text-emerald-600 hover:text-emerald-700 font-mono font-bold"
             >
-              <span>View Orders</span>
-              <ArrowRight className="h-4 w-4" />
+              <span>VIEW ORDERS</span>
+              <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
 
-          <div className="space-y-6">
-            {/* Confirm & Sourcing (Pre-production) */}
-            <div className="space-y-2">
+          <div className="space-y-5">
+            {/* Pre-Production */}
+            <div className="space-y-1.5">
               <div className="flex justify-between items-end">
-                <span className="text-sm font-medium text-slate-700">Pre-Production / Sourcing</span>
-                <span className="text-xs font-semibold text-slate-700">
+                <span className="text-xs font-medium text-zinc-700">Pre-Production / Sourcing</span>
+                <span className="text-xs font-mono font-semibold text-zinc-800">
                   {preProductionUnits.toLocaleString()} units
                 </span>
               </div>
-              <div className="w-full bg-slate-200 rounded-full h-3 overflow-hidden">
+              <div className="w-full bg-zinc-100 rounded-full h-2.5 overflow-hidden border border-zinc-200">
                 <div
-                  className="bg-slate-400 h-full rounded-full transition-all duration-500"
+                  className="bg-zinc-400 h-full rounded-full transition-all duration-500"
                   style={{ width: `${Math.min(100, Math.max(0, (preProductionUnits / Math.max(totalLineItemQty, 1)) * 100))}%` }}
-                ></div>
+                />
               </div>
             </div>
 
             {/* Dynamic Stages */}
             {stageDistribution.map(({ stage, unitsCurrentlyAt }) => (
-              <div key={stage.id} className="space-y-2">
+              <div key={stage.id} className="space-y-1.5">
                 <div className="flex justify-between items-end">
-                  <span className="text-sm font-medium text-slate-700">{stage.name}</span>
-                  <span className="text-xs font-semibold text-slate-700">
+                  <span className="text-xs font-medium text-zinc-700">{stage.name}</span>
+                  <span className="text-xs font-mono font-semibold text-zinc-800">
                     {unitsCurrentlyAt.toLocaleString()} units
                   </span>
                 </div>
-                <div className="w-full bg-slate-200 rounded-full h-3 overflow-hidden">
+                <div className="w-full bg-zinc-100 rounded-full h-2.5 overflow-hidden border border-zinc-200">
                   <div
                     className="h-full rounded-full transition-all duration-500"
                     style={{
-                      backgroundColor: stage.color || "#2563EB",
+                      backgroundColor: stage.color || "#10B981",
                       width: `${Math.min(100, Math.max(0, (unitsCurrentlyAt / Math.max(totalLineItemQty, 1)) * 100))}%`,
                     }}
-                  ></div>
+                  />
                 </div>
               </div>
             ))}
@@ -243,16 +244,16 @@ export default async function DashboardPage() {
         </div>
 
         {/* Smaller Panel: Urgent Deadlines */}
-        <div className="glass-panel p-card-padding flex flex-col">
-          <div className="mb-6">
-            <h3 className="text-lg font-bold text-slate-900">Urgent Deadlines</h3>
-            <p className="text-sm text-slate-500 mt-1">Critical milestones in next 72 hours</p>
+        <div className="bg-white border border-zinc-200 rounded-xl p-6 shadow-xs flex flex-col">
+          <div className="mb-5 border-b border-zinc-100 pb-3">
+            <h3 className="text-base font-bold text-zinc-950">Urgent Deadlines</h3>
+            <p className="text-xs text-zinc-500 font-mono mt-0.5">Critical dispatch milestones</p>
           </div>
 
-          <div className="space-y-4 flex-grow overflow-y-auto max-h-[360px] pr-1">
+          <div className="space-y-3 flex-grow overflow-y-auto max-h-[360px] pr-1">
             {urgentDeadlines.length === 0 ? (
               <div className="text-center py-8">
-                <p className="text-sm text-slate-500">No active deadlines.</p>
+                <p className="text-xs font-mono text-zinc-400">NO ACTIVE DEADLINES LOGGED.</p>
               </div>
             ) : (
               urgentDeadlines.map((order) => {
@@ -264,25 +265,26 @@ export default async function DashboardPage() {
                   <Link
                     key={order.id}
                     href={`/dashboard/orders/${order.id}`}
-                    className="block bg-white border border-slate-200 p-4 rounded-xl border-l-4 border-l-blue-500 hover:bg-slate-50 transition-colors shadow-sm"
+                    className="block bg-zinc-50 border border-zinc-200 p-3.5 rounded-lg border-l-4 border-l-emerald-500 hover:bg-zinc-100 transition-colors shadow-xs"
                   >
-                    <div className="flex justify-between items-start mb-2">
-                      <span className="font-semibold text-sm text-slate-900 truncate max-w-[120px]">
+                    <div className="flex justify-between items-start mb-1.5">
+                      <span className="font-semibold text-xs text-zinc-900 truncate max-w-[130px]">
                         {order.buyerName}
                       </span>
-                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase border ${isOverdue
-                        ? "bg-red-50 text-red-600 border-red-100"
-                        : diffDays <= 2
-                          ? "bg-amber-50 text-amber-600 border-amber-100"
-                          : "bg-emerald-50 text-emerald-600 border-emerald-100"
-                        }`}>
-                        {isOverdue ? "Overdue" : diffDays <= 2 ? "At Risk" : "On Track"}
+                      <span className={`text-[9px] px-1.5 py-0.5 rounded font-mono font-bold uppercase border ${
+                        isOverdue
+                          ? "bg-red-50 text-red-600 border-red-200"
+                          : diffDays <= 2
+                          ? "bg-amber-50 text-amber-600 border-amber-200"
+                          : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                      }`}>
+                        {isOverdue ? "OVERDUE" : diffDays <= 2 ? "AT RISK" : "NOMINAL"}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between text-xs text-slate-500">
-                      <span>Style: {order.lineItems?.[0]?.styleName?.split(" ")[0] || "N/A"}</span>
-                      <span className={isOverdue ? "text-red-600 font-bold" : "text-slate-600 font-semibold"}>
-                        {isOverdue ? `-${diffDays} Days` : `${diffDays} Days Left`}
+                    <div className="flex items-center justify-between text-[11px] font-mono text-zinc-500">
+                      <span>{order.lineItems?.[0]?.styleName?.split(" ")[0] || "STYLE N/A"}</span>
+                      <span className={isOverdue ? "text-red-600 font-bold" : "text-zinc-700 font-semibold"}>
+                        {isOverdue ? `-${diffDays} DAYS` : `${diffDays} DAYS LEFT`}
                       </span>
                     </div>
                   </Link>

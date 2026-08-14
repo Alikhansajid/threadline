@@ -59,6 +59,11 @@ export default async function EditInvoicePage({
   const formattedOrg = {
     name: organization.name,
     location: organization.location,
+    bankBeneficiaryName: organization.bankBeneficiaryName,
+    bankName: organization.bankName,
+    bankAccountNo: organization.bankAccountNo,
+    bankSwift: organization.bankSwift,
+    bankIban: organization.bankIban,
   };
 
   // Convert Date object to string to avoid serialization issues

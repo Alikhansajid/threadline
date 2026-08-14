@@ -765,7 +765,7 @@ export default function EditOrderClient({ initialOrder, hasProgress }: { initial
         <button
           type="submit"
           disabled={loading}
-          className="w-full py-3.5 rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 transition-all flex items-center justify-center gap-2 shadow-sm text-sm"
+          className="w-full py-3.5 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-emerald-500 disabled:opacity-50 transition-all flex items-center justify-center gap-2 shadow-sm text-sm"
         >
           {loading ? (
             <>
@@ -834,7 +834,7 @@ export default function EditOrderClient({ initialOrder, hasProgress }: { initial
               </button>
               <button
                 onClick={confirmImport}
-                className="flex-1 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-colors"
+                className="flex-1 py-2.5 rounded-lg bg-emerald-600 text-white text-sm font-bold hover:bg-emerald-700 transition-colors"
               >
                 Confirm Import
               </button>

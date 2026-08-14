@@ -61,7 +61,7 @@ export default async function OrdersPage() {
         </div>
         <Link
           href="/dashboard/orders/new"
-          className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-700 active:scale-95 transition-all shadow-sm"
+          className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 active:scale-95 transition-all shadow-sm"
         >
           <Plus className="h-4 w-4" />
           <span>New Order</span>
@@ -80,7 +80,7 @@ export default async function OrdersPage() {
           </p>
           <Link
             href="/dashboard/orders/new"
-            className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-700 transition-all shadow-sm"
+            className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 transition-all shadow-sm"
           >
             <Plus className="h-4 w-4" />
             <span>Create First Order</span>

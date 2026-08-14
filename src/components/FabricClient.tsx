@@ -101,7 +101,7 @@ export default function FabricClient({ initialItems }: { initialItems: FabricIte
         </div>
         <button
           onClick={() => setShowAddForm(!showAddForm)}
-          className="bg-blue-600 text-white px-6 py-3 rounded-xl font-semibold text-sm flex items-center gap-2 hover:bg-blue-700 active:scale-95 transition-all shadow-sm"
+          className="bg-emerald-600 text-white px-6 py-3 rounded-xl font-bold text-sm flex items-center gap-2 hover:bg-emerald-700 active:scale-95 transition-all shadow-sm"
         >
           <Plus className="h-4 w-4" />
           <span>Add Fabric</span>
@@ -166,7 +166,7 @@ export default function FabricClient({ initialItems }: { initialItems: FabricIte
               <button
                 type="submit"
                 disabled={formLoading}
-                className="px-5 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 active:scale-95 disabled:opacity-50 transition-all flex items-center gap-1.5 shadow-sm"
+                className="px-5 py-2 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 active:scale-95 disabled:opacity-50 transition-all flex items-center gap-1.5 shadow-sm"
               >
                 {formLoading ? (
                   <>

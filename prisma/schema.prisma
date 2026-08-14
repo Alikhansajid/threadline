@@ -15,6 +15,15 @@ model Organization {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  // Settings for invoices
+  invoicePrefix       String?
+  invoiceSequence     Int      @default(1)
+  bankBeneficiaryName String?
+  bankName            String?
+  bankAccountNo       String?
+  bankSwift           String?
+  bankIban            String?
+
   memberships    OrgMembership[]
   orders         Order[]
   fabricItems    FabricInventoryItem[]
@@ -340,6 +349,10 @@ model InvoiceRecord {
   poNumber       String?
   orderId        String?
   currency       String   @default("USD")
+  
+  deliveryTerms  String?
+  portOfLoading  String?
+  
   lineItems      Json
   subtotal       Float
   discount       Float    @default(0)
@@ -388,13 +401,28 @@ model CostingSheet {
   perKgAOP        Float    @default(0)
   aopWastage      Float    @default(0)
 
-  // Fabric components (multiple: main body, rib, trim)
-  // Each: { name, consumptionGrams, fabricPkgRate }
-  fabricComponents Json    @default("[]")
+  // Main body measurement components
+  mainBodyComponents  Json  @default("[]")
+  mainBodyWastage     Float @default(0.08)
+
+  // Rib fabric (optional)
+  hasRib              Boolean @default(false)
+  ribFabricName       String?
+  ribGsm              Int?
+  ribYarnComponents   Json   @default("[]")
+  ribKnittingRate     Float  @default(40)
+  ribKnittingWastage  Float  @default(0.025)
+  ribDyeingRate       Float  @default(450)
+  ribDyeingWastage    Float  @default(0.07)
+  ribAOP              Float  @default(0)
+  ribComponents       Json   @default("[]")
+  ribWastage          Float  @default(0.08)
+
+  // Jersey trim (fixed grams input)
+  jerseyTrimGrams     Float  @default(10)
 
   // CMT and processing
   cmtCost         Float    @default(0)
-  rhinestones     Float    @default(0)
   printCost       Float    @default(0)
   embellishmentCost Float  @default(0)
   testingCost     Float    @default(0)

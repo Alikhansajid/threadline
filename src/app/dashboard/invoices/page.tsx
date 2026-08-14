@@ -22,7 +22,7 @@ export default async function InvoicesPage() {
         </div>
         <Link
           href="/dashboard/invoices/new"
-          className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 active:scale-95 transition-all shadow-sm"
+          className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold hover:bg-emerald-700 active:scale-95 transition-all shadow-sm"
         >
           <Plus className="h-4 w-4" />
           <span>New Invoice</span>
@@ -91,7 +91,7 @@ export default async function InvoicesPage() {
                       <td className="py-4 px-6 font-semibold text-slate-900">{invoice.buyerName}</td>
                       <td className="py-4 px-6 text-slate-500">{invoice.poNumber || "—"}</td>
                       <td className="py-4 px-6 font-bold text-slate-900">
-                        {invoice.total.toFixed(2)} {invoice.currency}
+                        {(invoice.total || 0).toFixed(2)} {invoice.currency}
                       </td>
                       <td className="py-4 px-6 text-slate-600">
                         <div className="flex items-center gap-1.5">

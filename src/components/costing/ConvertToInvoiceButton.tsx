@@ -104,7 +104,7 @@ export default function ConvertToInvoiceButton({
                 <button
                   onClick={handleConvert}
                   disabled={isConverting}
-                  className="inline-flex items-center space-x-2 px-5 py-2 rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-700 transition-colors disabled:opacity-50"
+                  className="inline-flex items-center space-x-2 px-5 py-2 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 transition-colors disabled:opacity-50"
                 >
                   {isConverting ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
