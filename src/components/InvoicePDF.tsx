@@ -67,6 +67,7 @@ export function InvoicePDF({ invoice }: { invoice: any }) {
     lineItems = [],
     total,
     discount = 0,
+    discountLabel,
     tax = 0,
     notes,
     paymentTerms,
@@ -83,6 +84,7 @@ export function InvoicePDF({ invoice }: { invoice: any }) {
   } = invoice;
 
   const totalQty = lineItems.reduce((acc: number, item: any) => acc + (item.quantity || 0), 0);
+  const subtotal = invoice.subtotal ?? lineItems.reduce((acc: number, item: any) => acc + ((item.quantity || 0) * (item.unitPrice || 0)), 0);
 
   const formatDate = (d: any) => {
     if (!d) return '—';
@@ -159,32 +161,38 @@ export function InvoicePDF({ invoice }: { invoice: any }) {
           ))}
           
           <View style={styles.totalsRow}>
-            <Text style={styles.tdTotalLabel}>TOTAL</Text>
+            <Text style={styles.tdTotalLabel}>GROSS TOTAL PRICE</Text>
             <Text style={styles.tdTotalQty}>{totalQty}</Text>
             <Text style={styles.tdTotalEmpty}></Text>
-            <Text style={styles.tdTotalAmount}>{(total || 0).toFixed(2)}</Text>
+            <Text style={styles.tdTotalAmount}>{(subtotal || 0).toFixed(2)}</Text>
           </View>
         </View>
 
-        {/* Summary (Discount, Tax) */}
-        {(discount > 0 || tax > 0) && (
-          <View style={styles.summaryBlock}>
-            <View style={styles.summaryTable}>
-              {discount > 0 && (
-                <View style={styles.summaryRow}>
-                  <Text style={styles.summaryLabel}>DISCOUNT:</Text>
-                  <Text style={styles.summaryVal}>-{discount.toFixed(2)} {currency}</Text>
-                </View>
-              )}
-              {tax > 0 && (
-                <View style={styles.summaryRow}>
-                  <Text style={styles.summaryLabel}>TAX:</Text>
-                  <Text style={styles.summaryVal}>{tax.toFixed(2)} {currency}</Text>
-                </View>
-              )}
+        {/* Summary (Subtotal, Discount, Tax, Net Payable Total) */}
+        <View style={styles.summaryBlock}>
+          <View style={styles.summaryTable}>
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>TOTAL PRICE (SUBTOTAL):</Text>
+              <Text style={styles.summaryVal}>{(subtotal || 0).toFixed(2)} {currency}</Text>
+            </View>
+            {discount > 0 && (
+              <View style={styles.summaryRow}>
+                <Text style={styles.summaryLabel}>{discountLabel || "DISCOUNT:"}</Text>
+                <Text style={styles.summaryVal}>-{discount.toFixed(2)} {currency}</Text>
+              </View>
+            )}
+            {tax > 0 && (
+              <View style={styles.summaryRow}>
+                <Text style={styles.summaryLabel}>TAX:</Text>
+                <Text style={styles.summaryVal}>+{(tax || 0).toFixed(2)} {currency}</Text>
+              </View>
+            )}
+            <View style={[styles.summaryRow, { borderTopWidth: 1, borderTopColor: "#000", paddingTop: 3, marginTop: 2 }]}>
+              <Text style={[styles.summaryLabel, { fontWeight: "bold" }]}>NET PAYABLE TOTAL:</Text>
+              <Text style={[styles.summaryVal, { fontWeight: "bold" }]}>{(total || 0).toFixed(2)} {currency}</Text>
             </View>
           </View>
-        )}
+        </View>
 
         {/* Bank & Footer */}
         <View style={styles.footer}>

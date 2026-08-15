@@ -25,6 +25,7 @@ import {
 import { useState, useEffect } from "react";
 import { HoodiePhotoScroll, STAGES as PHOTO_STAGES } from "@/components/HoodiePhotoScroll";
 import { SmoothScrollProvider } from "@/components/SmoothScrollProvider";
+import { ProcessMarquee } from "@/components/ProcessMarquee";
 
 // ─── Spring config ───
 const spring = { type: "spring" as const, stiffness: 260, damping: 20 };
@@ -571,48 +572,8 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* ─── STAGE RAIL ─── */}
-        <section className="py-16 bg-zinc-950 border-y border-zinc-800">
-          <div className="max-w-6xl mx-auto px-5">
-            <motion.div
-              initial={{ opacity: 0 }}
-              whileInView={{ opacity: 1 }}
-              viewport={{ once: true, amount: 0.4 }}
-              className="text-center mb-10"
-            >
-              <h2 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">Built for every garment type.</h2>
-              <p className="text-zinc-500 text-sm mt-2">Fully customizable — add or remove stages for your factory.</p>
-            </motion.div>
-
-            <motion.div
-              variants={{ hidden: { opacity: 0 }, show: { opacity: 1, transition: { staggerChildren: 0.06 } } }}
-              initial="hidden"
-              whileInView="show"
-              viewport={{ once: true, amount: 0.5 }}
-              className="flex flex-wrap justify-center items-center gap-3"
-            >
-              {PHOTO_STAGES.map((s, i) => (
-                <div key={i} className="flex items-center gap-2">
-                  <motion.div
-                    variants={{ hidden: { opacity: 0, y: 12 }, show: { opacity: 1, y: 0 } }}
-                    onClick={() => setActiveStage(i)}
-                    className={`flex items-center gap-2 px-3.5 py-2 rounded-lg border text-xs font-mono cursor-pointer transition-all ${
-                      activeStage === i
-                        ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300 font-bold"
-                        : i < activeStage
-                        ? "bg-zinc-800 border-zinc-700 text-zinc-400"
-                        : "bg-zinc-900 border-zinc-800 text-zinc-600"
-                    }`}
-                  >
-                    <span className="text-emerald-400">{s.id}</span>
-                    <span>{s.name}</span>
-                  </motion.div>
-                  {i < PHOTO_STAGES.length - 1 && <ArrowRight className="w-3 h-3 text-zinc-700 shrink-0" />}
-                </div>
-              ))}
-            </motion.div>
-          </div>
-        </section>
+        {/* ─── PROCESS MARQUEE ─── */}
+        <ProcessMarquee />
 
         {/* ─── FOR BUYERS ─── */}
         <section id="for-buyers" className="py-24 bg-[#FAFAFA]">

@@ -116,7 +116,10 @@ export default function InvoiceForm({
   // Notes & terms
   const [notes, setNotes] = useState(initialInvoice?.notes || defaultNotes);
   const [paymentTerms, setPaymentTerms] = useState(initialInvoice?.paymentTerms || "50% Advance, 50% CAD");
-  const [discount, setDiscount] = useState<number>(initialInvoice?.discount || 0);
+  const [discountType, setDiscountType] = useState<"PERCENT" | "FIXED">("PERCENT");
+  const [discountValue, setDiscountValue] = useState<number>(
+    initialInvoice?.discount ? Number(initialInvoice.discount) : 0
+  );
   const [tax, setTax] = useState<number>(initialInvoice?.tax || 0);
 
   // Auto-fill form when linked order changes
@@ -157,6 +160,12 @@ export default function InvoiceForm({
   };
 
   const subtotal = lineItems.reduce((sum, item) => sum + (item.quantity * item.unitPrice || 0), 0);
+  const discount = discountType === "PERCENT"
+    ? Number(((subtotal * (discountValue || 0)) / 100).toFixed(2))
+    : Number(discountValue || 0);
+  const discountLabel = discountType === "PERCENT" && discountValue > 0
+    ? `DISCOUNT (${discountValue}%):`
+    : "DISCOUNT:";
   const total = Math.max(0, subtotal - discount + tax);
 
   const handleSave = async () => {
@@ -224,6 +233,7 @@ export default function InvoiceForm({
     lineItems,
     subtotal,
     discount,
+    discountLabel,
     tax,
     total,
     notes,
@@ -449,9 +459,49 @@ export default function InvoiceForm({
                 <span className="font-semibold">{subtotal.toFixed(2)} {currency}</span>
               </div>
               <div className="flex justify-between items-center text-xs text-slate-600">
-                <span>Discount ({currency}):</span>
-                <input type="number" value={discount} min={0} step={1} onChange={(e) => setDiscount(parseFloat(e.target.value) || 0)} className="w-24 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-right focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                <div className="flex items-center gap-1.5">
+                  <span>Discount:</span>
+                  <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-100 text-[10px]">
+                    <button
+                      type="button"
+                      onClick={() => setDiscountType("PERCENT")}
+                      className={`px-2 py-0.5 rounded-md font-bold transition-all ${
+                        discountType === "PERCENT" ? "bg-emerald-600 text-white shadow-xs" : "text-slate-500 hover:text-slate-800"
+                      }`}
+                    >
+                      %
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDiscountType("FIXED")}
+                      className={`px-2 py-0.5 rounded-md font-bold transition-all ${
+                        discountType === "FIXED" ? "bg-emerald-600 text-white shadow-xs" : "text-slate-500 hover:text-slate-800"
+                      }`}
+                    >
+                      {currency}
+                    </button>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    value={discountValue}
+                    min={0}
+                    max={discountType === "PERCENT" ? 100 : undefined}
+                    step={discountType === "PERCENT" ? 0.5 : 1}
+                    onChange={(e) => setDiscountValue(parseFloat(e.target.value) || 0)}
+                    className="w-20 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-right font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                  <span className="text-[11px] font-bold text-slate-500 w-6 text-left">
+                    {discountType === "PERCENT" ? "%" : currency}
+                  </span>
+                </div>
               </div>
+              {discountType === "PERCENT" && discountValue > 0 && (
+                <div className="text-[10px] text-emerald-600 text-right font-semibold -mt-1.5 pr-7">
+                  (-{discount.toFixed(2)} {currency})
+                </div>
+              )}
               <div className="flex justify-between items-center text-xs text-slate-600">
                 <span>Tax ({currency}):</span>
                 <input type="number" value={tax} min={0} step={1} onChange={(e) => setTax(parseFloat(e.target.value) || 0)} className="w-24 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-right focus:outline-none focus:ring-2 focus:ring-blue-500" />
@@ -565,35 +615,41 @@ export default function InvoiceForm({
                       <td className="py-3 px-3 text-right font-semibold text-slate-900">{(item.quantity * item.unitPrice).toFixed(2)}</td>
                     </tr>
                   ))}
-                  {/* Totals Row */}
+                  {/* Gross Subtotal Row */}
                   <tr className="bg-slate-50 border-t-2 border-slate-300 font-bold">
-                    <td colSpan={2} className="py-3 px-3 border-r border-slate-300 text-right uppercase">TOTAL</td>
-                    <td className="py-3 px-3 border-r border-slate-300 text-center">{lineItems.reduce((sum, item) => sum + (item.quantity || 0), 0)}</td>
-                    <td className="py-3 px-3 border-r border-slate-300"></td>
-                    <td className="py-3 px-3 text-right text-base text-slate-900">{total.toFixed(2)}</td>
+                    <td colSpan={2} className="py-2.5 px-3 border-r border-slate-300 text-right uppercase">GROSS TOTAL PRICE</td>
+                    <td className="py-2.5 px-3 border-r border-slate-300 text-center">{lineItems.reduce((sum, item) => sum + (item.quantity || 0), 0)}</td>
+                    <td className="py-2.5 px-3 border-r border-slate-300"></td>
+                    <td className="py-2.5 px-3 text-right text-slate-900">{subtotal.toFixed(2)}</td>
                   </tr>
                 </tbody>
               </table>
               
-              {/* Additional totals (Discount, Tax) if they exist */}
-              {(discount > 0 || tax > 0) && (
-                <div className="flex justify-end mt-2">
-                  <div className="w-64 border border-slate-300 rounded-sm">
-                    {discount > 0 && (
-                      <div className="flex justify-between p-2 border-b border-slate-200">
-                        <span className="font-bold">DISCOUNT:</span>
-                        <span>-{discount.toFixed(2)} {currency}</span>
-                      </div>
-                    )}
-                    {tax > 0 && (
-                      <div className="flex justify-between p-2">
-                        <span className="font-bold">TAX:</span>
-                        <span>{tax.toFixed(2)} {currency}</span>
-                      </div>
-                    )}
+              {/* Summary Breakdown (Total Price, Discount, Tax, Net Payable Total) */}
+              <div className="flex justify-end mt-3">
+                <div className="w-72 border border-slate-300 rounded-lg overflow-hidden bg-slate-50 text-xs shadow-xs">
+                  <div className="flex justify-between p-2.5 border-b border-slate-200">
+                    <span className="font-bold text-slate-700">TOTAL PRICE (SUBTOTAL):</span>
+                    <span className="font-semibold text-slate-900">{subtotal.toFixed(2)} {currency}</span>
+                  </div>
+                  {discount > 0 && (
+                    <div className="flex justify-between p-2.5 border-b border-slate-200 text-emerald-700">
+                      <span className="font-bold">{discountLabel}</span>
+                      <span className="font-semibold">-{discount.toFixed(2)} {currency}</span>
+                    </div>
+                  )}
+                  {tax > 0 && (
+                    <div className="flex justify-between p-2.5 border-b border-slate-200">
+                      <span className="font-bold text-slate-700">TAX:</span>
+                      <span className="font-semibold">+{tax.toFixed(2)} {currency}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between p-2.5 bg-slate-900 text-white font-bold text-sm">
+                    <span>NET PAYABLE TOTAL:</span>
+                    <span>{total.toFixed(2)} {currency}</span>
                   </div>
                 </div>
-              )}
+              </div>
             </div>
 
             {/* Bank Details & Footer */}

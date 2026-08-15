@@ -35,6 +35,9 @@ export function HoodiePhotoScroll() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imagesRef = useRef<HTMLImageElement[]>([]);
   const loadedSetRef = useRef<Set<number>>(new Set());
+  const dimensionsRef = useRef({ cssW: 0, cssH: 0, dpr: 1 });
+  const currentFrameRef = useRef<number>(0);
+
   const [currentStageIndex, setCurrentStageIndex] = useState(0);
   const [progressPct, setProgressPct] = useState(0);
   const [coords, setCoords] = useState({ x: 412.08, y: 891.44 });
@@ -52,19 +55,13 @@ export function HoodiePhotoScroll() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const dpr = window.devicePixelRatio || 1;
-    const rect = canvas.getBoundingClientRect();
-    const cssW = rect.width || window.innerWidth;
-    const cssH = rect.height || window.innerHeight;
-
-    canvas.width = cssW * dpr;
-    canvas.height = cssH * dpr;
-    ctx.scale(dpr, dpr);
+    const { cssW, cssH, dpr } = dimensionsRef.current;
+    if (cssW === 0 || cssH === 0) return;
 
     ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
-    ctx.clearRect(0, 0, cssW, cssH);
 
     let frameToDraw: HTMLImageElement | null = null;
 
@@ -74,8 +71,8 @@ export function HoodiePhotoScroll() {
       // Find nearest loaded frame
       let nearest = -1;
       for (let d = 1; d < TOTAL_FRAMES; d++) {
-        if (loadedSetRef.current.has(index - d)) { nearest = index - d; break; }
-        if (loadedSetRef.current.has(index + d)) { nearest = index + d; break; }
+        if (index - d >= 0 && loadedSetRef.current.has(index - d)) { nearest = index - d; break; }
+        if (index + d < TOTAL_FRAMES && loadedSetRef.current.has(index + d)) { nearest = index + d; break; }
       }
       if (nearest >= 0) {
         frameToDraw = imagesRef.current[nearest];
@@ -83,19 +80,21 @@ export function HoodiePhotoScroll() {
     }
 
     if (frameToDraw && frameToDraw.naturalWidth > 0) {
+      ctx.clearRect(0, 0, cssW, cssH);
       const imgW = frameToDraw.naturalWidth;
       const imgH = frameToDraw.naturalHeight;
       const hRatio = cssW / imgW;
       const vRatio = cssH / imgH;
       const ratio = Math.max(hRatio, vRatio);
-      const drawW = imgW * ratio;
-      const drawH = imgH * ratio;
-      const drawX = (cssW - drawW) / 2;
-      const drawY = (cssH - drawH) / 2;
+      
+      const drawW = Math.round(imgW * ratio);
+      const drawH = Math.round(imgH * ratio);
+      const drawX = Math.round((cssW - drawW) / 2);
+      const drawY = Math.round((cssH - drawH) / 2);
 
       ctx.drawImage(frameToDraw, drawX, drawY, drawW, drawH);
     } else {
-      // Dark HUD Fallback Canvas
+      ctx.clearRect(0, 0, cssW, cssH);
       const grad = ctx.createLinearGradient(0, 0, 0, cssH);
       grad.addColorStop(0, "#09090B");
       grad.addColorStop(1, "#18181B");
@@ -111,7 +110,22 @@ export function HoodiePhotoScroll() {
     ctx.restore();
   }, []);
 
-  // Preload frames
+  const resizeCanvas = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const cssW = Math.max(1, Math.floor(rect.width || window.innerWidth));
+    const cssH = Math.max(1, Math.floor(rect.height || window.innerHeight));
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+
+    canvas.width = Math.floor(cssW * dpr);
+    canvas.height = Math.floor(cssH * dpr);
+    dimensionsRef.current = { cssW, cssH, dpr };
+
+    renderFrame(currentFrameRef.current);
+  }, [renderFrame]);
+
+  // Preload frames and handle resize observer
   useEffect(() => {
     const images: HTMLImageElement[] = [];
     for (let i = 0; i < TOTAL_FRAMES; i++) {
@@ -127,19 +141,31 @@ export function HoodiePhotoScroll() {
     }
     imagesRef.current = images;
 
-    // Canvas resize listener
-    const handleResize = () => {
-      const current = Math.min(TOTAL_FRAMES - 1, Math.max(0, Math.floor(rawFrameIndex.get())));
-      renderFrame(current);
+    resizeCanvas();
+
+    const canvas = canvasRef.current;
+    let resizeObserver: ResizeObserver | null = null;
+    if (canvas && canvas.parentElement) {
+      resizeObserver = new ResizeObserver(() => {
+        resizeCanvas();
+      });
+      resizeObserver.observe(canvas.parentElement);
+    }
+
+    window.addEventListener("resize", resizeCanvas);
+    return () => {
+      window.removeEventListener("resize", resizeCanvas);
+      if (resizeObserver) resizeObserver.disconnect();
     };
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
-  }, [renderFrame, rawFrameIndex]);
+  }, [renderFrame, resizeCanvas]);
 
   // Subscribe to scroll transform
   useEffect(() => {
+    let animFrameId: number | null = null;
+
     const unsubscribe = rawFrameIndex.on("change", (latest) => {
       const frameIdx = Math.min(TOTAL_FRAMES - 1, Math.max(0, Math.floor(latest)));
+      currentFrameRef.current = frameIdx;
       const pct = Math.round((frameIdx / (TOTAL_FRAMES - 1)) * 100);
       const stageIdx = Math.min(STAGES.length - 1, Math.floor((frameIdx / TOTAL_FRAMES) * STAGES.length));
 
@@ -150,9 +176,16 @@ export function HoodiePhotoScroll() {
         y: Number((850 + Math.cos(frameIdx * 0.05) * 60).toFixed(2)),
       });
 
-      requestAnimationFrame(() => renderFrame(frameIdx));
+      if (animFrameId !== null) cancelAnimationFrame(animFrameId);
+      animFrameId = requestAnimationFrame(() => {
+        renderFrame(frameIdx);
+      });
     });
-    return () => unsubscribe();
+
+    return () => {
+      unsubscribe();
+      if (animFrameId !== null) cancelAnimationFrame(animFrameId);
+    };
   }, [rawFrameIndex, renderFrame]);
 
   const activeStage = STAGES[currentStageIndex] || STAGES[0];

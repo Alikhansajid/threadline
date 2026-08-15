@@ -1,14 +1,35 @@
 "use client";
 
-import { useState } from "react";
-import { Building2, MapPin, ChevronDown, ChevronUp, Clock } from "lucide-react";
+import { useState, useEffect } from "react";
+import { Building2, MapPin, ChevronDown, ChevronUp, Clock, RefreshCw } from "lucide-react";
+import { relativeTime } from "@/lib/relativeTime";
+import { recordBuyerView } from "@/app/actions/recordBuyerView";
 
 export default function BuyerPortalClient({ groupedByOrg }: { groupedByOrg: any }) {
   const [expandedOrders, setExpandedOrders] = useState<{ [orderId: string]: boolean }>({});
+  const [, setTick] = useState(0);
 
   const toggleExpand = (orderId: string) => {
     setExpandedOrders((prev) => ({ ...prev, [orderId]: !prev[orderId] }));
   };
+
+  // Record buyer views on mount (once per page load)
+  useEffect(() => {
+    const allOrderIds: string[] = [];
+    for (const { items } of Object.values(groupedByOrg) as any[]) {
+      for (const { order } of items) {
+        allOrderIds.push(order.id);
+      }
+    }
+    // Fire-and-forget view recording for each order
+    allOrderIds.forEach((id) => recordBuyerView(id));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Refresh relative time display every 60 seconds
+  useEffect(() => {
+    const interval = setInterval(() => setTick((t) => t + 1), 60_000);
+    return () => clearInterval(interval);
+  }, []);
 
   return (
     <div className="space-y-8 font-sans">
@@ -107,6 +128,12 @@ export default function BuyerPortalClient({ groupedByOrg }: { groupedByOrg: any 
                           style={{ width: `${percentComplete}%` }}
                         />
                       </div>
+                    </div>
+
+                    {/* Last Updated Indicator */}
+                    <div className="flex items-center gap-1.5 text-[11px] text-zinc-400 font-mono">
+                      <RefreshCw className="h-3 w-3 text-emerald-500" />
+                      <span>Last updated: <span className="text-zinc-600 font-semibold">{relativeTime(order.updatedAt)}</span></span>
                     </div>
 
                     {/* Expand Toggle Button */}

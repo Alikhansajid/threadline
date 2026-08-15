@@ -169,6 +169,8 @@ model Order {
   createdAt            DateTime   @default(now())
   updatedAt            DateTime   @updatedAt
   deletedAt            DateTime?
+  buyerViewCount       Int        @default(0)
+  lastBuyerViewAt      DateTime?
 
   organization   Organization       @relation(fields: [organizationId], references: [id])
   createdBy      User?              @relation(fields: [createdByUserId], references: [clerkUserId])

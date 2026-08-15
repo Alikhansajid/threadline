@@ -46,10 +46,11 @@ export default function RootLayout({
     >
       <html
         lang="en"
+        suppressHydrationWarning
         className={`${geistSans.variable} ${geistMono.variable} ${inter.variable} h-full antialiased`}
       >
         <head />
-        <body className="min-h-full flex flex-col bg-[#FAFAFA] text-zinc-900 font-sans">
+        <body suppressHydrationWarning className="min-h-full flex flex-col bg-[#FAFAFA] text-zinc-900 font-sans">
           <NextTopLoader
             color="#10B981"
             initialPosition={0.08}

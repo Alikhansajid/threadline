@@ -75,8 +75,8 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
   const [activeTab, setActiveTab] = useState(0);
 
   // CURRENCY SETTINGS
-  const [baseCurrency, setBaseCurrency] = useState(initialData?.baseCurrency || "USD");
-  const [targetCurrency, setTargetCurrency] = useState(initialData?.targetCurrency || "PKR");
+  const [baseCurrency, setBaseCurrency] = useState(initialData?.baseCurrency || "PKR");
+  const [targetCurrency, setTargetCurrency] = useState(initialData?.targetCurrency || "USD");
   const [conversionRate, setConversionRate] = useState<string>(initialData?.conversionRate?.toString() || "");
   const [fetchingRate, setFetchingRate] = useState(false);
 

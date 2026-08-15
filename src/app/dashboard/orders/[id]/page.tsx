@@ -9,7 +9,10 @@ import {
   Package,
   TrendingUp,
   Pencil,
+  Eye,
+  RefreshCw,
 } from "lucide-react";
+import { relativeTime } from "@/lib/relativeTime";
 import { getOrgContextWithRole } from "@/lib/auth-helpers";
 import { getBuyerAccessForOrder } from "@/app/actions/buyer";
 import { BuyerPortalSection } from "./BuyerPortalSection";
@@ -100,8 +103,12 @@ export default async function OrderDetailPage({
             <h2 className="text-3xl font-bold text-slate-900 tracking-tight">
               Client: {order.buyerName}
             </h2>
-            <p className="text-slate-500 mt-1">
+            <p className="text-slate-500 mt-1 flex items-center gap-3">
               PO Number: <span className="text-blue-600 font-bold">{order.poNumber || "N/A"}</span>
+              <span className="flex items-center gap-1 text-xs text-slate-400 font-mono">
+                <RefreshCw className="h-3 w-3 text-emerald-500" />
+                Last updated: <span className="text-slate-600 font-semibold">{relativeTime(order.updatedAt)}</span>
+              </span>
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -125,7 +132,7 @@ export default async function OrderDetailPage({
       )}
 
       {/* Bento Stats Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
         {/* Completion */}
         <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm flex flex-col justify-between">
           <div className="flex justify-between items-start mb-4">
@@ -179,6 +186,29 @@ export default async function OrderDetailPage({
             <p className="text-slate-500 text-xs font-semibold uppercase tracking-wider mb-1">Total Order Units</p>
             <h3 className="text-2xl font-bold text-slate-900">{totalOrderQty.toLocaleString()}</h3>
             <p className="text-[10px] text-slate-400 mt-2">Across {order.lineItems.length} styles</p>
+          </div>
+        </div>
+
+        {/* Buyer Views */}
+        <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm flex flex-col justify-between">
+          <div className="flex justify-between items-start mb-4">
+            <span className="p-2 rounded-lg bg-violet-50 text-violet-600">
+              <Eye className="h-5 w-5" />
+            </span>
+            {order.buyerViewCount > 0 && (
+              <span className="text-[10px] px-2 py-0.5 rounded-full font-bold uppercase border bg-emerald-50 text-emerald-600 border-emerald-100">
+                Active
+              </span>
+            )}
+          </div>
+          <div>
+            <p className="text-slate-500 text-xs font-semibold uppercase tracking-wider mb-1">Buyer Views</p>
+            <h3 className="text-2xl font-bold text-slate-900">{order.buyerViewCount}</h3>
+            <p className="text-[10px] text-slate-400 mt-2">
+              {order.lastBuyerViewAt
+                ? `Last viewed: ${relativeTime(order.lastBuyerViewAt)}`
+                : "Not viewed yet"}
+            </p>
           </div>
         </div>
       </div>

@@ -8,7 +8,10 @@ import {
   Clock,
   AlertTriangle,
   CheckCircle2,
+  Eye,
+  RefreshCw,
 } from "lucide-react";
+import { relativeTime } from "@/lib/relativeTime";
 
 export default async function OrdersPage() {
   const { userId, orgId } = await auth();
@@ -98,6 +101,7 @@ export default async function OrdersPage() {
                   <th className="px-6 py-5 font-semibold text-slate-500 uppercase tracking-wider text-xs">Total Qty</th>
                   <th className="px-6 py-5 font-semibold text-slate-500 uppercase tracking-wider text-xs">Completion</th>
                   <th className="px-6 py-5 font-semibold text-slate-500 uppercase tracking-wider text-xs">Deadline</th>
+                  <th className="px-6 py-5 font-semibold text-slate-500 uppercase tracking-wider text-xs">Last Updated</th>
                   <th className="px-6 py-5 font-semibold text-slate-500 uppercase tracking-wider text-xs text-right">Status</th>
                 </tr>
               </thead>
@@ -124,9 +128,15 @@ export default async function OrdersPage() {
                       key={order.id}
                       className="hover:bg-slate-50 transition-colors group cursor-pointer"
                     >
-                      <td className="px-6 py-6 font-bold text-slate-900">
+                      <td className="px-6 py-6">
                         <Link href={`/dashboard/orders/${order.id}`} className="block">
-                          {order.buyerName}
+                          <div className="font-bold text-slate-900">{order.buyerName}</div>
+                          {order.buyerViewCount > 0 && (
+                            <div className="flex items-center gap-1 mt-1 text-[10px] text-emerald-600 font-mono">
+                              <Eye className="h-3 w-3" />
+                              <span>{order.buyerViewCount} buyer view{order.buyerViewCount !== 1 ? 's' : ''}</span>
+                            </div>
+                          )}
                         </Link>
                       </td>
                       <td className="px-6 py-6 text-slate-600">
@@ -177,6 +187,14 @@ export default async function OrdersPage() {
                                 year: "numeric",
                               })}
                             </span>
+                          </span>
+                        </Link>
+                      </td>
+                      <td className="px-6 py-6">
+                        <Link href={`/dashboard/orders/${order.id}`} className="block">
+                          <span className="flex items-center gap-1.5 text-xs text-slate-500">
+                            <RefreshCw className="h-3 w-3 text-emerald-500" />
+                            {relativeTime(order.updatedAt)}
                           </span>
                         </Link>
                       </td>
