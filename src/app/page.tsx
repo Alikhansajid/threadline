@@ -26,6 +26,7 @@ import { useState, useEffect } from "react";
 import { HoodiePhotoScroll, STAGES as PHOTO_STAGES } from "@/components/HoodiePhotoScroll";
 import { SmoothScrollProvider } from "@/components/SmoothScrollProvider";
 import { ProcessMarquee } from "@/components/ProcessMarquee";
+import { TrustedFactoriesSlideshow } from "@/components/TrustedFactoriesSlideshow";
 
 // ─── Spring config ───
 const spring = { type: "spring" as const, stiffness: 260, damping: 20 };
@@ -640,40 +641,8 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* ─── TESTIMONIALS ─── */}
-        <section className="py-24 bg-white border-y border-zinc-200">
-          <div className="max-w-6xl mx-auto px-5">
-            <motion.div
-              initial={{ opacity: 0, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.3 }}
-              className="text-center mb-12"
-            >
-              <p className="font-mono text-[11px] text-zinc-400 uppercase tracking-widest mb-3">Social Proof</p>
-              <h2 className="text-3xl sm:text-4xl font-bold text-zinc-950 tracking-tight">Trusted by factories worldwide.</h2>
-            </motion.div>
-            <div className="grid md:grid-cols-3 gap-5">
-              <TestiCard
-                quote="WhatsApp messages dropped to zero. The buyer portal does the communicating for us."
-                name="Production Manager"
-                role="Global Garments"
-                delay={0}
-              />
-              <TestiCard
-                quote="Live view of all my export orders. The best visibility tool I've seen in the apparel sector."
-                name="US Sourcing Manager"
-                role="Retail Brand"
-                delay={0.08}
-              />
-              <TestiCard
-                quote="The costing tool paid for itself in week one. Excellent software for garment manufacturers."
-                name="Factory Owner"
-                role="Apparel Export Co."
-                delay={0.16}
-              />
-            </div>
-          </div>
-        </section>
+        {/* ─── TRUSTED FACTORIES SLIDESHOW ─── */}
+        <TrustedFactoriesSlideshow />
 
         {/* ─── PRICING ─── */}
         <section id="pricing" className="py-24 bg-[#FAFAFA]">

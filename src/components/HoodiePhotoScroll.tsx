@@ -191,7 +191,7 @@ export function HoodiePhotoScroll() {
   const activeStage = STAGES[currentStageIndex] || STAGES[0];
 
   return (
-    <section ref={containerRef} className="relative h-[450vh] bg-[#09090B] text-zinc-100 selection:bg-emerald-500 selection:text-black">
+    <section ref={containerRef} className="relative h-[585vh] bg-[#09090B] text-zinc-100 selection:bg-emerald-500 selection:text-black">
       {/* Viewport SVG Film Grain Overlay */}
       <div
         className="fixed inset-0 pointer-events-none z-40 opacity-[0.025] mix-blend-overlay"
