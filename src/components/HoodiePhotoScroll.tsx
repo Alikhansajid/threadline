@@ -28,6 +28,8 @@ export const STAGES: StageData[] = [
 
 const TOTAL_FRAMES = 240;
 const FRAME_PATH = (i: number) =>
+  `/sequence/ezgif-frame-${String(i + 1).padStart(3, "0")}.webp`;
+const FRAME_FALLBACK = (i: number) =>
   `/sequence/ezgif-frame-${String(i + 1).padStart(3, "0")}.jpg`;
 
 export function HoodiePhotoScroll() {
@@ -68,7 +70,7 @@ export function HoodiePhotoScroll() {
     if (imagesRef.current[index] && loadedSetRef.current.has(index)) {
       frameToDraw = imagesRef.current[index];
     } else {
-      // Find nearest loaded frame
+      // Find nearest loaded frame for instant zero-stutter playback
       let nearest = -1;
       for (let d = 1; d < TOTAL_FRAMES; d++) {
         if (index - d >= 0 && loadedSetRef.current.has(index - d)) { nearest = index - d; break; }
@@ -125,23 +127,43 @@ export function HoodiePhotoScroll() {
     renderFrame(currentFrameRef.current);
   }, [renderFrame]);
 
-  // Preload frames and handle resize observer
+  // 2-Phase Progressive Preloader:
+  // Phase 1: High-priority keyframes (every 3rd frame) for instant interaction
+  // Phase 2: Asynchronously load remaining intermediate frames
   useEffect(() => {
-    const images: HTMLImageElement[] = [];
-    for (let i = 0; i < TOTAL_FRAMES; i++) {
+    const images: HTMLImageElement[] = new Array(TOTAL_FRAMES);
+
+    const loadSingleFrame = (i: number) => {
+      if (images[i]) return;
       const img = new Image();
       img.src = FRAME_PATH(i);
       img.onload = () => {
         loadedSetRef.current.add(i);
-        if (i === 0) {
-          renderFrame(0);
+        if (i === 0 || currentFrameRef.current === i) {
+          renderFrame(i);
         }
       };
-      images.push(img);
+      img.onerror = () => {
+        // Fallback to JPG if webp fails
+        img.src = FRAME_FALLBACK(i);
+      };
+      images[i] = img;
+    };
+
+    // Phase 1: Keyframes (0, 3, 6, 9... ~80 frames)
+    const KEYFRAME_STEP = 3;
+    for (let i = 0; i < TOTAL_FRAMES; i += KEYFRAME_STEP) {
+      loadSingleFrame(i);
     }
     imagesRef.current = images;
-
     resizeCanvas();
+
+    // Phase 2: Load remaining frames in background after keyframes start
+    const timer = setTimeout(() => {
+      for (let i = 0; i < TOTAL_FRAMES; i++) {
+        loadSingleFrame(i);
+      }
+    }, 150);
 
     const canvas = canvasRef.current;
     let resizeObserver: ResizeObserver | null = null;
@@ -154,6 +176,7 @@ export function HoodiePhotoScroll() {
 
     window.addEventListener("resize", resizeCanvas);
     return () => {
+      clearTimeout(timer);
       window.removeEventListener("resize", resizeCanvas);
       if (resizeObserver) resizeObserver.disconnect();
     };
