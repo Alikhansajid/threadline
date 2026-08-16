@@ -9,9 +9,6 @@ import { SubscriptionProvider } from "@/components/SubscriptionContext";
 import { SubscriptionGate } from "@/components/SubscriptionGate";
 import { MobileSidebar } from "@/components/MobileSidebar";
 import { WorkspaceSwitcher } from "@/components/WorkspaceSwitcher";
-import dynamic from "next/dynamic";
-
-const AIAssistant = dynamic(() => import("@/components/AIAssistant"));
 
 export default async function DashboardLayout({
   children,
@@ -200,8 +197,6 @@ export default async function DashboardLayout({
           </SubscriptionGate>
         </SubscriptionProvider>
       </main>
-
-      <AIAssistant />
     </div>
   );
 }
