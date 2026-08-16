@@ -2,6 +2,8 @@ import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import InventoryClient from "@/components/InventoryClient";
+import { Suspense } from "react";
+import { Loader2 } from "lucide-react";
 
 export default async function InventoryPage() {
   const session = await auth();
@@ -56,9 +58,17 @@ export default async function InventoryPage() {
   }));
 
   return (
-    <InventoryClient
-      initialFabricItems={initialFabricItems}
-      initialYarnItems={initialYarnItems}
-    />
+    <Suspense
+      fallback={
+        <div className="flex items-center justify-center p-12">
+          <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+        </div>
+      }
+    >
+      <InventoryClient
+        initialFabricItems={initialFabricItems}
+        initialYarnItems={initialYarnItems}
+      />
+    </Suspense>
   );
 }
