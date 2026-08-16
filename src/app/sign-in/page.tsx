@@ -12,11 +12,21 @@ export default function SignInPage() {
   const searchParams = useSearchParams();
   const callbackUrl = searchParams.get("callbackUrl") || "/dashboard";
 
+  const urlErrorParam = searchParams.get("error");
+  let urlErrorText: string | null = null;
+  if (urlErrorParam === "CredentialsSignin") {
+    urlErrorText = "Invalid email or password. Please verify your credentials.";
+  } else if (urlErrorParam) {
+    urlErrorText = "Authentication failed. Please check your credentials and try again.";
+  }
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const activeError = error || urlErrorText;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -184,6 +194,14 @@ export default function SignInPage() {
                   <div className="border-t border-zinc-200 w-full" />
                 </div>
               </div>
+
+              {/* Error Alert */}
+              {activeError && (
+                <div className="mb-5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-center gap-2.5 shadow-2xs">
+                  <div className="w-2 h-2 rounded-full bg-red-500 shrink-0 animate-pulse" />
+                  <span>{activeError}</span>
+                </div>
+              )}
 
               {/* Sign In Form */}
               <form onSubmit={handleSubmit} className="space-y-5">

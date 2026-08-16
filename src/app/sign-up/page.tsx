@@ -215,6 +215,14 @@ export default function SignUpPage() {
                 </div>
               </div>
 
+              {/* Error Alert */}
+              {error && (
+                <div className="mb-5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-center gap-2.5 shadow-2xs">
+                  <div className="w-2 h-2 rounded-full bg-red-500 shrink-0 animate-pulse" />
+                  <span>{error}</span>
+                </div>
+              )}
+
               {/* Sign Up Form */}
               <form onSubmit={handleSubmit} className="space-y-4">
 

@@ -67,7 +67,7 @@ export async function getSubscriptionAccess(
 
   const isPastDue = subscription.status === "PAST_DUE";
   const pastDueExpired = isPastDue && currentPeriodEnd
-    ? new Date(currentPeriodEnd.getTime() + 7 * 86400000) < now
+    ? new Date(currentPeriodEnd.getTime() + 3 * 86400000) < now
     : false;
 
   const isCanceled = subscription.status === "CANCELED";
