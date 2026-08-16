@@ -79,7 +79,7 @@ export default function InventoryClient({
   const handleTabChange = (tab: "fabric" | "yarn") => {
     const params = new URLSearchParams(searchParams.toString());
     params.set("tab", tab);
-    router.replace(`${pathname}?${params.toString()}`);
+    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
   };
 
   // State for Fabric

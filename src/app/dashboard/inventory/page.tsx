@@ -12,16 +12,25 @@ export default async function InventoryPage() {
   });
   if (!org) redirect("/onboarding");
 
-  const [fabricItems, yarnItems] = await Promise.all([
-    prisma.fabricInventoryItem.findMany({
-      where: { organizationId: org.id, deletedAt: null },
-      orderBy: { updatedAt: "desc" },
-    }),
-    prisma.yarnInventoryItem.findMany({
-      where: { organizationId: org.id },
-      orderBy: { updatedAt: "desc" },
-    }),
-  ]);
+  let fabricItems: any[] = [];
+  let yarnItems: any[] = [];
+
+  try {
+    const [fItems, yItems] = await Promise.all([
+      prisma.fabricInventoryItem.findMany({
+        where: { organizationId: org.id, deletedAt: null },
+        orderBy: { updatedAt: "desc" },
+      }),
+      prisma.yarnInventoryItem ? prisma.yarnInventoryItem.findMany({
+        where: { organizationId: org.id },
+        orderBy: { updatedAt: "desc" },
+      }) : Promise.resolve([]),
+    ]);
+    fabricItems = fItems;
+    yarnItems = yItems;
+  } catch (err) {
+    console.error("Error fetching inventory items:", err);
+  }
 
   const initialFabricItems = fabricItems.map((item) => ({
     id: item.id,
