@@ -21,7 +21,7 @@ export default async function InventoryPage() {
         where: { organizationId: org.id, deletedAt: null },
         orderBy: { updatedAt: "desc" },
       }),
-      prisma.yarnInventoryItem ? prisma.yarnInventoryItem.findMany({
+      (prisma as any).yarnInventoryItem ? (prisma as any).yarnInventoryItem.findMany({
         where: { organizationId: org.id },
         orderBy: { updatedAt: "desc" },
       }) : Promise.resolve([]),

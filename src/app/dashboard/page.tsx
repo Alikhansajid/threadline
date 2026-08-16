@@ -81,8 +81,8 @@ export default async function DashboardPage() {
     (f) => f.quantityMeters < 50
   ).length;
 
-  const lowYarnAlerts = organization.yarnInventory.filter(
-    (y) => y.quantityKg <= y.reorderLevelKg
+  const lowYarnAlerts = ((organization as any).yarnInventory || []).filter(
+    (y: any) => y.quantityKg <= y.reorderLevelKg
   ).length;
 
   const lowStockAlerts = lowFabricAlerts + lowYarnAlerts;
