@@ -38,6 +38,7 @@ export default async function DashboardPage() {
       fabricItems: {
         where: { deletedAt: null },
       },
+      yarnInventory: true,
     },
   });
 
@@ -76,9 +77,15 @@ export default async function DashboardPage() {
     ? `${Math.round(((totalOrders - overdueOrdersCount) / totalOrders) * 100)}%`
     : "100%";
 
-  const lowStockAlerts = organization.fabricItems.filter(
+  const lowFabricAlerts = organization.fabricItems.filter(
     (f) => f.quantityMeters < 50
   ).length;
+
+  const lowYarnAlerts = organization.yarnInventory.filter(
+    (y) => y.quantityKg <= y.reorderLevelKg
+  ).length;
+
+  const lowStockAlerts = lowFabricAlerts + lowYarnAlerts;
 
   const { stageDistribution, preProductionUnits, totalLineItemQty } = await getStageDistribution(organization.id, organization.orders);
 
@@ -179,7 +186,7 @@ export default async function DashboardPage() {
               {lowStockAlerts} ALERTS
             </span>
           </div>
-          <h3 className="text-xs font-mono text-zinc-500 uppercase tracking-wider mb-1">Fabric Alerts</h3>
+          <h3 className="text-xs font-mono text-zinc-500 uppercase tracking-wider mb-1">Stock Alerts</h3>
           <p className="text-2xl md:text-3xl font-bold font-mono text-zinc-950">{lowStockAlerts}</p>
         </div>
       </div>

@@ -26,6 +26,7 @@ model Organization {
   memberships    OrgMembership[]
   orders         Order[]
   fabricItems    FabricInventoryItem[]
+  yarnInventory  YarnInventoryItem[]
   subscription   Subscription?
   notifications  NotificationLog[]
   lineItems      OrderLineItem[]
@@ -336,6 +337,27 @@ model FabricInventoryItem {
   deletedAt      DateTime?
 
   organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+}
+
+model YarnInventoryItem {
+  id              String   @id @default(cuid())
+  organizationId  String
+
+  yarnCount       String   // e.g. "20/S", "30/1", "2/30"
+  composition     String   // dropdown + custom
+  color           String?  // e.g. "Ecru", "White", "Black", "Custom Dye"
+  lotNumber       String?  // supplier lot/batch number
+  supplier        String?  // e.g. "Gul Ahmed Textile"
+  pricePerKg      Float?   // PKR per kg
+  quantityKg      Float    // current stock in kg
+  reorderLevelKg  Float    @default(50) // alert threshold
+  notes           String?
+  updatedAt       DateTime @updatedAt
+  createdAt       DateTime @default(now())
+
+  organization    Organization @relation(fields: [organizationId], references: [id])
 
   @@index([organizationId])
 }
