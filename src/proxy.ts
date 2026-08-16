@@ -1,45 +1,74 @@
-import { clerkMiddleware } from "@clerk/nextjs/server";
+import { auth } from "@/auth";
 import { NextResponse } from "next/server";
 
-export default clerkMiddleware(async (auth, req) => {
-  const { userId, orgId } = await auth();
-  const path = req.nextUrl.pathname;
+export default auth((request) => {
+  const { nextUrl, auth: session } = request;
+  const path = nextUrl.pathname;
+  const isAuthenticated = !!session?.user;
 
-  // ── Completely public ──────────────────────────────────────────────────────
+  // Ignore static assets, media files, and public sequence folder
   if (
-    path === "/" ||
-    path.startsWith("/api/webhooks")
+    path.startsWith("/sequence") ||
+    path.startsWith("/_next") ||
+    /\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|woff|woff2|ttf|eot)$/i.test(path)
   ) {
     return NextResponse.next();
   }
 
-  // ── Auth pages ─────────────────────────────────────────────────────────────
-  if (path.startsWith("/sign-in") || path.startsWith("/sign-up")) {
-    if (userId && orgId) {
-      return NextResponse.redirect(new URL("/dashboard", req.url));
+  // Fully public routes
+  const publicRoutes = [
+    "/",
+    "/sign-in",
+    "/sign-up",
+    "/forgot-password",
+    "/reset-password",
+    "/verify-email",
+  ];
+
+  if (
+    publicRoutes.some(
+      (r) =>
+        path === r ||
+        path.startsWith("/buyer") ||
+        path.startsWith("/api/auth") ||
+        path.startsWith("/api/webhooks")
+    )
+  ) {
+    if ((path === "/sign-in" || path === "/sign-up") && isAuthenticated) {
+      const hasOrg = !!session?.user?.organizationId;
+      return NextResponse.redirect(
+        new URL(hasOrg ? "/dashboard" : "/invite-check", request.url)
+      );
     }
     return NextResponse.next();
   }
 
-  // ── Semi-protected: need auth, no org required ─────────────────────────────
-  if (
-    path === "/invite-check" ||
-    path.startsWith("/invite-check/") ||
-    path === "/invite-accept" ||
-    path.startsWith("/invite-accept/") ||
-    path === "/invite-accepted" ||
-    path === "/onboarding" ||
-    path === "/buyer-portal" ||
-    path.startsWith("/buyer-portal/")
-  ) {
-    if (!userId) return NextResponse.redirect(new URL("/sign-in", req.url));
+  // Not authenticated → sign in
+  if (!isAuthenticated) {
+    const signInUrl = new URL("/sign-in", request.url);
+    signInUrl.searchParams.set("callbackUrl", path);
+    return NextResponse.redirect(signInUrl);
+  }
+
+  const hasOrg = !!session?.user?.organizationId;
+
+  // Semi-protected (auth required, no org required)
+  const semiProtected = [
+    "/onboarding",
+    "/invite-check",
+    "/invite-accept",
+    "/invite-accepted",
+    "/buyer-portal",
+  ];
+  if (semiProtected.some((r) => path.startsWith(r))) {
     return NextResponse.next();
   }
 
-  // ── Dashboard: need auth + org ─────────────────────────────────────────────
+  // Dashboard requires org
   if (path.startsWith("/dashboard")) {
-    if (!userId) return NextResponse.redirect(new URL("/sign-in", req.url));
-    if (!orgId) return NextResponse.redirect(new URL("/invite-check", req.url));
+    if (!hasOrg) {
+      return NextResponse.redirect(new URL("/invite-check", request.url));
+    }
     return NextResponse.next();
   }
 
@@ -48,15 +77,6 @@ export default clerkMiddleware(async (auth, req) => {
 
 export const config = {
   matcher: [
-    "/",
-    "/sign-in/:path*",
-    "/sign-up/:path*",
-    "/buyer-portal/:path*",
-    "/invite-accepted",
-    "/invite-accept/:path*",
-    "/invite-check/:path*",
-    "/dashboard/:path*",
-    "/onboarding",
-    "/api/:path*",
+    "/((?!_next/static|_next/image|favicon\\.ico|favicon\\.jpeg|sequence/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|woff|woff2|ttf|eot)$).*)",
   ],
 };

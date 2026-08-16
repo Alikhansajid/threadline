@@ -27,6 +27,7 @@ import { HoodiePhotoScroll, STAGES as PHOTO_STAGES } from "@/components/HoodiePh
 import { SmoothScrollProvider } from "@/components/SmoothScrollProvider";
 import { ProcessMarquee } from "@/components/ProcessMarquee";
 import { TrustedFactoriesSlideshow } from "@/components/TrustedFactoriesSlideshow";
+import { InteractivePreloader } from "@/components/InteractivePreloader";
 
 // ─── Spring config ───
 const spring = { type: "spring" as const, stiffness: 260, damping: 20 };
@@ -185,6 +186,9 @@ export default function LandingPage() {
 
   return (
     <SmoothScrollProvider>
+      {/* ─── INTERACTIVE SYSTEM PRELOADER ─── */}
+      <InteractivePreloader />
+
       <div className="min-h-screen bg-[#FAFAFA] text-zinc-900 antialiased selection:bg-emerald-500 selection:text-black" style={{ fontFamily: "'Inter', 'Geist', system-ui, sans-serif" }}>
 
         {/* 2% SVG Film Grain Overlay */}

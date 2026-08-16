@@ -13,7 +13,7 @@ export async function logActivity({
 }) {
   try {
     const user = await prisma.user.findUnique({
-      where: { clerkUserId: userId },
+      where: { id: userId },
       include: {
         memberships: {
           where: { organizationId: orgId },
@@ -38,10 +38,10 @@ export async function logActivity({
       data: {
         organizationId: orgId,
         orderId: orderId || null,
-        channel: "activity", // Use channel to distinguish from emails
-        recipient, // We'll store the actor's name here to match requirement
+        channel: "activity",
+        recipient,
         eventType: "ACTIVITY_LOG",
-        subject: action, // The action text
+        subject: action,
         success: true,
       },
     });

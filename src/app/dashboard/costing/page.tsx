@@ -1,4 +1,4 @@
-import { auth } from "@clerk/nextjs/server";
+import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
@@ -12,12 +12,11 @@ import {
 } from "lucide-react";
 
 export default async function CostingListPage() {
-  const { userId, orgId } = await auth();
-  if (!userId) redirect("/sign-in");
-  if (!orgId) redirect("/onboarding");
+  const session = await auth();
+  if (!session?.user?.id || !session.user.organizationId) redirect("/sign-in");
 
   const organization = await prisma.organization.findUnique({
-    where: { clerkOrgId: orgId },
+    where: { id: session.user.organizationId },
   });
   if (!organization) redirect("/onboarding");
 

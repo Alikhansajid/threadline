@@ -1,22 +1,20 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Menu, X } from "lucide-react";
+import { Menu, X, LogOut } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { UserButton } from "@clerk/nextjs";
+import { signOut } from "next-auth/react";
 import SidebarNav from "@/components/SidebarNav";
 
 export function MobileSidebar({ role }: { role: string }) {
   const [isOpen, setIsOpen] = useState(false);
   const pathname = usePathname();
 
-  // Close sidebar on route change
   useEffect(() => {
     setIsOpen(false);
   }, [pathname]);
 
-  // Prevent body scroll when open
   useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = "hidden";
@@ -42,7 +40,14 @@ export function MobileSidebar({ role }: { role: string }) {
           Threadline
         </Link>
       </div>
-      <UserButton />
+
+      <button
+        onClick={() => signOut({ callbackUrl: "/sign-in" })}
+        className="p-2 text-slate-600 hover:text-red-600 rounded-lg hover:bg-red-50 transition-colors"
+        title="Sign Out"
+      >
+        <LogOut className="h-5 w-5" />
+      </button>
 
       {/* Overlay */}
       {isOpen && (

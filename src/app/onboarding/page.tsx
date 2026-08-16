@@ -3,16 +3,11 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { createOrganizationAction, createBuyerProfileAction, getExistingOrganization } from "./actions";
-import { useOrganizationList, useAuth, useSession, SignOutButton } from "@clerk/nextjs";
+import { signOut } from "next-auth/react";
 import { Building2, ShoppingBag, LogOut, Loader2, CheckCircle2, ArrowRight } from "lucide-react";
 
 export default function OnboardingPage() {
   const router = useRouter();
-  const { orgId: currentOrgId } = useAuth();
-  const { session } = useSession();
-  const { setActive, isLoaded, userMemberships } = useOrganizationList({
-    userMemberships: { infinite: true },
-  });
 
   const [checking, setChecking] = useState(true);
   const [selectedRole, setSelectedRole] = useState<"OWNER" | "BUYER" | null>(null);
@@ -28,8 +23,6 @@ export default function OnboardingPage() {
 
   useEffect(() => {
     async function checkExisting() {
-      if (!isLoaded) return;
-
       try {
         const result = await getExistingOrganization();
         if (result?.isBuyer) {
@@ -37,15 +30,6 @@ export default function OnboardingPage() {
           return;
         }
         if (result?.orgId) {
-          // Only call setActive if we have a valid session and the org differs
-          if (setActive && session && result.orgId !== currentOrgId) {
-            try {
-              await setActive({ organization: result.orgId, session: session.id });
-            } catch (e) {
-              console.error("Failed to set active organization:", e);
-              // Fallback: redirect anyway — layout will handle org sync
-            }
-          }
           router.replace("/dashboard");
           return;
         }
@@ -59,7 +43,7 @@ export default function OnboardingPage() {
       setChecking(false);
     }
     checkExisting();
-  }, [setActive, router, isLoaded, currentOrgId, session]);
+  }, [router]);
 
   const handleOwnerSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -73,14 +57,7 @@ export default function OnboardingPage() {
       setError(result.error);
       setLoading(false);
     } else if (result?.success) {
-      if (setActive && result.orgId && session) {
-        try {
-          await setActive({ organization: result.orgId, session: session.id });
-        } catch (e) {
-          console.error("Failed to set active organization:", e);
-        }
-      }
-      router.push("/dashboard");
+      window.location.href = "/dashboard";
     }
   };
 
@@ -118,12 +95,13 @@ export default function OnboardingPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12 sm:px-6 lg:px-8 relative">
       <div className="absolute top-4 right-4">
-        <SignOutButton redirectUrl="/sign-in">
-          <button className="text-sm text-slate-500 hover:text-slate-900 flex items-center gap-2 transition-colors">
-            <LogOut className="h-4 w-4" />
-            Sign Out
-          </button>
-        </SignOutButton>
+        <button
+          onClick={() => signOut({ callbackUrl: "/sign-in" })}
+          className="text-sm text-slate-500 hover:text-slate-900 flex items-center gap-2 transition-colors cursor-pointer"
+        >
+          <LogOut className="h-4 w-4" />
+          Sign Out
+        </button>
       </div>
 
       <div className="w-full max-w-xl space-y-8 bg-white p-8 rounded-2xl border border-slate-200 shadow-xl">
@@ -149,7 +127,6 @@ export default function OnboardingPage() {
         {step === "ROLE_SELECT" ? (
           <div className="space-y-6">
             <div className="grid grid-cols-1 gap-4">
-              {/* Card 1: Factory Owner */}
               <div
                 onClick={() => setSelectedRole("OWNER")}
                 className={`cursor-pointer rounded-2xl p-6 transition-all border ${
@@ -178,7 +155,6 @@ export default function OnboardingPage() {
                 </div>
               </div>
 
-              {/* Card 2: Buyer / Brand */}
               <div
                 onClick={() => setSelectedRole("BUYER")}
                 className={`cursor-pointer rounded-2xl p-6 transition-all border ${
@@ -213,14 +189,13 @@ export default function OnboardingPage() {
                 if (selectedRole) setStep("FORM");
               }}
               disabled={!selectedRole}
-              className="w-full py-3 px-6 rounded-xl bg-emerald-600 text-white rounded-xl font-bold text-sm hover:bg-emerald-700 disabled:opacity-50 transition-all shadow-md flex items-center justify-center gap-2"
+              className="w-full py-3 px-6 rounded-xl bg-emerald-600 text-white font-bold text-sm hover:bg-emerald-700 disabled:opacity-50 transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
             >
               Continue
               <ArrowRight className="h-4 w-4" />
             </button>
           </div>
         ) : selectedRole === "OWNER" ? (
-          /* STEP 2A: Factory Owner Form */
           <form className="space-y-6" onSubmit={handleOwnerSubmit}>
             <div className="space-y-4">
               <div>
@@ -277,7 +252,7 @@ export default function OnboardingPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="flex-1 py-2.5 px-4 bg-emerald-600 text-white rounded-xl font-bold text-sm hover:bg-emerald-700 disabled:opacity-50 transition-colors shadow-md flex items-center justify-center gap-2"
+                className="flex-1 py-2.5 px-4 bg-emerald-600 text-white rounded-xl font-bold text-sm hover:bg-emerald-700 disabled:opacity-50 transition-colors shadow-md flex items-center justify-center gap-2 cursor-pointer"
               >
                 {loading && <Loader2 className="h-4 w-4 animate-spin" />}
                 {loading ? "Creating workspace..." : "Complete Setup"}
@@ -285,7 +260,6 @@ export default function OnboardingPage() {
             </div>
           </form>
         ) : (
-          /* STEP 2B: Buyer Profile Form */
           <form className="space-y-6" onSubmit={handleBuyerSubmit}>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
@@ -358,7 +332,7 @@ export default function OnboardingPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="flex-1 py-2.5 px-4 bg-emerald-600 text-white rounded-xl font-bold text-sm hover:bg-emerald-700 disabled:opacity-50 transition-colors shadow-md flex items-center justify-center gap-2"
+                className="flex-1 py-2.5 px-4 bg-emerald-600 text-white rounded-xl font-bold text-sm hover:bg-emerald-700 disabled:opacity-50 transition-colors shadow-md flex items-center justify-center gap-2 cursor-pointer"
               >
                 {loading && <Loader2 className="h-4 w-4 animate-spin" />}
                 {loading ? "Saving Profile..." : "Access Buyer Portal"}

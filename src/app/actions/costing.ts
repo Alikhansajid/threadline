@@ -1,29 +1,18 @@
 "use server";
 
-import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { logActivity } from "@/lib/activity";
+import { getOrgContext } from "@/lib/auth-helpers";
 
 export async function saveCostingSheet(data: any, existingId?: string) {
-  const { userId, orgId } = await auth();
-  if (!userId || !orgId) {
-    return { success: false, error: "Unauthorized" };
-  }
-
-  const organization = await prisma.organization.findUnique({
-    where: { clerkOrgId: orgId },
-  });
-  if (!organization) {
-    return { success: false, error: "Organization not found" };
-  }
+  const { userId, organization } = await getOrgContext();
 
   try {
     let costingSheetId = existingId;
     let finalSheetNumber = data.sheetNumber || '';
 
     if (existingId) {
-      // Update existing
       await prisma.costingSheet.update({
         where: { id: existingId, organizationId: organization.id },
         data: {
@@ -31,8 +20,6 @@ export async function saveCostingSheet(data: any, existingId?: string) {
         },
       });
     } else {
-      // Create new
-      // Generate sheet number
       const year = new Date().getFullYear();
       const count = await prisma.costingSheet.count({
         where: {
@@ -56,7 +43,7 @@ export async function saveCostingSheet(data: any, existingId?: string) {
     }
 
     revalidatePath("/dashboard/costing");
-    
+
     await logActivity({
       orgId: organization.id,
       userId,
@@ -71,17 +58,7 @@ export async function saveCostingSheet(data: any, existingId?: string) {
 }
 
 export async function convertCostingToInvoice(costingSheetId: string, useDDP: boolean) {
-  const { userId, orgId } = await auth();
-  if (!userId || !orgId) {
-    return { success: false, error: "Unauthorized" };
-  }
-
-  const organization = await prisma.organization.findUnique({
-    where: { clerkOrgId: orgId },
-  });
-  if (!organization) {
-    return { success: false, error: "Organization not found" };
-  }
+  const { userId, organization } = await getOrgContext();
 
   try {
     const costingSheet = await prisma.costingSheet.findUnique({
@@ -104,7 +81,6 @@ export async function convertCostingToInvoice(costingSheetId: string, useDDP: bo
       total
     }];
 
-    // Generate Invoice Number
     const year = new Date().getFullYear();
     const count = await prisma.invoiceRecord.count({
       where: {
@@ -117,7 +93,6 @@ export async function convertCostingToInvoice(costingSheetId: string, useDDP: bo
     const sequence = (count + 1).toString().padStart(3, "0");
     const invoiceNumber = `INV-${year}-${sequence}`;
 
-    // Snapshot bank details
     const bankDetails = {
       bankBeneficiaryName: organization.bankBeneficiaryName || "",
       bankName: organization.bankName || "",

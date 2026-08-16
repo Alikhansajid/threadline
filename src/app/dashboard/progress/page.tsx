@@ -1,23 +1,21 @@
-import { auth, clerkClient } from "@clerk/nextjs/server";
+import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getActiveOrdersWithLineItems } from "@/app/actions/progress";
 import ProgressClient from "./ProgressClient";
 
 export default async function GarmentProgressPage() {
-  const { userId, orgId } = await auth();
-  if (!userId) redirect("/sign-in");
-  if (!orgId) redirect("/onboarding");
+  const session = await auth();
+  if (!session?.user?.id) redirect("/sign-in");
+  if (!session.user.organizationId) redirect("/onboarding");
 
   const organization = await prisma.organization.findUnique({
-    where: { clerkOrgId: orgId },
+    where: { id: session.user.organizationId },
   });
   if (!organization) redirect("/onboarding");
 
-  // Fetch active orders with their line items and per-order stages
   const { orders } = await getActiveOrdersWithLineItems();
 
-  // Filter to active only (not completely through final stage)
   const isOrderComplete = (order: any) => {
     if (!order.lineItems || order.lineItems.length === 0) return false;
     const finalStage = order.stages?.find((s: any) => s.isFinal);
@@ -35,7 +33,6 @@ export default async function GarmentProgressPage() {
 
   const activeOrders = orders.filter((o) => !isOrderComplete(o));
 
-  // Collect unique user IDs from logs
   const userIdsToFetch = new Set<string>();
   activeOrders.forEach(order => {
     order.lineItems.forEach((item: any) => {
@@ -45,29 +42,16 @@ export default async function GarmentProgressPage() {
     });
   });
 
-  const clerk = await clerkClient();
+  const users = await prisma.user.findMany({
+    where: { id: { in: Array.from(userIdsToFetch) } },
+  });
+
   const userMap: Record<string, string> = {};
+  users.forEach((u) => {
+    userMap[u.id] = `${u.firstName || ""} ${u.lastName || ""}`.trim() || u.email;
+  });
 
-  // Fetch current user details
-  let currentUserFullname = "Unknown User";
-  try {
-    const u = await clerk.users.getUser(userId);
-    currentUserFullname = `${u.firstName || ""} ${u.lastName || ""}`.trim() || u.emailAddresses[0]?.emailAddress || "Unknown";
-    userMap[userId] = currentUserFullname;
-  } catch (e) {}
-
-  await Promise.all(
-    Array.from(userIdsToFetch).map(async (uid) => {
-      if (uid === userId) return;
-      try {
-        const u = await clerk.users.getUser(uid);
-        const name = `${u.firstName || ""} ${u.lastName || ""}`.trim() || u.emailAddresses[0]?.emailAddress || "Unknown";
-        userMap[uid] = name;
-      } catch (e) {
-        userMap[uid] = "Unknown User";
-      }
-    })
-  );
+  const currentUserFullname = `${session.user.firstName || ""} ${session.user.lastName || ""}`.trim() || session.user.email || "User";
 
   return (
     <div className="space-y-6 max-w-[1600px] mx-auto w-full h-[calc(100vh-8rem)] flex flex-col">

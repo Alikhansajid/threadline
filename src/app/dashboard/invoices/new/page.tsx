@@ -1,4 +1,4 @@
-import { auth } from "@clerk/nextjs/server";
+import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getNextInvoiceNumber } from "@/app/actions/invoices";
@@ -9,8 +9,8 @@ export default async function NewInvoicePage({
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
-  const { userId, orgId } = await auth();
-  if (!userId || !orgId) redirect("/sign-in");
+  const session = await auth();
+  if (!session?.user?.id || !session.user.organizationId) redirect("/sign-in");
 
   const params = await searchParams;
   const buyerNameParam = typeof params.buyerName === "string" ? params.buyerName : "";
@@ -24,9 +24,8 @@ export default async function NewInvoicePage({
     ? [{ itemCode: "", description: styleNameParam, quantity: qtyParam, unitPrice: priceParam }]
     : undefined;
 
-  // Fetch organization profile and active orders for auto-population dropdown
   const organization = await prisma.organization.findUnique({
-    where: { clerkOrgId: orgId },
+    where: { id: session.user.organizationId },
     include: {
       orders: {
         where: { deletedAt: null },
@@ -42,10 +41,8 @@ export default async function NewInvoicePage({
 
   if (!organization) redirect("/onboarding");
 
-  // Get next sequential invoice number
   const nextInvoiceNumber = await getNextInvoiceNumber();
 
-  // Map orders to plain structures for the dropdown
   const formattedOrders = organization.orders.map((order) => ({
     id: order.id,
     buyerName: order.buyerName,

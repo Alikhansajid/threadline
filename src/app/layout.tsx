@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Inter } from "next/font/google";
-import { ClerkProvider } from "@clerk/nextjs";
+import { SessionProvider } from "next-auth/react";
 import NextTopLoader from "nextjs-toploader";
 import { Toaster } from "react-hot-toast";
 import "./globals.css";
@@ -36,14 +36,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <ClerkProvider
-      appearance={{
-        variables: {
-          colorPrimary: "#10B981",
-          colorBackground: "#FFFFFF",
-        },
-      }}
-    >
+    <SessionProvider>
       <html
         lang="en"
         suppressHydrationWarning
@@ -65,6 +58,6 @@ export default function RootLayout({
           <Toaster position="bottom-right" />
         </body>
       </html>
-    </ClerkProvider>
+    </SessionProvider>
   );
 }

@@ -832,7 +832,7 @@ export default function NewOrderPage() {
                 {previewData.styles.map((s, i) => (
                   <div key={i} className="mb-1">
                     <span className="text-blue-600">#{i + 1}</span> {s.itemCode} — {s.styleName} (
-                    {s.sizes.reduce((a, b) => a + b.quantity, 0).toLocaleString()} pcs)
+                    {s.sizes.reduce((a, b) => a + Number(b.quantity || 0), 0).toLocaleString()} pcs)
                   </div>
                 ))}
               </div>

@@ -1,15 +1,14 @@
-import { auth } from "@clerk/nextjs/server";
+import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import FabricClient from "@/components/FabricClient";
 
 export default async function FabricPage() {
-  const { userId, orgId } = await auth();
-  if (!userId) redirect("/sign-in");
-  if (!orgId) redirect("/onboarding");
+  const session = await auth();
+  if (!session?.user?.id || !session.user.organizationId) redirect("/sign-in");
 
   const org = await prisma.organization.findUnique({
-    where: { clerkOrgId: orgId },
+    where: { id: session.user.organizationId },
   });
   if (!org) redirect("/onboarding");
 
@@ -18,7 +17,6 @@ export default async function FabricPage() {
     orderBy: { updatedAt: "desc" },
   });
 
-  // Map to matching shape for client component
   const initialItems = fabricItems.map(item => ({
     id: item.id,
     fabricType: item.fabricType,

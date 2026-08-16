@@ -1,4 +1,4 @@
-import { auth } from "@clerk/nextjs/server";
+import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -6,14 +6,13 @@ const PYTHON_AI_URL = process.env.PYTHON_AI_SERVICE_URL!;
 const INTERNAL_SECRET = process.env.INTERNAL_API_SECRET!;
 
 export async function POST(request: NextRequest) {
-  const { userId, orgId } = await auth();
-  if (!userId || !orgId) {
+  const session = await auth();
+  if (!session?.user?.id || !session.user.organizationId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  // Resolve organizationId server-side — never from the client
   const organization = await prisma.organization.findUnique({
-    where: { clerkOrgId: orgId },
+    where: { id: session.user.organizationId },
     select: { id: true },
   });
   if (!organization) {
@@ -42,7 +41,6 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Forward to Python service with verified org ID in headers
   try {
     const response = await fetch(`${PYTHON_AI_URL}/chat`, {
       method: "POST",

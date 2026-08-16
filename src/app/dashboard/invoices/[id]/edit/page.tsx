@@ -1,4 +1,4 @@
-import { auth } from "@clerk/nextjs/server";
+import { auth } from "@/auth";
 import { redirect, notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import InvoiceForm from "@/components/InvoiceForm";
@@ -9,12 +9,11 @@ export default async function EditInvoicePage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const { userId, orgId } = await auth();
-  if (!userId || !orgId) redirect("/sign-in");
+  const session = await auth();
+  if (!session?.user?.id || !session.user.organizationId) redirect("/sign-in");
 
   const { id } = await params;
 
-  // Retrieve invoice
   let invoice;
   try {
     const res = await getInvoiceById(id);
@@ -23,9 +22,8 @@ export default async function EditInvoicePage({
     notFound();
   }
 
-  // Fetch organization profile and active orders for auto-population dropdown
   const organization = await prisma.organization.findUnique({
-    where: { clerkOrgId: orgId },
+    where: { id: session.user.organizationId },
     include: {
       orders: {
         where: { deletedAt: null },
@@ -41,7 +39,6 @@ export default async function EditInvoicePage({
 
   if (!organization) redirect("/onboarding");
 
-  // Map orders to plain structures for the dropdown
   const formattedOrders = organization.orders.map((order) => ({
     id: order.id,
     buyerName: order.buyerName,
@@ -66,7 +63,6 @@ export default async function EditInvoicePage({
     bankIban: organization.bankIban,
   };
 
-  // Convert Date object to string to avoid serialization issues
   const plainInvoice = {
     ...invoice,
     dueDate: invoice.dueDate ? invoice.dueDate.toISOString() : null,

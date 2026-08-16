@@ -4,16 +4,12 @@ import { redirect } from "next/navigation";
 import { configureLemonSqueezy } from "@/lib/lemonsqueezy";
 import { createCheckout } from "@lemonsqueezy/lemonsqueezy.js";
 import { getOrgContextWithRole } from "@/lib/auth-helpers";
-import { clerkClient } from "@clerk/nextjs/server";
 
 export async function createCheckoutSession(plan: "monthly" | "yearly" = "monthly") {
   configureLemonSqueezy();
 
-  const { userId, organization } = await getOrgContextWithRole();
-
-  const clerk = await clerkClient();
-  const clerkUser = await clerk.users.getUser(userId);
-  const userEmail = clerkUser.emailAddresses[0]?.emailAddress;
+  const { user, organization } = await getOrgContextWithRole();
+  const userEmail = user.email;
 
   const variantId =
     plan === "yearly"

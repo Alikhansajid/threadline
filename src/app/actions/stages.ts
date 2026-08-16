@@ -1,8 +1,7 @@
 "use server";
 
-import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
-import { getOrgContextWithRole } from "@/lib/auth-helpers";
+import { getOrgContext, getOrgContextWithRole } from "@/lib/auth-helpers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -14,20 +13,14 @@ const stageTemplateSchema = z.object({
 });
 
 export async function getStageTemplates() {
-  const { userId, orgId } = await auth();
-  if (!userId || !orgId) throw new Error("Unauthorized");
-
-  const org = await prisma.organization.findUnique({
-    where: { clerkOrgId: orgId },
-  });
-  if (!org) throw new Error("Organization not found");
+  const { organization } = await getOrgContext();
 
   const templates = await prisma.stageTemplate.findMany({
-    where: { organizationId: org.id },
+    where: { organizationId: organization.id },
     orderBy: { defaultSequence: "asc" },
   });
 
-  return { templates, orgId: org.id };
+  return { templates, orgId: organization.id };
 }
 
 export async function createStageTemplate(data: { name: string; description?: string; color: string }) {
@@ -146,23 +139,15 @@ export async function deleteStageTemplate(id: string) {
 }
 
 export async function getRecentStageTemplatesOrDefaults() {
-  const { userId, orgId } = await auth();
-  if (!userId || !orgId) throw new Error("Unauthorized");
+  const { organization } = await getOrgContext();
 
-  const org = await prisma.organization.findUnique({
-    where: { clerkOrgId: orgId },
-  });
-  if (!org) throw new Error("Organization not found");
-
-  // Fetch all templates
   const allTemplates = await prisma.stageTemplate.findMany({
-    where: { organizationId: org.id },
+    where: { organizationId: organization.id },
     orderBy: { defaultSequence: "asc" },
   });
 
-  // Fetch recent orders to see stage usage patterns
   const recentOrders = await prisma.order.findMany({
-    where: { organizationId: org.id },
+    where: { organizationId: organization.id },
     orderBy: { createdAt: "desc" },
     take: 3,
     include: {
@@ -173,7 +158,6 @@ export async function getRecentStageTemplatesOrDefaults() {
   });
 
   if (recentOrders.length > 0 && recentOrders[0].stages.length >= 2) {
-    // Return stages from the most recent order structure mapped to selection format
     const mostRecent = recentOrders[0].stages;
     return {
       suggestedStages: mostRecent.map((s) => ({
@@ -187,7 +171,6 @@ export async function getRecentStageTemplatesOrDefaults() {
     };
   }
 
-  // Default starting suggestion: Cutting (defaultSequence 5) through Shipped (defaultSequence 12)
   const defaultSelection = allTemplates.filter(
     (t) => t.defaultSequence >= 5 && t.defaultSequence <= 12
   );

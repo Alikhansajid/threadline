@@ -1,10 +1,10 @@
 "use server";
 import { logActivity } from "@/lib/activity";
-import { auth } from "@clerk/nextjs/server";
+import { auth } from "@/auth";
 
 export async function logClientActivity(orgId: string, action: string, orderId?: string) {
-  const { userId } = await auth();
-  if (userId) {
-    await logActivity({ orgId, userId, action, orderId });
+  const session = await auth();
+  if (session?.user?.id) {
+    await logActivity({ orgId, userId: session.user.id, action, orderId });
   }
 }

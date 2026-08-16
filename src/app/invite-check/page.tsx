@@ -1,4 +1,4 @@
-import { auth, clerkClient } from "@clerk/nextjs/server";
+import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { InviteAcceptScreen } from "@/components/InviteAcceptScreen";
@@ -6,49 +6,48 @@ import { BuyerInviteAcceptScreen } from "@/components/BuyerInviteAcceptScreen";
 import { OrgRole } from "@prisma/client";
 
 export default async function InviteCheckPage() {
-  const { userId } = await auth();
-  if (!userId) redirect("/sign-in");
+  const session = await auth();
+  if (!session?.user?.id) redirect("/sign-in");
 
-  const clerk = await clerkClient();
-  const clerkUser = await clerk.users.getUser(userId);
-  const userEmail = clerkUser.emailAddresses[0]?.emailAddress?.toLowerCase();
-
+  const userEmail = session.user.email?.toLowerCase();
   if (!userEmail) redirect("/onboarding");
 
-  // Check if user already has a BuyerProfile
   const buyerProfile = await prisma.buyerProfile.findUnique({
-    where: { clerkUserId: userId },
+    where: { userId: session.user.id },
   });
   if (buyerProfile) {
+    if (!buyerProfile.companyName) {
+      redirect("/buyer/onboarding");
+    }
     redirect("/buyer-portal");
   }
 
-  // Look for a pending TeamInvite by email
   const pendingInvite = await prisma.teamInvite.findFirst({
     where: {
       invitedEmail: userEmail,
       status: "PENDING",
       expiresAt: { gt: new Date() },
     },
-    include: { organization: true },
+    include: { organization: true, invitedBy: true },
     orderBy: { createdAt: "desc" },
   });
 
   if (!pendingInvite) {
-    // No pending invite for this email → normal onboarding flow
+    const existingMembership = await prisma.orgMembership.findFirst({
+      where: { userId: session.user.id, deletedAt: null },
+    });
+    if (existingMembership) {
+      redirect("/dashboard");
+    }
     redirect("/onboarding");
   }
 
   let inviterName = pendingInvite.organization.name;
-  try {
-    const inviterUser = await clerk.users.getUser(pendingInvite.invitedByUserId);
-    const name = `${inviterUser.firstName ?? ""} ${inviterUser.lastName ?? ""}`.trim();
+  if (pendingInvite.invitedBy) {
+    const name = `${pendingInvite.invitedBy.firstName ?? ""} ${pendingInvite.invitedBy.lastName ?? ""}`.trim();
     if (name) inviterName = name;
-  } catch {
-    // fallback
   }
 
-  // Handle BUYER role invite specifically
   if (pendingInvite.role === OrgRole.BUYER) {
     let orderInfo: { poNumber?: string; buyerName: string } | null = null;
     if (pendingInvite.orderId) {
@@ -73,7 +72,6 @@ export default async function InviteCheckPage() {
     );
   }
 
-  // OWNER or PRODUCTION_DEPARTMENT — standard accept screen
   return (
     <InviteAcceptScreen
       inviteId={pendingInvite.id}

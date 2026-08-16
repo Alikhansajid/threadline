@@ -1,27 +1,9 @@
 "use server";
 
-import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { logActivity } from "@/lib/activity";
-
-// Helper to check authentication and return the organization
-async function getOrgContext() {
-  const { userId, orgId } = await auth();
-  if (!userId || !orgId) {
-    throw new Error("Unauthorized: Must be signed in with an active organization.");
-  }
-
-  const organization = await prisma.organization.findUnique({
-    where: { clerkOrgId: orgId },
-  });
-
-  if (!organization) {
-    throw new Error("Organization not found in database. Please complete onboarding.");
-  }
-
-  return { userId, orgId, organization };
-}
+import { getOrgContext } from "@/lib/auth-helpers";
 
 // Generate the next invoice number in sequence (e.g. INV-2026-001)
 export async function getNextInvoiceNumber(): Promise<string> {
@@ -81,12 +63,11 @@ export async function createInvoice(data: {
   dueDate?: string;
   bankDetails?: any;
 }) {
-  const { organization } = await getOrgContext();
+  const { userId, organization } = await getOrgContext();
   const invoiceNumber = await getNextInvoiceNumber();
 
   const parsedDueDate = data.dueDate ? new Date(data.dueDate) : null;
 
-  // We serialize bankDetails into the lineItems JSON to avoid schema bloat
   const payload = {
     ...data.lineItems,
     bankDetails: data.bankDetails,
@@ -114,7 +95,6 @@ export async function createInvoice(data: {
     },
   });
 
-  const { userId } = await auth();
   if (userId) {
     await logActivity({
       orgId: organization.id,
@@ -147,7 +127,7 @@ export async function updateInvoice(id: string, data: {
   status?: string;
   bankDetails?: any;
 }) {
-  const { organization } = await getOrgContext();
+  const { userId, organization } = await getOrgContext();
 
   const invoice = await prisma.invoiceRecord.findUnique({
     where: { id },
@@ -185,7 +165,6 @@ export async function updateInvoice(id: string, data: {
     },
   });
 
-  const { userId } = await auth();
   if (userId) {
     await logActivity({
       orgId: organization.id,

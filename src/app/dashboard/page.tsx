@@ -1,12 +1,11 @@
-import { auth } from "@clerk/nextjs/server";
+import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import {
   Package,
-  TrendingUp,
-  AlertTriangle,
   Clock,
+  AlertTriangle,
   ArrowRight,
   Sparkles,
 } from "lucide-react";
@@ -14,15 +13,15 @@ import { LogProgressButton } from "@/components/LogProgressButton";
 import { getStageDistribution } from "@/app/actions/progress";
 
 export default async function DashboardPage() {
-  const { userId, orgId } = await auth();
-  if (!userId) redirect("/sign-in");
+  const session = await auth();
+  if (!session?.user?.id) redirect("/sign-in");
 
-  if (!orgId) {
+  if (!session.user.organizationId) {
     redirect("/onboarding");
   }
 
   const organization = await prisma.organization.findUnique({
-    where: { clerkOrgId: orgId },
+    where: { id: session.user.organizationId },
     include: {
       orders: {
         where: { deletedAt: null },

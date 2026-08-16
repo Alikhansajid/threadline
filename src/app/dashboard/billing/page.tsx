@@ -1,4 +1,4 @@
-import { auth } from "@clerk/nextjs/server";
+import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { Check, AlertTriangle, Info, CheckCircle2, CreditCard } from "lucide-react";
@@ -11,12 +11,11 @@ export default async function BillingPage(props: {
   const reason = searchParams.reason;
   const successParam = searchParams.success;
 
-  const { userId, orgId } = await auth();
-  if (!userId) redirect("/sign-in");
-  if (!orgId) redirect("/onboarding");
+  const session = await auth();
+  if (!session?.user?.id || !session.user.organizationId) redirect("/sign-in");
 
   const organization = await prisma.organization.findUnique({
-    where: { clerkOrgId: orgId },
+    where: { id: session.user.organizationId },
     include: { subscription: true },
   });
 
@@ -54,9 +53,7 @@ export default async function BillingPage(props: {
         <p className="text-slate-500 mt-1 text-sm">Manage your Threadline Pro subscription</p>
       </div>
 
-      {/* ── Status Banners ── */}
-
-      {/* Trial active */}
+      {/* Status Banners */}
       {isTrialing && trialDaysRemaining > 0 && (
         <div className="flex items-start gap-3 bg-blue-50 border border-blue-200 rounded-xl p-4">
           <Info className="h-5 w-5 text-blue-600 shrink-0 mt-0.5" />
@@ -79,7 +76,6 @@ export default async function BillingPage(props: {
         </div>
       )}
 
-      {/* Trial expired */}
       {isTrialing && trialDaysRemaining === 0 && (
         <div className="flex items-start gap-3 bg-red-50 border border-red-200 rounded-xl p-4">
           <AlertTriangle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
@@ -98,7 +94,6 @@ export default async function BillingPage(props: {
         </div>
       )}
 
-      {/* Lockout banners from redirect reason */}
       {reason === "trial_expired" && (
         <div className="flex items-start gap-3 bg-red-50 border border-red-200 rounded-xl p-4">
           <AlertTriangle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
@@ -127,7 +122,6 @@ export default async function BillingPage(props: {
         </div>
       )}
 
-      {/* Past due */}
       {isPastDue && (
         <div className="flex items-start gap-3 bg-red-50 border border-red-200 rounded-xl p-4">
           <AlertTriangle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
@@ -145,7 +139,6 @@ export default async function BillingPage(props: {
         </div>
       )}
 
-      {/* Active success banner */}
       {showSuccessBanner && (
         <div className="flex items-center gap-3 bg-emerald-50 border border-emerald-200 rounded-xl p-4">
           <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
@@ -155,10 +148,8 @@ export default async function BillingPage(props: {
         </div>
       )}
 
-      {/* ── Two Plan Cards ── */}
+      {/* Plan Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-
-        {/* Monthly Plan */}
         <div className={`bg-white rounded-2xl border shadow-sm overflow-hidden flex flex-col ${
           isActive && subscription.plan === "PRO" ? "border-blue-200" : "border-slate-200"
         }`}>
@@ -237,9 +228,7 @@ export default async function BillingPage(props: {
           </div>
         </div>
 
-        {/* Annual Plan — Recommended */}
         <div className="bg-white rounded-2xl border-2 border-blue-600 shadow-lg overflow-hidden flex flex-col relative">
-          {/* Savings ribbon */}
           <div className="absolute top-0 right-0 bg-blue-600 text-white text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-bl-xl">
             Save $189/yr
           </div>
@@ -287,7 +276,7 @@ export default async function BillingPage(props: {
                   "use server";
                   await createCheckoutSession("yearly");
                 }}>
-                  <button className="w-full py-2.5 px-4 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] transition-all shadow-md text-sm text-white font-bold">
+                  <button className="w-full py-2.5 px-4 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] transition-all shadow-md text-sm font-bold">
                     Subscribe — $999/yr
                   </button>
                 </form>
@@ -309,7 +298,7 @@ export default async function BillingPage(props: {
                   "use server";
                   await createCheckoutSession("yearly");
                 }}>
-                  <button className="w-full py-2.5 px-4 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] transition-all shadow-md text-sm text-white font-bold">
+                  <button className="w-full py-2.5 px-4 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] transition-all shadow-md text-sm font-bold">
                     Reactivate — $999/yr
                   </button>
                 </form>
@@ -323,7 +312,6 @@ export default async function BillingPage(props: {
         </div>
       </div>
 
-      {/* ── Manage Subscription ── */}
       {showManage && (
         <div className="bg-white rounded-xl border border-slate-200 p-5 flex items-center justify-between gap-4 shadow-sm">
           <div>
@@ -341,7 +329,6 @@ export default async function BillingPage(props: {
         </div>
       )}
 
-      {/* ── Add-ons Section ── */}
       <div className="pt-4">
         <h2 className="text-lg font-bold text-slate-900 mb-4">Available Add-ons</h2>
         <div className="grid grid-cols-2 gap-3">

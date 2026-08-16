@@ -1,4 +1,4 @@
-import { auth } from "@clerk/nextjs/server";
+import { auth } from "@/auth";
 import { redirect, notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
@@ -25,10 +25,11 @@ export default async function OrderDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { userId, orgId, organization, role } = await getOrgContextWithRole();
+  const session = await auth();
+  if (!session?.user?.id) redirect("/sign-in");
+  if (!session.user.organizationId) redirect("/onboarding");
 
-  if (!userId) redirect("/sign-in");
-  if (!orgId || !organization) redirect("/onboarding");
+  const { organization, role } = await getOrgContextWithRole();
 
   const order = await prisma.order.findUnique({
     where: { id },
@@ -41,6 +42,7 @@ export default async function OrderDetailPage({
           stageProgress: {
             include: {
               orderStage: true,
+              loggedBy: true,
             },
             orderBy: { loggedAt: "desc" },
           },
@@ -49,21 +51,17 @@ export default async function OrderDetailPage({
     },
   });
 
-  // Tenant isolation + soft delete
   if (!order || order.organizationId !== organization.id || order.deletedAt !== null) {
     notFound();
   }
 
   const buyerData = role === "OWNER" ? await getBuyerAccessForOrder(order.id) : { activeAccesses: [], pendingInvites: [] };
 
-  // Use the order's specific stage pipeline
   const stages = order.stages;
 
-  // Calculate overall metrics
   let totalOrderQty = 0;
   let totalShippedQty = 0;
   
-  // Collect all progress logs for history
   const allLogs: any[] = [];
 
   for (const item of order.lineItems) {
@@ -76,14 +74,12 @@ export default async function OrderDetailPage({
     totalShippedQty += itemShipped;
   }
 
-  // Sort logs by newest first
   allLogs.sort((a, b) => new Date(b.loggedAt).getTime() - new Date(a.loggedAt).getTime());
 
   const completionPercentage = totalOrderQty > 0 ? Math.round((totalShippedQty / totalOrderQty) * 100) : 0;
   const isCompleted = totalOrderQty > 0 && totalShippedQty >= totalOrderQty;
   const isOverdue = !isCompleted && new Date(order.deadline) < new Date();
 
-  // Days remaining
   const diffTime = new Date(order.deadline).getTime() - new Date().getTime();
   const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 
@@ -230,37 +226,40 @@ export default async function OrderDetailPage({
           <p className="text-slate-500 text-sm">No progress logged yet.</p>
         ) : (
           <div className="space-y-4">
-            {allLogs.map((entry) => (
-              <div
-                key={entry.id}
-                className="flex items-start space-x-4 p-4 bg-white rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow"
-              >
-                <div className="h-9 w-9 rounded-lg bg-blue-50 flex items-center justify-center text-blue-600 shrink-0 mt-0.5 border border-blue-100">
-                  <Sparkles className="h-4 w-4" />
+            {allLogs.map((entry) => {
+              const userName = entry.loggedBy ? `${entry.loggedBy.firstName || ""} ${entry.loggedBy.lastName || ""}`.trim() || entry.loggedBy.email : "User";
+              return (
+                <div
+                  key={entry.id}
+                  className="flex items-start space-x-4 p-4 bg-white rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow"
+                >
+                  <div className="h-9 w-9 rounded-lg bg-blue-50 flex items-center justify-center text-blue-600 shrink-0 mt-0.5 border border-blue-100">
+                    <Sparkles className="h-4 w-4" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-slate-900">
+                      Logged <span className="font-bold text-blue-600">{entry.quantity} units</span> at {entry.orderStage?.name || "Production Stage"}
+                    </p>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      For style: {entry.itemCode} - {entry.styleName}
+                    </p>
+                    <p className="text-[10px] text-slate-400 mt-1">
+                      {new Date(entry.loggedAt).toLocaleString("en-US", {
+                        month: "short",
+                        day: "numeric",
+                        year: "numeric",
+                        hour: "numeric",
+                        minute: "2-digit",
+                      })}
+                    </p>
+                  </div>
+                  <div className="flex items-center space-x-1.5 text-xs text-slate-400 shrink-0">
+                    <User className="h-3.5 w-3.5" />
+                    <span className="truncate max-w-[120px]">{userName}</span>
+                  </div>
                 </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-slate-900">
-                    Logged <span className="font-bold text-blue-600">{entry.quantity} units</span> at {entry.orderStage?.name || "Production Stage"}
-                  </p>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    For style: {entry.itemCode} - {entry.styleName}
-                  </p>
-                  <p className="text-[10px] text-slate-400 mt-1">
-                    {new Date(entry.loggedAt).toLocaleString("en-US", {
-                      month: "short",
-                      day: "numeric",
-                      year: "numeric",
-                      hour: "numeric",
-                      minute: "2-digit",
-                    })}
-                  </p>
-                </div>
-                <div className="flex items-center space-x-1.5 text-xs text-slate-400 shrink-0">
-                  <User className="h-3.5 w-3.5" />
-                  <span className="truncate max-w-[120px]">{entry.loggedByUserId}</span>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

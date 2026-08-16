@@ -1,112 +1,117 @@
 "use server";
 
-import { auth, currentUser } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { getSubscriptionAccess } from "@/lib/subscription-gate";
 import { notifyBuyersOfOrderUpdate } from "@/app/actions/buyer";
+import { getOrgContext } from "@/lib/auth-helpers";
 
-// ─── Zod Schemas ──────────────────────────────────────────────────────────────
+// ─── Types & Schemas ─────────────────────────────────────────────────────────
+
+export interface SizeRow {
+  label: string;
+  quantity: number | string;
+}
+
+export interface LineItemPayload {
+  itemCode: string;
+  styleName: string;
+  fabricType?: string;
+  fabricGsm?: number | string;
+  color?: string;
+  printDetails?: string;
+  unitPrice?: number | string;
+  sizes: SizeRow[];
+}
+
+export interface StagePayload {
+  name: string;
+  color: string;
+  sequence: number;
+  isFinal: boolean;
+  isCustom: boolean;
+  stageTemplateId?: string | null;
+  description?: string | null;
+}
+
+export interface CreateOrderPayload {
+  buyerName: string;
+  buyerRepresentative?: string;
+  poNumber?: string;
+  proformaInvoiceNo?: string;
+  paymentTerms?: string;
+  incoterms?: string;
+  portOfLoading?: string;
+  deadline: string;
+  lineItems: LineItemPayload[];
+  stages: StagePayload[];
+}
+
+export interface UpdateOrderPayload {
+  orderId: string;
+  buyerName: string;
+  buyerRepresentative?: string;
+  poNumber?: string;
+  proformaInvoiceNo?: string;
+  paymentTerms?: string;
+  incoterms?: string;
+  portOfLoading?: string;
+  deadline: string;
+  lineItems: LineItemPayload[];
+}
 
 const sizeRowSchema = z.object({
   label: z.string().min(1, "Size label is required"),
-  quantity: z.coerce.number().int().min(0, "Quantity must be 0 or more"),
+  quantity: z.union([z.number(), z.string()]),
 });
 
 const lineItemSchema = z.object({
-  itemCode: z.string().min(1, "Item code is required"),
-  styleName: z.string().min(1, "Style/product name is required"),
+  itemCode: z.string().min(1, "Style/Item code is required"),
+  styleName: z.string().min(1, "Style description is required"),
   fabricType: z.string().optional(),
-  fabricGsm: z.coerce.number().int().positive().optional().or(z.literal("")),
+  fabricGsm: z.union([z.number(), z.string()]).optional(),
   color: z.string().optional(),
   printDetails: z.string().optional(),
-  unitPrice: z.coerce.number().positive().optional().or(z.literal("")),
-  sizes: z
-    .array(sizeRowSchema)
-    .min(1, "Each style must have at least one size row")
-    .refine(
-      (sizes) => sizes.some((s) => s.quantity > 0),
-      "At least one size must have a quantity greater than 0"
-    ),
+  unitPrice: z.union([z.number(), z.string()]).optional(),
+  sizes: z.array(sizeRowSchema).min(1, "At least one size breakdown row is required"),
 });
 
-const orderStageSchema = z.object({
+const stageSchema = z.object({
   name: z.string().min(1, "Stage name is required"),
-  color: z.string().default("#2563EB"),
-  sequence: z.number().int(),
-  isFinal: z.boolean().default(false),
-  isCustom: z.boolean().default(false),
-  stageTemplateId: z.string().optional(),
-  description: z.string().optional(),
+  color: z.string(),
+  sequence: z.number(),
+  isFinal: z.boolean(),
+  isCustom: z.boolean(),
+  stageTemplateId: z.string().nullable().optional(),
+  description: z.string().nullable().optional(),
 });
 
 const createOrderSchema = z.object({
-  buyerName: z.string().min(2, "Buyer company name must be at least 2 characters"),
+  buyerName: z.string().min(1, "Buyer name is required"),
   buyerRepresentative: z.string().optional(),
-  poNumber: z.string().min(1, "PO Number is required"),
+  poNumber: z.string().optional(),
   proformaInvoiceNo: z.string().optional(),
   paymentTerms: z.string().optional(),
   incoterms: z.string().optional(),
   portOfLoading: z.string().optional(),
-  deadline: z.string().min(1, "Delivery deadline is required"),
-  lineItems: z
-    .array(lineItemSchema)
-    .min(1, "At least one style line item is required"),
-  stages: z
-    .array(orderStageSchema)
-    .min(2, "Please add at least 2 stages to this order's pipeline."),
+  deadline: z.string().min(1, "Deadline date is required"),
+  lineItems: z.array(lineItemSchema).min(1, "At least one style line item is required"),
+  stages: z.array(stageSchema).min(2, "At least two production stages are required"),
 });
 
-const updateOrderSchema = createOrderSchema.extend({
-  orderId: z.string(),
-  stages: z.array(orderStageSchema).min(2).optional(),
+const updateOrderSchema = z.object({
+  orderId: z.string().min(1, "Order ID is required"),
+  buyerName: z.string().min(1, "Buyer name is required"),
+  buyerRepresentative: z.string().optional(),
+  poNumber: z.string().optional(),
+  proformaInvoiceNo: z.string().optional(),
+  paymentTerms: z.string().optional(),
+  incoterms: z.string().optional(),
+  portOfLoading: z.string().optional(),
+  deadline: z.string().min(1, "Deadline date is required"),
+  lineItems: z.array(lineItemSchema).min(1, "At least one style line item is required"),
 });
-
-export type SizeRow = z.infer<typeof sizeRowSchema>;
-export type LineItemPayload = z.infer<typeof lineItemSchema>;
-export type OrderStagePayload = z.infer<typeof orderStageSchema>;
-export type CreateOrderPayload = z.infer<typeof createOrderSchema>;
-export type UpdateOrderPayload = z.infer<typeof updateOrderSchema>;
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-async function getOrgContext() {
-  const { userId, orgId } = await auth();
-  if (!userId || !orgId) {
-    throw new Error("Unauthorized: Must be signed in with an active organization.");
-  }
-
-  const organization = await prisma.organization.findUnique({
-    where: { clerkOrgId: orgId },
-  });
-
-  if (!organization) {
-    throw new Error("Organization not found in database. Please complete onboarding.");
-  }
-
-  // Ensure the user exists in our local cache to prevent foreign key errors
-  const localUser = await prisma.user.findUnique({
-    where: { clerkUserId: userId }
-  });
-
-  if (!localUser) {
-    const clerkUser = await currentUser();
-    if (clerkUser) {
-      await prisma.user.create({
-        data: {
-          clerkUserId: clerkUser.id,
-          email: clerkUser.emailAddresses[0]?.emailAddress || "no-email@example.com",
-          firstName: clerkUser.firstName,
-          lastName: clerkUser.lastName,
-          imageUrl: clerkUser.imageUrl,
-        }
-      });
-    }
-  }
-
-  return { userId, orgId, organization };
-}
 
 // ─── Actions ──────────────────────────────────────────────────────────────────
 
@@ -153,7 +158,6 @@ export async function createOrder(data: CreateOrderPayload) {
       });
 
       for (const item of validData.lineItems) {
-        // Build sizeBreakdown JSON and compute totalQty from sizes array
         const sizeBreakdown: Record<string, number> = {};
         let totalQty = 0;
 
@@ -251,7 +255,6 @@ export async function getOrderById(orderId: string) {
     return { error: "Order not found." };
   }
 
-  // ── TENANT ISOLATION CHECK ──
   if (order.organizationId !== organization.id) {
     console.warn(
       `Cross-org access attempt: user tried to access order ${orderId} belonging to org ${order.organizationId}`
@@ -287,7 +290,6 @@ export async function updateOrder(data: UpdateOrderPayload) {
 
   const hasProgress = order.lineItems.some((item) => item.stageProgress.length > 0);
 
-  // Capture old header values for change-detection before update
   const oldValues = {
     buyerName: order.buyerName,
     buyerRepresentative: order.buyerRepresentative,
@@ -349,7 +351,6 @@ export async function updateOrder(data: UpdateOrderPayload) {
       }
     });
 
-    // ── Compute changed fields for buyer notification ──
     const newDeadline = new Date(validData.deadline);
     const changedFields: Array<{ field: string; from: string; to: string }> = [];
 
@@ -369,7 +370,6 @@ export async function updateOrder(data: UpdateOrderPayload) {
     if (oldValues.deadline.toDateString() !== newDeadline.toDateString())
       changedFields.push({ field: "Delivery Deadline", from: fmt(oldValues.deadline), to: fmt(newDeadline) });
 
-    // Fire-and-forget — don't let email failure block the order update response
     if (changedFields.length > 0) {
       notifyBuyersOfOrderUpdate(
         order.id,
@@ -392,8 +392,8 @@ export async function deleteOrder(orderId: string) {
 
   const membership = await prisma.orgMembership.findUnique({
     where: {
-      clerkUserId_organizationId: {
-        clerkUserId: userId,
+      userId_organizationId: {
+        userId,
         organizationId: organization.id,
       },
     },

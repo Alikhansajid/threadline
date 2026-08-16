@@ -1,14 +1,14 @@
 "use server";
 
-import { auth, clerkClient } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { getSubscriptionAccess } from "@/lib/subscription-gate";
 import { getOrgContextWithRole } from "@/lib/auth-helpers";
 import { teamInviteEmail } from "@/lib/email-templates";
+import crypto from "crypto";
 
 export async function updateOrganization(data: { name: string; location: string; productType: string }) {
-  const { orgId, organization, role } = await getOrgContextWithRole();
+  const { organization, role } = await getOrgContextWithRole();
 
   const subAccess = await getSubscriptionAccess(organization.id);
   if (!subAccess.canAccess) {
@@ -20,14 +20,6 @@ export async function updateOrganization(data: { name: string; location: string;
   }
 
   try {
-    const clerk = await clerkClient();
-    
-    // Update Clerk org name
-    await clerk.organizations.updateOrganization(orgId, {
-      name: data.name,
-    });
-
-    // Update DB
     await prisma.organization.update({
       where: { id: organization.id },
       data: {
@@ -53,7 +45,7 @@ export async function updateOrgBankDetails(data: {
   bankSwift: string;
   bankIban: string;
 }) {
-  const { orgId, organization, role } = await getOrgContextWithRole();
+  const { organization, role } = await getOrgContextWithRole();
 
   if (role !== "OWNER") {
     return { error: "Only the organization owner can update bank settings" };
@@ -81,7 +73,7 @@ export async function updateOrgBankDetails(data: {
 }
 
 export async function removeMember(membershipId: string) {
-  const { userId, orgId, organization, role } = await getOrgContextWithRole();
+  const { userId, organization, role } = await getOrgContextWithRole();
 
   const subAccess = await getSubscriptionAccess(organization.id);
   if (!subAccess.canAccess) {
@@ -92,7 +84,6 @@ export async function removeMember(membershipId: string) {
     return { error: "Only owners can remove members" };
   }
 
-  // Find the target membership
   const targetMembership = await prisma.orgMembership.findUnique({
     where: { id: membershipId },
   });
@@ -101,20 +92,11 @@ export async function removeMember(membershipId: string) {
     return { error: "Membership not found" };
   }
 
-  if (targetMembership.clerkUserId === userId) {
+  if (targetMembership.userId === userId) {
     return { error: "You cannot remove yourself" };
   }
 
   try {
-    const clerk = await clerkClient();
-    
-    // Remove from Clerk
-    await clerk.organizations.deleteOrganizationMembership({
-      organizationId: orgId,
-      userId: targetMembership.clerkUserId,
-    });
-
-    // Mark as deleted in DB
     await prisma.orgMembership.update({
       where: { id: membershipId },
       data: { deletedAt: new Date() },
@@ -129,7 +111,7 @@ export async function removeMember(membershipId: string) {
 }
 
 export async function inviteMember(email: string, role: "OWNER" | "PRODUCTION_DEPARTMENT" = "PRODUCTION_DEPARTMENT") {
-  const { userId, orgId, organization, role: currentRole } = await getOrgContextWithRole();
+  const { userId, user, organization, role: currentRole } = await getOrgContextWithRole();
 
   if (currentRole !== "OWNER") {
     return { error: "Only the organization owner can invite members" };
@@ -137,10 +119,7 @@ export async function inviteMember(email: string, role: "OWNER" | "PRODUCTION_DE
 
   const normalizedEmail = email.toLowerCase().trim();
 
-  const clerk = await clerkClient();
-  const currentUser = await clerk.users.getUser(userId);
-  const currentUserEmail = currentUser.emailAddresses[0]?.emailAddress?.toLowerCase();
-  if (normalizedEmail === currentUserEmail) {
+  if (normalizedEmail === user.email?.toLowerCase()) {
     return { error: "You cannot invite yourself." };
   }
 
@@ -149,7 +128,6 @@ export async function inviteMember(email: string, role: "OWNER" | "PRODUCTION_DE
     return { error: "Your subscription is currently inactive. Please update your billing to perform this action." };
   }
 
-  // Step 1: Check not already a member in local DB
   const existingMember = await prisma.orgMembership.findFirst({
     where: {
       organizationId: organization.id,
@@ -161,7 +139,6 @@ export async function inviteMember(email: string, role: "OWNER" | "PRODUCTION_DE
     return { error: "This person is already an active member of your organization." };
   }
 
-  // Step 2: Check not already pending in DB
   const pendingInvite = await prisma.teamInvite.findFirst({
     where: {
       organizationId: organization.id,
@@ -175,19 +152,12 @@ export async function inviteMember(email: string, role: "OWNER" | "PRODUCTION_DE
     return { error: `A pending invitation already exists for ${email}.` };
   }
 
+  const rawToken = crypto.randomBytes(32).toString("hex");
+  const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+  const acceptUrl = `${baseUrl}/invite-accept?token=${rawToken}`;
 
   try {
-    // Step 3: Send Clerk invitation
-    const invitation = await clerk.organizations.createOrganizationInvitation({
-      organizationId: orgId,
-      emailAddress: normalizedEmail,
-      role: role === "OWNER" ? "org:admin" : "org:member",
-      inviterUserId: userId,
-      redirectUrl: `${baseUrl}/invite-accept`,
-    });
-
-    // Step 4: Save to DB as PENDING
     await prisma.teamInvite.create({
       data: {
         organizationId: organization.id,
@@ -195,14 +165,12 @@ export async function inviteMember(email: string, role: "OWNER" | "PRODUCTION_DE
         invitedByUserId: userId,
         role: role === "OWNER" ? "OWNER" : "PRODUCTION_DEPARTMENT",
         status: "PENDING",
-        clerkInviteId: invitation.id,
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
+        tokenHash,
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
       },
     });
 
-    // Step 5: Send branded email via Resend
-    const ownerName = `${currentUser.firstName || ""} ${currentUser.lastName || ""}`.trim() || organization.name;
-    const acceptUrl = invitation.url || `${baseUrl}/invite-accept`;
+    const ownerName = `${user.firstName || ""} ${user.lastName || ""}`.trim() || organization.name;
 
     const { subject, html } = teamInviteEmail({
       ownerName,
@@ -230,7 +198,6 @@ export async function inviteMember(email: string, role: "OWNER" | "PRODUCTION_DE
       }
     }
 
-    // Log to NotificationLog
     await prisma.notificationLog.create({
       data: {
         organizationId: organization.id,
@@ -252,7 +219,7 @@ export async function inviteMember(email: string, role: "OWNER" | "PRODUCTION_DE
 }
 
 export async function cancelInviteAction(inviteId: string) {
-  const { orgId, role } = await getOrgContextWithRole();
+  const { role } = await getOrgContextWithRole();
 
   if (role !== "OWNER") {
     return { error: "Only owners can cancel invitations" };
@@ -266,19 +233,6 @@ export async function cancelInviteAction(inviteId: string) {
     return { error: "Invitation not found." };
   }
 
-  try {
-    if (invite.clerkInviteId) {
-      const clerk = await clerkClient();
-      await clerk.organizations.revokeOrganizationInvitation({
-        organizationId: orgId,
-        invitationId: invite.clerkInviteId,
-        requestingUserId: (await auth()).userId!,
-      });
-    }
-  } catch (e) {
-    console.error("Error revoking Clerk invitation:", e);
-  }
-
   await prisma.teamInvite.update({
     where: { id: inviteId },
     data: { status: "EXPIRED" },
@@ -289,7 +243,7 @@ export async function cancelInviteAction(inviteId: string) {
 }
 
 export async function resendInvitation(inviteId: string) {
-  const { orgId, role, userId } = await getOrgContextWithRole();
+  const { user, role } = await getOrgContextWithRole();
 
   if (role !== "OWNER") {
     return { error: "Only owners can resend invitations" };
@@ -304,55 +258,22 @@ export async function resendInvitation(inviteId: string) {
     return { error: "Invitation not found." };
   }
 
-  const clerk = await clerkClient();
+  const rawToken = crypto.randomBytes(32).toString("hex");
+  const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-
-  // Revoke old Clerk invitation if exists
-  if (invite.clerkInviteId) {
-    try {
-      await clerk.organizations.revokeOrganizationInvitation({
-        organizationId: orgId,
-        invitationId: invite.clerkInviteId,
-        requestingUserId: userId,
-      });
-    } catch (e) {
-      console.error("Error revoking old Clerk invite:", e);
-    }
-  }
-
-  // Create new Clerk invitation
-  let newClerkInviteId = invite.clerkInviteId;
-  let acceptUrl = `${baseUrl}/invite-accept`;
-
-  try {
-    const newInvitation = await clerk.organizations.createOrganizationInvitation({
-      organizationId: orgId,
-      emailAddress: invite.invitedEmail,
-      role: invite.role === "OWNER" ? "org:admin" : "org:member",
-      inviterUserId: userId,
-      redirectUrl: `${baseUrl}/invite-accept`,
-    });
-    newClerkInviteId = newInvitation.id;
-    if (newInvitation.url) acceptUrl = newInvitation.url;
-  } catch (e) {
-    console.error("Error creating new Clerk invitation:", e);
-  }
-
+  const acceptUrl = `${baseUrl}/invite-accept?token=${rawToken}`;
   const newExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
-  // Update DB record
   await prisma.teamInvite.update({
     where: { id: inviteId },
     data: {
       status: "PENDING",
       expiresAt: newExpiresAt,
-      clerkInviteId: newClerkInviteId,
+      tokenHash,
     },
   });
 
-  // Resend branded email
-  const currentUser = await clerk.users.getUser(userId);
-  const ownerName = `${currentUser.firstName || ""} ${currentUser.lastName || ""}`.trim() || invite.organization.name;
+  const ownerName = `${user.firstName || ""} ${user.lastName || ""}`.trim() || invite.organization.name;
 
   const { subject, html } = teamInviteEmail({
     ownerName,

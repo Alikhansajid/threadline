@@ -1,8 +1,8 @@
 "use server";
 
-import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { getOrgContext } from "@/lib/auth-helpers";
 import { z } from "zod";
 
 const fabricSchema = z.object({
@@ -12,30 +12,17 @@ const fabricSchema = z.object({
   quantityMeters: z.number().nonnegative("Quantity cannot be negative"),
 });
 
-// Since we are using Zod, let's write actions.
 export async function getFabricItems() {
-  const { orgId } = await auth();
-  if (!orgId) throw new Error("Unauthorized");
-
-  const org = await prisma.organization.findUnique({
-    where: { clerkOrgId: orgId },
-  });
-  if (!org) throw new Error("Organization not found");
+  const { organization } = await getOrgContext();
 
   return prisma.fabricInventoryItem.findMany({
-    where: { organizationId: org.id },
+    where: { organizationId: organization.id },
     orderBy: { updatedAt: "desc" },
   });
 }
 
 export async function createFabricItem(formData: FormData) {
-  const { orgId } = await auth();
-  if (!orgId) return { error: "Unauthorized" };
-
-  const org = await prisma.organization.findUnique({
-    where: { clerkOrgId: orgId },
-  });
-  if (!org) return { error: "Organization not found" };
+  const { organization } = await getOrgContext();
 
   const rawGsm = formData.get("gsm");
   const data = {
@@ -48,7 +35,7 @@ export async function createFabricItem(formData: FormData) {
   try {
     await prisma.fabricInventoryItem.create({
       data: {
-        organizationId: org.id,
+        organizationId: organization.id,
         fabricType: data.fabricType,
         gsm: data.gsm,
         color: data.color,
@@ -64,20 +51,13 @@ export async function createFabricItem(formData: FormData) {
 }
 
 export async function updateFabricQuantity(id: string, newQuantity: number) {
-  const { orgId } = await auth();
-  if (!orgId) return { error: "Unauthorized" };
+  const { organization } = await getOrgContext();
 
-  const org = await prisma.organization.findUnique({
-    where: { clerkOrgId: orgId },
-  });
-  if (!org) return { error: "Organization not found" };
-
-  // Tenant check
   const existing = await prisma.fabricInventoryItem.findUnique({
     where: { id },
   });
 
-  if (!existing || existing.organizationId !== org.id) {
+  if (!existing || existing.organizationId !== organization.id) {
     return { error: "Not found or unauthorized" };
   }
 
@@ -95,19 +75,13 @@ export async function updateFabricQuantity(id: string, newQuantity: number) {
 }
 
 export async function deleteFabricItem(id: string) {
-  const { orgId } = await auth();
-  if (!orgId) return { error: "Unauthorized" };
-
-  const org = await prisma.organization.findUnique({
-    where: { clerkOrgId: orgId },
-  });
-  if (!org) return { error: "Organization not found" };
+  const { organization } = await getOrgContext();
 
   const existing = await prisma.fabricInventoryItem.findUnique({
     where: { id },
   });
 
-  if (!existing || existing.organizationId !== org.id) {
+  if (!existing || existing.organizationId !== organization.id) {
     return { error: "Not found or unauthorized" };
   }
 

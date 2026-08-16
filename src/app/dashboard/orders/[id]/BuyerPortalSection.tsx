@@ -8,11 +8,13 @@ import { useRouter } from "next/navigation";
 
 interface AccessItem {
   id: string;
-  buyerClerkUserId: string;
+  buyerUserId: string;
   email: string;
   companyName: string;
   firstName: string;
   lastName: string;
+  phone?: string;
+  location?: string;
   grantedAt: string;
   status: "Active";
 }
@@ -80,11 +82,11 @@ export function BuyerPortalSection({
     });
   };
 
-  const handleRevoke = async (buyerClerkUserId: string) => {
+  const handleRevoke = async (buyerUserId: string) => {
     if (!confirm("Are you sure you want to revoke access for this buyer?")) return;
 
-    setRevokingId(buyerClerkUserId);
-    const res = await revokeBuyerAccess(orderId, buyerClerkUserId);
+    setRevokingId(buyerUserId);
+    const res = await revokeBuyerAccess(orderId, buyerUserId);
     setRevokingId(null);
 
     if (res?.error) {
@@ -113,7 +115,7 @@ export function BuyerPortalSection({
         </div>
         <button
           onClick={() => setShowModal(true)}
-          className="flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white font-bold hover:bg-emerald-700 transition-colors rounded-xl shadow-sm"
+          className="flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white font-bold hover:bg-emerald-700 transition-colors rounded-xl shadow-sm cursor-pointer"
         >
           <UserPlus className="h-4 w-4" />
           Share With Buyer
@@ -149,8 +151,17 @@ export function BuyerPortalSection({
                 {buyerData.activeAccesses.map((item) => (
                   <tr key={item.id} className="hover:bg-slate-50/50">
                     <td className="px-4 py-3 font-medium text-slate-900">{item.email}</td>
-                    <td className="px-4 py-3 text-slate-600">
-                      {item.companyName} {item.firstName ? `(${item.firstName} ${item.lastName})` : ""}
+                    <td className="px-4 py-3 text-slate-700">
+                      <div className="font-semibold text-slate-900">{item.companyName}</div>
+                      <div className="text-xs text-slate-500">
+                        {[
+                          `${item.firstName} ${item.lastName}`.trim(),
+                          item.location,
+                          item.phone,
+                        ]
+                          .filter(Boolean)
+                          .join(" • ")}
+                      </div>
                     </td>
                     <td className="px-4 py-3">
                       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -166,12 +177,12 @@ export function BuyerPortalSection({
                     </td>
                     <td className="px-4 py-3 text-right">
                       <button
-                        onClick={() => handleRevoke(item.buyerClerkUserId)}
-                        disabled={revokingId === item.buyerClerkUserId}
-                        className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-50"
+                        onClick={() => handleRevoke(item.buyerUserId)}
+                        disabled={revokingId === item.buyerUserId}
+                        className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
                         title="Revoke Access"
                       >
-                        {revokingId === item.buyerClerkUserId ? (
+                        {revokingId === item.buyerUserId ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
                         ) : (
                           <Trash2 className="h-4 w-4" />
@@ -273,7 +284,7 @@ export function BuyerPortalSection({
                 <button
                   type="submit"
                   disabled={isPending}
-                  className="inline-flex items-center gap-2 px-5 py-2 bg-emerald-600 text-white rounded-xl font-bold hover:bg-emerald-700 transition-colors disabled:opacity-50 text-sm shadow-sm"
+                  className="inline-flex items-center gap-2 px-5 py-2 bg-emerald-600 text-white rounded-xl font-bold hover:bg-emerald-700 transition-colors disabled:opacity-50 text-sm shadow-sm cursor-pointer"
                 >
                   {isPending && <Loader2 className="h-4 w-4 animate-spin" />}
                   {isPending ? "Sharing..." : "Share Order"}

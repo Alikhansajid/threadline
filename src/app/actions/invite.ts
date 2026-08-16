@@ -1,13 +1,13 @@
 "use server";
 
-import { auth, clerkClient } from "@clerk/nextjs/server";
+import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 
-// ─── Accept Invite Action ──────────────────────────────────────────────────────
-
 export async function acceptInviteAction(inviteId: string) {
-  const { userId } = await auth();
-  if (!userId) return { error: "Not authenticated" };
+  const session = await auth();
+  if (!session?.user?.id) return { error: "Not authenticated" };
+  const userId = session.user.id;
+  const userEmail = session.user.email?.toLowerCase();
 
   const invite = await prisma.teamInvite.findUnique({
     where: { id: inviteId },
@@ -25,45 +25,38 @@ export async function acceptInviteAction(inviteId: string) {
     return { error: "This invitation has expired. Ask the factory owner to resend it." };
   }
 
-  const clerk = await clerkClient();
-  const clerkUser = await clerk.users.getUser(userId);
-  const userEmail = clerkUser.emailAddresses[0]?.emailAddress?.toLowerCase();
-
   if (!userEmail || userEmail !== invite.invitedEmail.toLowerCase()) {
     return { error: `This invitation was sent to ${invite.invitedEmail}, but you are signed in as ${userEmail || "another account"}.` };
   }
 
-  // ── Handle BUYER role invite ──────────────────────────────────────────────────
   if (invite.role === "BUYER") {
-    // 1. Upsert BuyerProfile
-    const buyerProfile = await prisma.buyerProfile.upsert({
-      where: { clerkUserId: userId },
+    await prisma.buyerProfile.upsert({
+      where: { userId },
       create: {
-        clerkUserId: userId,
+        userId,
         email: userEmail,
-        firstName: clerkUser.firstName,
-        lastName: clerkUser.lastName,
+        firstName: session.user.firstName,
+        lastName: session.user.lastName,
       },
       update: {
         email: userEmail,
-        firstName: clerkUser.firstName,
-        lastName: clerkUser.lastName,
+        firstName: session.user.firstName,
+        lastName: session.user.lastName,
       },
     });
 
-    // 2. Grant access to order if orderId exists
     if (invite.orderId) {
       await prisma.orderBuyerAccess.upsert({
         where: {
-          orderId_buyerClerkUserId: {
+          orderId_buyerUserId: {
             orderId: invite.orderId,
-            buyerClerkUserId: userId,
+            buyerUserId: userId,
           },
         },
         create: {
           orderId: invite.orderId,
           organizationId: invite.organizationId,
-          buyerClerkUserId: userId,
+          buyerUserId: userId,
           buyerEmail: userEmail,
           grantedByUserId: invite.invitedByUserId,
         },
@@ -73,7 +66,6 @@ export async function acceptInviteAction(inviteId: string) {
       });
     }
 
-    // 3. Mark TeamInvite as ACCEPTED
     await prisma.teamInvite.update({
       where: { id: inviteId },
       data: {
@@ -82,64 +74,30 @@ export async function acceptInviteAction(inviteId: string) {
       },
     });
 
-    return { success: true, isBuyer: true };
+    const profile = await prisma.buyerProfile.findUnique({ where: { userId } });
+    const hasCompany = !!profile?.companyName;
+
+    return { success: true, isBuyer: true, redirectUrl: hasCompany ? "/buyer-portal" : "/buyer/onboarding" };
   }
 
-  // ── Handle OWNER / PRODUCTION_DEPARTMENT role invite ──────────────────────────────
-  // Add to Clerk organization if not already a member
-  try {
-    await clerk.organizations.createOrganizationMembership({
-      organizationId: invite.organization.clerkOrgId,
-      userId,
-      role: invite.role === "OWNER" ? "org:admin" : "org:member",
-    });
-  } catch (e: any) {
-    if (!e.message?.includes("already")) {
-      console.error("Clerk Add Member Error:", e);
-    }
-  }
-
-  // Upsert User record
-  const localUser = await prisma.user.upsert({
-    where: { clerkUserId: userId },
-    create: {
-      clerkUserId: userId,
-      email: userEmail,
-      firstName: clerkUser.firstName,
-      lastName: clerkUser.lastName,
-      imageUrl: clerkUser.imageUrl,
-    },
-    update: {
-      email: userEmail,
-      firstName: clerkUser.firstName,
-      lastName: clerkUser.lastName,
-      imageUrl: clerkUser.imageUrl,
-      deletedAt: null,
-    },
-  });
-
-  // Create local OrgMembership
   await prisma.orgMembership.upsert({
     where: {
-      clerkUserId_organizationId: {
-        clerkUserId: userId,
+      userId_organizationId: {
+        userId,
         organizationId: invite.organizationId,
       },
     },
     create: {
-      clerkUserId: userId,
-      userId: localUser.id,
+      userId,
       organizationId: invite.organizationId,
       role: invite.role,
     },
     update: {
-      userId: localUser.id,
       role: invite.role,
       deletedAt: null,
     },
   });
 
-  // Mark invite as ACCEPTED
   await prisma.teamInvite.update({
     where: { id: inviteId },
     data: {
@@ -148,14 +106,13 @@ export async function acceptInviteAction(inviteId: string) {
     },
   });
 
-  return { success: true, clerkOrgId: invite.organization.clerkOrgId };
+  return { success: true, organizationId: invite.organizationId };
 }
 
-// ─── Decline Invite Action ──────────────────────────────────────────────────────
-
 export async function declineInviteAction(inviteId: string) {
-  const { userId } = await auth();
-  if (!userId) return { error: "Not authenticated" };
+  const session = await auth();
+  if (!session?.user?.id) return { error: "Not authenticated" };
+  const userId = session.user.id;
 
   const invite = await prisma.teamInvite.findUnique({
     where: { id: inviteId },
@@ -164,7 +121,6 @@ export async function declineInviteAction(inviteId: string) {
 
   if (!invite) return { error: "Invitation not found." };
 
-  // Mark as DECLINED
   await prisma.teamInvite.update({
     where: { id: inviteId },
     data: {
@@ -173,21 +129,9 @@ export async function declineInviteAction(inviteId: string) {
     },
   });
 
-  // Remove from Clerk org if added
-  const clerk = await clerkClient();
-  try {
-    await clerk.organizations.deleteOrganizationMembership({
-      organizationId: invite.organization.clerkOrgId,
-      userId,
-    });
-  } catch {
-    // ignore
-  }
-
-  // Soft-delete local OrgMembership if any
   await prisma.orgMembership.deleteMany({
     where: {
-      clerkUserId: userId,
+      userId,
       organizationId: invite.organizationId,
     },
   });

@@ -1,23 +1,20 @@
 "use server";
 
-import { auth } from "@clerk/nextjs/server";
+// Re-compiled Prisma Client for BuyerProfile schema updates
 import { prisma } from "@/lib/prisma";
 import { getOrgContextWithRole } from "@/lib/auth-helpers";
 import { getSubscriptionAccess } from "@/lib/subscription-gate";
 import { sendEmail } from "@/lib/send-email";
 import { OrgRole } from "@prisma/client";
+import { auth } from "@/auth";
+import { revalidatePath } from "next/cache";
 
-/**
- * Invite a buyer to an order (Owner only).
- * If buyer already has a BuyerProfile account -> grant OrderBuyerAccess immediately.
- * Otherwise -> create a TeamInvite with role BUYER & orderId, then send invite email.
- */
 export async function inviteBuyerToOrder(data: {
   orderId: string;
   email: string;
   buyerName?: string;
 }) {
-  const { orgId, organization, userId, role } = await getOrgContextWithRole();
+  const { organization, userId, role } = await getOrgContextWithRole();
 
   const subAccess = await getSubscriptionAccess(organization.id);
   if (!subAccess.canAccess) {
@@ -38,24 +35,22 @@ export async function inviteBuyerToOrder(data: {
 
   const emailClean = data.email.trim().toLowerCase();
 
-  // Step 1: Check if buyer already has an account (BuyerProfile)
   const existingProfile = await prisma.buyerProfile.findFirst({
     where: { email: emailClean },
   });
 
   if (existingProfile) {
-    // Grant access directly
     await prisma.orderBuyerAccess.upsert({
       where: {
-        orderId_buyerClerkUserId: {
+        orderId_buyerUserId: {
           orderId: order.id,
-          buyerClerkUserId: existingProfile.clerkUserId,
+          buyerUserId: existingProfile.userId,
         },
       },
       create: {
         orderId: order.id,
         organizationId: organization.id,
-        buyerClerkUserId: existingProfile.clerkUserId,
+        buyerUserId: existingProfile.userId,
         buyerEmail: emailClean,
         grantedByUserId: userId,
       },
@@ -64,7 +59,6 @@ export async function inviteBuyerToOrder(data: {
       },
     });
 
-    // Send access notification email
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
     try {
       await sendEmail({
@@ -90,8 +84,7 @@ export async function inviteBuyerToOrder(data: {
     return { success: true, alreadyRegistered: true };
   }
 
-  // Step 2: Buyer doesn't have an account yet → Create TeamInvite with role BUYER
-  const invite = await prisma.teamInvite.create({
+  await prisma.teamInvite.create({
     data: {
       organizationId: organization.id,
       orderId: order.id,
@@ -130,12 +123,9 @@ export async function inviteBuyerToOrder(data: {
   return { success: true, alreadyRegistered: false };
 }
 
-/**
- * Accept a pending buyer invite when buyer registers/completes profile.
- */
 export async function acceptBuyerInvite(
   inviteId: string,
-  buyerClerkUserId: string,
+  buyerUserId: string,
   buyerEmail: string
 ) {
   const invite = await prisma.teamInvite.findUnique({
@@ -148,15 +138,15 @@ export async function acceptBuyerInvite(
   if (invite.orderId) {
     await prisma.orderBuyerAccess.upsert({
       where: {
-        orderId_buyerClerkUserId: {
+        orderId_buyerUserId: {
           orderId: invite.orderId,
-          buyerClerkUserId,
+          buyerUserId,
         },
       },
       create: {
         orderId: invite.orderId,
         organizationId: invite.organizationId,
-        buyerClerkUserId,
+        buyerUserId,
         buyerEmail,
         grantedByUserId: invite.invitedByUserId,
       },
@@ -170,11 +160,8 @@ export async function acceptBuyerInvite(
   });
 }
 
-/**
- * Get active buyer access grants for a specific order.
- */
 export async function getBuyerAccessForOrder(orderId: string) {
-  const { orgId, organization, role } = await getOrgContextWithRole();
+  const { organization, role } = await getOrgContextWithRole();
   if (role !== "OWNER") return { activeAccesses: [], pendingInvites: [] };
 
   const accesses = await prisma.orderBuyerAccess.findMany({
@@ -199,11 +186,13 @@ export async function getBuyerAccessForOrder(orderId: string) {
   return {
     activeAccesses: accesses.map((a) => ({
       id: a.id,
-      buyerClerkUserId: a.buyerClerkUserId,
+      buyerUserId: a.buyerUserId,
       email: a.buyerEmail,
       companyName: a.buyer.companyName || "N/A",
       firstName: a.buyer.firstName || "",
       lastName: a.buyer.lastName || "",
+      phone: a.buyer.phone || "",
+      location: a.buyer.location || a.buyer.country || "",
       grantedAt: a.grantedAt.toISOString(),
       status: "Active" as const,
     })),
@@ -217,11 +206,8 @@ export async function getBuyerAccessForOrder(orderId: string) {
   };
 }
 
-/**
- * Revoke buyer access to an order.
- */
-export async function revokeBuyerAccess(orderId: string, buyerClerkUserId: string) {
-  const { orgId, organization, role } = await getOrgContextWithRole();
+export async function revokeBuyerAccess(orderId: string, buyerUserId: string) {
+  const { role } = await getOrgContextWithRole();
   if (role !== "OWNER") {
     return { error: "Only the factory owner can revoke buyer access." };
   }
@@ -229,9 +215,9 @@ export async function revokeBuyerAccess(orderId: string, buyerClerkUserId: strin
   try {
     await prisma.orderBuyerAccess.delete({
       where: {
-        orderId_buyerClerkUserId: {
+        orderId_buyerUserId: {
           orderId,
-          buyerClerkUserId,
+          buyerUserId,
         },
       },
     });
@@ -241,10 +227,6 @@ export async function revokeBuyerAccess(orderId: string, buyerClerkUserId: strin
   }
 }
 
-/**
- * Notify buyers connected to an order when progress is logged.
- * Rate limited to max 1 email per buyer per order per 2 hours.
- */
 export async function notifyBuyersOfProgress(orderId: string, details?: { stageName?: string }) {
   try {
     const accessList = await prisma.orderBuyerAccess.findMany({
@@ -259,7 +241,6 @@ export async function notifyBuyersOfProgress(orderId: string, details?: { stageN
     const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
 
     for (const access of accessList) {
-      // Rate limit check in NotificationLog
       const recentNotif = await prisma.notificationLog.findFirst({
         where: {
           organizationId: access.organizationId,
@@ -270,7 +251,7 @@ export async function notifyBuyersOfProgress(orderId: string, details?: { stageN
         },
       });
 
-      if (recentNotif) continue; // Rate limited
+      if (recentNotif) continue;
 
       const po = access.order.poNumber ? `PO #${access.order.poNumber}` : access.order.buyerName;
       const stageInfo = details?.stageName ? ` in stage "${details.stageName}"` : "";
@@ -297,10 +278,6 @@ export async function notifyBuyersOfProgress(orderId: string, details?: { stageN
   }
 }
 
-/**
- * Notify buyers connected to an order when order details are updated.
- * Rate limited to max 1 email per buyer per order per 2 hours.
- */
 export async function notifyBuyersOfOrderUpdate(orderId: string, changedFields?: string[]) {
   try {
     const accessList = await prisma.orderBuyerAccess.findMany({
@@ -325,7 +302,7 @@ export async function notifyBuyersOfOrderUpdate(orderId: string, changedFields?:
         },
       });
 
-      if (recentNotif) continue; // Rate limited
+      if (recentNotif) continue;
 
       const po = access.order.poNumber ? `PO #${access.order.poNumber}` : access.order.buyerName;
       const changesText = changedFields && changedFields.length > 0 ? ` (${changedFields.join(", ")})` : "";
@@ -351,3 +328,77 @@ export async function notifyBuyersOfOrderUpdate(orderId: string, changedFields?:
     console.error("notifyBuyersOfOrderUpdate error:", e);
   }
 }
+
+export async function saveBuyerProfileAction(data: {
+  companyName: string;
+  firstName?: string;
+  lastName?: string;
+  phone?: string;
+  country?: string;
+  location?: string;
+  businessType?: string;
+}) {
+  const session = await auth();
+  if (!session?.user?.id) return { error: "Not authenticated" };
+
+  const userId = session.user.id;
+  const userEmail = session.user.email?.toLowerCase();
+  if (!userEmail) return { error: "No email associated with session." };
+
+  if (!data.companyName || !data.companyName.trim()) {
+    return { error: "Company name is required." };
+  }
+
+  try {
+    const profile = await prisma.buyerProfile.upsert({
+      where: { userId },
+      create: {
+        userId,
+        email: userEmail,
+        companyName: data.companyName.trim(),
+        firstName: data.firstName?.trim() || session.user.firstName || null,
+        lastName: data.lastName?.trim() || session.user.lastName || null,
+        phone: data.phone?.trim() || null,
+        country: data.country?.trim() || null,
+        location: data.location?.trim() || null,
+        businessType: data.businessType?.trim() || null,
+      },
+      update: {
+        email: userEmail,
+        companyName: data.companyName.trim(),
+        firstName: data.firstName?.trim() || session.user.firstName || null,
+        lastName: data.lastName?.trim() || session.user.lastName || null,
+        phone: data.phone?.trim() || null,
+        country: data.country?.trim() || null,
+        location: data.location?.trim() || null,
+        businessType: data.businessType?.trim() || null,
+      },
+    });
+
+    if (data.firstName || data.lastName) {
+      await prisma.user.update({
+        where: { id: userId },
+        data: {
+          firstName: data.firstName?.trim() || session.user.firstName || undefined,
+          lastName: data.lastName?.trim() || session.user.lastName || undefined,
+        },
+      });
+    }
+
+    revalidatePath("/buyer-portal");
+    return { success: true, profile };
+  } catch (error: any) {
+    console.error("Save Buyer Profile Error:", error);
+    return { error: error?.message || "Failed to save buyer profile." };
+  }
+}
+
+export async function getBuyerProfileAction() {
+  const session = await auth();
+  if (!session?.user?.id) return null;
+
+  return await prisma.buyerProfile.findUnique({
+    where: { userId: session.user.id },
+  });
+}
+

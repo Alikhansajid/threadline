@@ -1,31 +1,10 @@
 "use server";
 
-import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
-import { getOrgContextWithRole } from "@/lib/auth-helpers";
+import { getOrgContext, getOrgContextWithRole } from "@/lib/auth-helpers";
 import { notifyBuyersOfProgress } from "@/app/actions/buyer";
 import { logActivity } from "@/lib/activity";
-
-export async function getOrgContext() {
-  const { userId, orgId } = await auth();
-  if (!userId) {
-    throw new Error("Unauthorized: Must be signed in.");
-  }
-  if (!orgId) {
-    throw new Error("Organization not found. Please ensure you are logged into an organization.");
-  }
-
-  const organization = await prisma.organization.findUnique({
-    where: { clerkOrgId: orgId },
-  });
-
-  if (!organization) {
-    throw new Error("Organization not found in database.");
-  }
-
-  return { userId, orgId, organization };
-}
 
 export async function getStageDistribution(organizationId?: string, preFetchedOrders?: any[]) {
   const orgId = organizationId ?? (await getOrgContext()).organization.id;

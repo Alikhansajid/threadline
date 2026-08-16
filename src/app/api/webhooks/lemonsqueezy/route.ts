@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
+import { revalidateTag } from "next/cache";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -70,6 +71,8 @@ export async function POST(req: Request) {
         currentPeriodEnd,
       }
     });
+
+    revalidateTag("subscription", { expire: 0 });
 
     return NextResponse.json({ success: true });
   } catch (error: any) {

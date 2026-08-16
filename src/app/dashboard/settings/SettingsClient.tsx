@@ -2,17 +2,21 @@
 
 import { useState } from "react";
 import { updateOrganization, removeMember, resendInvitation, cancelInviteAction, inviteMember } from "@/app/actions/settings";
+import { updateUserProfile, changePassword } from "@/app/actions/user";
 import { toast } from "react-hot-toast";
-import { Building2, Users, Loader2, Save, Trash2, Mail, Shield, User, CheckCircle2, AlertCircle, RefreshCw, X } from "lucide-react";
+import { Building2, Users, Loader2, Save, Trash2, Mail, Shield, User, CheckCircle2, AlertCircle, RefreshCw, X, KeyRound, UserCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
 
 export default function SettingsClient({
+  currentUser,
   organization,
   memberships,
   pendingInvitations,
   isOwner,
   currentUserId
 }: {
+  currentUser: any;
   organization: any;
   memberships: any[];
   pendingInvitations: any[];
@@ -20,8 +24,21 @@ export default function SettingsClient({
   currentUserId: string;
 }) {
   const router = useRouter();
+  const { update } = useSession();
 
-  // Profile State
+  // User Profile State
+  const [firstName, setFirstName] = useState(currentUser.firstName || "");
+  const [lastName, setLastName] = useState(currentUser.lastName || "");
+  const [imageUrl, setImageUrl] = useState(currentUser.imageUrl || "");
+  const [savingUserProfile, setSavingUserProfile] = useState(false);
+
+  // Password State
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
+
+  // Org Profile State
   const [name, setName] = useState(organization.name);
   const [location, setLocation] = useState(organization.location || "");
   const [productType, setProductType] = useState(organization.productType || "");
@@ -40,6 +57,39 @@ export default function SettingsClient({
   const [inviting, setInviting] = useState(false);
   const [inviteMessage, setInviteMessage] = useState<{ type: "success" | "error", text: string } | null>(null);
 
+  const handleSaveUserProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingUserProfile(true);
+
+    const res = await updateUserProfile({ firstName, lastName, imageUrl });
+
+    if (res.error) {
+      toast.error(res.error);
+    } else {
+      toast.success("Profile updated successfully");
+      await update({ user: { firstName, lastName, imageUrl } });
+      router.refresh();
+    }
+    setSavingUserProfile(false);
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setChangingPassword(true);
+
+    const res = await changePassword({ currentPassword, newPassword, confirmPassword });
+
+    if (res.error) {
+      toast.error(res.error);
+    } else {
+      toast.success("Password changed successfully");
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+    }
+    setChangingPassword(false);
+  };
+
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isOwner) return;
@@ -52,7 +102,7 @@ export default function SettingsClient({
     if (result.error) {
       setProfileMessage({ type: "error", text: result.error });
     } else {
-      setProfileMessage({ type: "success", text: "Profile updated successfully." });
+      setProfileMessage({ type: "success", text: "Organization profile updated." });
       router.refresh();
     }
     setSavingProfile(false);
@@ -127,8 +177,151 @@ export default function SettingsClient({
     setInviting(false);
   };
 
+  const initials = `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase() || "U";
+
   return (
     <div className="space-y-8 pb-20">
+      {/* Personal User Profile */}
+      <div id="profile" className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+        <div className="p-6 border-b border-slate-200 bg-slate-50 flex items-center gap-3">
+          <div className="p-2 rounded-lg bg-emerald-50 text-emerald-600">
+            <UserCheck className="h-5 w-5" />
+          </div>
+          <div>
+            <h3 className="font-bold text-slate-900 text-lg">Personal Profile</h3>
+            <p className="text-xs text-slate-500">Your personal details and avatar settings.</p>
+          </div>
+        </div>
+
+        <div className="p-6">
+          <form onSubmit={handleSaveUserProfile} className="space-y-6 max-w-2xl">
+            <div className="flex items-center gap-4">
+              {imageUrl ? (
+                <img src={imageUrl} alt="Avatar" className="w-16 h-16 rounded-full object-cover border border-slate-200 shadow-sm" />
+              ) : (
+                <div className="w-16 h-16 rounded-full bg-emerald-600 text-white font-bold text-xl flex items-center justify-center shadow-sm">
+                  {initials}
+                </div>
+              )}
+              <div>
+                <p className="text-sm font-bold text-slate-900">{firstName} {lastName}</p>
+                <p className="text-xs font-mono text-slate-500">{currentUser.email}</p>
+                <p className="text-[11px] font-mono text-slate-400 mt-1">
+                  Member since {new Date(currentUser.createdAt).toLocaleDateString("en-US", { month: "short", year: "numeric" })}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-slate-700">First Name</label>
+                <input
+                  type="text"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-sm"
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-slate-700">Last Name</label>
+                <input
+                  type="text"
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                  className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-sm"
+                  required
+                />
+              </div>
+              <div className="space-y-2 md:col-span-2">
+                <label className="text-sm font-medium text-slate-700">Avatar Image URL</label>
+                <input
+                  type="url"
+                  value={imageUrl}
+                  onChange={(e) => setImageUrl(e.target.value)}
+                  placeholder="https://example.com/avatar.jpg"
+                  className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="pt-2 flex items-center justify-end border-t border-slate-100">
+              <button
+                type="submit"
+                disabled={savingUserProfile}
+                className="inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-600 text-white rounded-xl font-bold hover:bg-emerald-700 transition-colors disabled:opacity-50 text-sm shadow-sm"
+              >
+                {savingUserProfile ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                Save Profile
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      {/* Password Change */}
+      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+        <div className="p-6 border-b border-slate-200 bg-slate-50 flex items-center gap-3">
+          <div className="p-2 rounded-lg bg-amber-50 text-amber-600">
+            <KeyRound className="h-5 w-5" />
+          </div>
+          <div>
+            <h3 className="font-bold text-slate-900 text-lg">Security & Password</h3>
+            <p className="text-xs text-slate-500">Update your account login password.</p>
+          </div>
+        </div>
+
+        <div className="p-6">
+          <form onSubmit={handleChangePassword} className="space-y-6 max-w-2xl">
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-slate-700">Current Password</label>
+                <input
+                  type="password"
+                  required
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-slate-700">New Password</label>
+                  <input
+                    type="password"
+                    required
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-sm"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-slate-700">Confirm New Password</label>
+                  <input
+                    type="password"
+                    required
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-sm"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-2 flex items-center justify-end border-t border-slate-100">
+              <button
+                type="submit"
+                disabled={changingPassword}
+                className="inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-600 text-white rounded-xl font-bold hover:bg-emerald-700 transition-colors disabled:opacity-50 text-sm shadow-sm"
+              >
+                {changingPassword ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                Change Password
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
       {/* Organization Profile */}
       <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
         <div className="p-6 border-b border-slate-200 bg-slate-50 flex items-center gap-3">
@@ -366,16 +559,19 @@ export default function SettingsClient({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {/* Active Members */}
                 {memberships.map((m) => {
-                  const isMe = m.clerkUserId === currentUserId;
+                  const isMe = m.userId === currentUserId;
                   return (
                     <tr key={m.id} className="hover:bg-slate-50/50 transition-colors">
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
-                          <div className="h-10 w-10 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
-                            <User className="h-5 w-5" />
-                          </div>
+                          {m.imageUrl ? (
+                            <img src={m.imageUrl} alt={m.name} className="h-10 w-10 rounded-full object-cover border border-slate-200" />
+                          ) : (
+                            <div className="h-10 w-10 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
+                              <User className="h-5 w-5" />
+                            </div>
+                          )}
                           <div>
                             <p className="font-bold text-slate-900 flex items-center gap-2">
                               {m.name}
@@ -424,7 +620,6 @@ export default function SettingsClient({
                     </tr>
                   );
                 })}
-
               </tbody>
             </table>
           </div>

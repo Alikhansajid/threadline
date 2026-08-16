@@ -8,7 +8,6 @@ datasource db {
 
 model Organization {
   id          String   @id @default(cuid())
-  clerkOrgId  String   @unique
   name        String
   location    String?
   productType String?
@@ -41,19 +40,91 @@ model Organization {
 }
 
 model User {
-  id          String    @id @default(cuid())
-  clerkUserId String    @unique
-  email       String
-  firstName   String?
-  lastName    String?
-  imageUrl    String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  deletedAt   DateTime? // soft delete — null means active
+  id                String    @id @default(cuid())
+  email             String    @unique
+  password          String?   // null for OAuth users
+  firstName         String?
+  lastName          String?
+  imageUrl          String?
+  emailVerified     DateTime?
+  twoFactorEnabled  Boolean   @default(false)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  deletedAt         DateTime? // soft delete — null means active
 
-  memberships   OrgMembership[]
-  progressLogs  StageProgressLog[]
-  orders        Order[]           // orders created by this user
+  accounts           Account[]
+  sessions           Session[]
+  memberships        OrgMembership[]
+  progressLogs       StageProgressLog[]
+  orders             Order[]
+  passwordResets     PasswordResetToken[]
+  emailVerifications EmailVerificationToken[]
+  buyerProfile       BuyerProfile?
+  invitedTeams       TeamInvite[]
+  grantedBuyerAccess OrderBuyerAccess[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model EmailVerificationToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 enum OrgRole {
@@ -64,52 +135,56 @@ enum OrgRole {
 }
 
 model BuyerProfile {
-  id             String   @id @default(cuid())
-  clerkUserId    String   @unique
-  email          String
-  firstName      String?
-  lastName       String?
-  companyName    String?
-  country        String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  email       String
+  firstName   String?
+  lastName    String?
+  companyName String?
+  country     String?
+  location    String?
+  phone       String?
+  businessType String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
-  orderAccess    OrderBuyerAccess[]
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orderAccess OrderBuyerAccess[]
 }
 
 model OrderBuyerAccess {
-  id               String   @id @default(cuid())
-  orderId          String
-  organizationId   String
-  buyerClerkUserId String
-  buyerEmail       String
-  grantedByUserId  String   // owner's clerkUserId
-  grantedAt        DateTime @default(now())
+  id              String   @id @default(cuid())
+  orderId         String
+  organizationId  String
+  buyerUserId     String
+  buyerEmail      String
+  grantedByUserId String
+  grantedAt       DateTime @default(now())
 
   order        Order        @relation(fields: [orderId], references: [id])
   organization Organization @relation(fields: [organizationId], references: [id])
-  buyer        BuyerProfile @relation(fields: [buyerClerkUserId], references: [clerkUserId])
+  buyer        BuyerProfile @relation(fields: [buyerUserId], references: [userId], onDelete: Cascade)
+  grantedBy    User         @relation(fields: [grantedByUserId], references: [id])
 
-  @@unique([orderId, buyerClerkUserId])
-  @@index([buyerClerkUserId])
+  @@unique([orderId, buyerUserId])
+  @@index([buyerUserId])
   @@index([organizationId])
   @@index([orderId])
 }
 
 model OrgMembership {
   id             String       @id @default(cuid())
-  clerkUserId    String
-  userId         String?
+  userId         String
   organizationId String
   role           OrgRole
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @default(now()) @updatedAt
   deletedAt      DateTime?
 
-  organization   Organization @relation(fields: [organizationId], references: [id])
-  user           User?        @relation(fields: [userId], references: [id])
+  organization Organization @relation(fields: [organizationId], references: [id])
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@unique([clerkUserId, organizationId])
+  @@unique([userId, organizationId])
   @@index([organizationId])
   @@index([userId])
 }
@@ -120,12 +195,12 @@ model StageTemplate {
   name            String
   description     String?
   color           String   @default("#2563EB")
-  defaultSequence Int      // display order in the picker
-  isSystemDefault Boolean  @default(true)  // seeded vs user-added to library
+  defaultSequence Int
+  isSystemDefault Boolean  @default(true)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  organization    Organization  @relation(fields: [organizationId], references: [id])
+  organization Organization @relation(fields: [organizationId], references: [id])
 
   @@index([organizationId])
   @@index([organizationId, defaultSequence])
@@ -138,16 +213,16 @@ model OrderStage {
   name            String
   description     String?
   color           String   @default("#2563EB")
-  sequence        Int      // order within THIS order's pipeline
-  isFinal         Boolean  @default(false)  // marks the last/shipped stage
-  isCustom        Boolean  @default(false)  // true = user typed it, not from library
-  stageTemplateId String?  // null if custom, set if picked from library
+  sequence        Int
+  isFinal         Boolean  @default(false)
+  isCustom        Boolean  @default(false)
+  stageTemplateId String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  order           Order              @relation(fields: [orderId], references: [id])
-  organization    Organization       @relation(fields: [organizationId], references: [id])
-  progressLogs    StageProgressLog[]
+  order        Order              @relation(fields: [orderId], references: [id])
+  organization Organization       @relation(fields: [organizationId], references: [id])
+  progressLogs StageProgressLog[]
 
   @@unique([orderId, sequence])
   @@index([orderId])
@@ -155,35 +230,35 @@ model OrderStage {
 }
 
 model Order {
-  id                   String     @id @default(cuid())
-  organizationId       String
-  createdByUserId      String?
-  buyerName            String
-  buyerRepresentative  String?
-  poNumber             String?
-  proformaInvoiceNo    String?
-  paymentTerms         String?
-  incoterms            String?
-  portOfLoading        String?
-  deadline             DateTime
-  createdAt            DateTime   @default(now())
-  updatedAt            DateTime   @updatedAt
-  deletedAt            DateTime?
-  buyerViewCount       Int        @default(0)
-  lastBuyerViewAt      DateTime?
+  id                  String    @id @default(cuid())
+  organizationId      String
+  createdByUserId     String?
+  buyerName           String
+  buyerRepresentative String?
+  poNumber            String?
+  proformaInvoiceNo   String?
+  paymentTerms        String?
+  incoterms           String?
+  portOfLoading       String?
+  deadline            DateTime
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  deletedAt           DateTime?
+  buyerViewCount      Int       @default(0)
+  lastBuyerViewAt     DateTime?
 
-  organization   Organization       @relation(fields: [organizationId], references: [id])
-  createdBy      User?              @relation(fields: [createdByUserId], references: [clerkUserId])
-  lineItems      OrderLineItem[]
-  stages         OrderStage[]
-  documents      OrderDocument[]
-  buyerAccess    OrderBuyerAccess[]
+  organization Organization       @relation(fields: [organizationId], references: [id])
+  createdBy    User?              @relation(fields: [createdByUserId], references: [id])
+  lineItems    OrderLineItem[]
+  stages       OrderStage[]
+  documents    OrderDocument[]
+  buyerAccess  OrderBuyerAccess[]
 
   @@index([organizationId])
 }
 
 model OrderLineItem {
-  id             String   @id @default(cuid())
+  id             String    @id @default(cuid())
   orderId        String
   organizationId String
   itemCode       String
@@ -193,11 +268,11 @@ model OrderLineItem {
   color          String?
   printDetails   String?
   unitPrice      Float?
-  sizeBreakdown  Json     // e.g. {"S":150,"M":150,"L":150,"XL":50,"2XL":50}
+  sizeBreakdown  Json
   totalQty       Int
-  defectRate     Float?   // percentage, e.g. 0.3 means 0.3%
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  defectRate     Float?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
   deletedAt      DateTime?
 
   order         Order              @relation(fields: [orderId], references: [id])
@@ -209,23 +284,23 @@ model OrderLineItem {
 }
 
 model StageProgressLog {
-  id                String          @id @default(cuid())
-  orderLineItemId   String
-  organizationId    String
-  orderStageId      String
-  quantity          Int
-  loggedByUserId    String
-  loggedAt          DateTime        @default(now())
-  operatorUnit      String?         // e.g. "Cutting Team A", "Stitching Line 3"
-  defectRate        Float?          // defect rate reported at time of logging
-  stageStatus       String          @default("IN_PROGRESS") // IN_PROGRESS | COMPLETED
-  createdAt         DateTime        @default(now())
-  updatedAt         DateTime        @updatedAt
+  id              String   @id @default(cuid())
+  orderLineItemId String
+  organizationId  String
+  orderStageId    String
+  quantity        Int
+  loggedByUserId  String
+  loggedAt        DateTime @default(now())
+  operatorUnit    String?
+  defectRate      Float?
+  stageStatus     String   @default("IN_PROGRESS")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
-  orderLineItem   OrderLineItem   @relation(fields: [orderLineItemId], references: [id])
-  organization    Organization    @relation(fields: [organizationId], references: [id])
-  orderStage      OrderStage      @relation(fields: [orderStageId], references: [id])
-  loggedBy        User?           @relation(fields: [loggedByUserId], references: [clerkUserId])
+  orderLineItem OrderLineItem @relation(fields: [orderLineItemId], references: [id])
+  organization  Organization  @relation(fields: [organizationId], references: [id])
+  orderStage    OrderStage    @relation(fields: [orderStageId], references: [id])
+  loggedBy      User?         @relation(fields: [loggedByUserId], references: [id])
 
   @@index([orderLineItemId])
   @@index([organizationId])
@@ -250,17 +325,17 @@ model OrderDocument {
 }
 
 model FabricInventoryItem {
-  id             String   @id @default(cuid())
+  id             String    @id @default(cuid())
   organizationId String
   fabricType     String
   gsm            Int?
   color          String?
   quantityMeters Float
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
   deletedAt      DateTime?
 
-  organization   Organization @relation(fields: [organizationId], references: [id])
+  organization Organization @relation(fields: [organizationId], references: [id])
 
   @@index([organizationId])
 }
@@ -297,9 +372,9 @@ model NotificationLog {
   organizationId String
   orderId        String?
   buyerInviteId  String?
-  channel        String   // "email"
+  channel        String
   recipient      String
-  eventType      String   // "INVITE_SENT" | "INVITE_RESENT" | "PROGRESS_UPDATE" | "ORDER_UPDATED"
+  eventType      String
   subject        String?
   success        Boolean
   errorMessage   String?
@@ -307,7 +382,7 @@ model NotificationLog {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  organization   Organization @relation(fields: [organizationId], references: [id])
+  organization Organization @relation(fields: [organizationId], references: [id])
 
   @@index([organizationId])
   @@index([orderId])
@@ -323,163 +398,134 @@ enum InviteStatus {
 model TeamInvite {
   id              String       @id @default(cuid())
   organizationId  String
-  orderId         String?      // linked order for BUYER role invites
+  orderId         String?
   invitedEmail    String
-  invitedByUserId String       // clerkUserId of the owner who sent it
+  invitedByUserId String
   role            OrgRole      @default(PRODUCTION_DEPARTMENT)
   status          InviteStatus @default(PENDING)
-  clerkInviteId   String?      // Clerk's invitation ID for cancellation
-  expiresAt       DateTime     // 7 days or 30 days for buyer
+  tokenHash       String?      @unique
+  expiresAt       DateTime
   acceptedAt      DateTime?
   declinedAt      DateTime?
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
 
-  organization    Organization @relation(fields: [organizationId], references: [id])
+  organization Organization @relation(fields: [organizationId], references: [id])
+  invitedBy    User?        @relation(fields: [invitedByUserId], references: [id])
 
   @@index([organizationId])
-  @@index([invitedEmail])          // queried by email on every login
-  @@index([invitedEmail, status])  // queried together always
+  @@index([invitedEmail])
+  @@index([invitedEmail, status])
 }
 
 model InvoiceRecord {
-  id             String   @id @default(cuid())
-  organizationId String
-  invoiceNumber  String
-  buyerName      String
-  buyerEmail     String?
-  poNumber       String?
-  orderId        String?
-  currency       String   @default("USD")
-  
-  deliveryTerms  String?
-  portOfLoading  String?
-  
-  lineItems      Json
-  subtotal       Float
-  discount       Float    @default(0)
-  tax            Float    @default(0)
-  total          Float
-  notes          String?
-  paymentTerms   String?
-  status         String   @default("DRAFT")
-  dueDate        DateTime?
-  sentAt         DateTime?
-  paidAt         DateTime?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id                  String    @id @default(cuid())
+  organizationId      String
+  invoiceNumber       String
+  buyerName           String
+  buyerEmail          String?
+  poNumber            String?
+  orderId             String?
+  currency            String    @default("USD")
+  deliveryTerms       String?
+  portOfLoading       String?
+  lineItems           Json
+  subtotal            Float
+  discount            Float     @default(0)
+  tax                 Float     @default(0)
+  total               Float
+  notes               String?
+  paymentTerms        String?
+  status              String    @default("DRAFT")
+  dueDate             DateTime?
+  sentAt              DateTime?
+  paidAt              DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
-  organization   Organization @relation(fields: [organizationId], references: [id])
+  organization Organization @relation(fields: [organizationId], references: [id])
 
   @@index([organizationId])
 }
 
 model CostingSheet {
-  id              String   @id @default(cuid())
-  organizationId  String
-  sheetNumber     String   // auto: CST-2026-001
-  customerName    String
-  styleCode       String?
-  styleDescription String
-  fabricType      String
-  gsm             Int?
-  color           String?
-  quantity        Int
-  quantityBuffer  Float    @default(0.05) // 5% extra
-  sizeRange       String?
-  moq             String?
-  category        String?  // mens, womens, kids
-  embellishment   String?  // screen print, embroidery, rhinestones
-  washType        String?  // garment dye, acid wash, etc.
+  id                     String   @id @default(cuid())
+  organizationId         String
+  sheetNumber            String
+  customerName           String
+  styleCode              String?
+  styleDescription       String
+  fabricType             String
+  gsm                    Int?
+  color                  String?
+  quantity               Int
+  quantityBuffer         Float    @default(0.05)
+  sizeRange              String?
+  moq                    String?
+  category               String?
+  embellishment          String?
+  washType               String?
+  yarnComponents         Json     @default("[]")
+  bagWeightKg            Float    @default(45.36)
+  perKgKnittingRate      Float    @default(35)
+  knittingWastage        Float    @default(0.025)
+  perKgDyeingRate        Float    @default(230)
+  dyeingWastage          Float    @default(0.07)
+  perKgAOP               Float    @default(0)
+  aopWastage             Float    @default(0)
+  mainBodyComponents     Json     @default("[]")
+  mainBodyWastage        Float    @default(0.08)
+  hasRib                 Boolean  @default(false)
+  ribFabricName          String?
+  ribGsm                 Int?
+  ribYarnComponents      Json     @default("[]")
+  ribKnittingRate        Float    @default(40)
+  ribKnittingWastage     Float    @default(0.025)
+  ribDyeingRate          Float    @default(450)
+  ribDyeingWastage       Float    @default(0.07)
+  ribAOP                 Float    @default(0)
+  ribComponents          Json     @default("[]")
+  ribWastage             Float    @default(0.08)
+  jerseyTrimGrams        Float    @default(10)
+  cmtCost                Float    @default(0)
+  printCost              Float    @default(0)
+  embellishmentCost      Float    @default(0)
+  testingCost            Float    @default(0)
+  samplingCost           Float    @default(0)
+  washCostPerKg          Float    @default(0)
+  washType2              String?
+  localLogistics         Float    @default(0)
+  miscCost               Float    @default(0)
+  excessCuttingPct       Float    @default(0.07)
+  overheadsPct           Float    @default(0.10)
+  bankChargesPct         Float    @default(0.03)
+  baseCurrency           String   @default("USD")
+  targetCurrency         String   @default("PKR")
+  conversionRate         Float    @default(280)
+  targetMarginPct        Float    @default(0.10)
+  dutiesPct              Float    @default(0)
+  seaFreightPerPcs       Float    @default(0)
+  domesticTruckingPerPcs Float    @default(0)
+  ddpTarget              Float?
+  accessories            Json     @default("[]")
+  fabricPerKgRate        Float?
+  perPcsFabricCost       Float?
+  totalCost              Float?
+  netPriceUSD            Float?
+  salePriceUSD           Float?
+  profitPerPcsUSD        Float?
+  profitPct              Float?
+  fobPriceUSD            Float?
+  ldpPriceUSD            Float?
+  ddpPriceUSD            Float?
+  status                 String   @default("DRAFT")
+  notes                  String?
+  linkedOrderId          String?
+  invoiceId              String?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
 
-  // Yarn components (stored as JSON array)
-  // Each: { count, usagePercent, bagRate, perKgRate }
-  yarnComponents  Json     @default("[]")
-  bagWeightKg     Float    @default(45.36)
-  perKgKnittingRate Float  @default(35)
-  knittingWastage Float    @default(0.025)
-  perKgDyeingRate Float    @default(230)
-  dyeingWastage   Float    @default(0.07)
-  perKgAOP        Float    @default(0)
-  aopWastage      Float    @default(0)
-
-  // Main body measurement components
-  mainBodyComponents  Json  @default("[]")
-  mainBodyWastage     Float @default(0.08)
-
-  // Rib fabric (optional)
-  hasRib              Boolean @default(false)
-  ribFabricName       String?
-  ribGsm              Int?
-  ribYarnComponents   Json   @default("[]")
-  ribKnittingRate     Float  @default(40)
-  ribKnittingWastage  Float  @default(0.025)
-  ribDyeingRate       Float  @default(450)
-  ribDyeingWastage    Float  @default(0.07)
-  ribAOP              Float  @default(0)
-  ribComponents       Json   @default("[]")
-  ribWastage          Float  @default(0.08)
-
-  // Jersey trim (fixed grams input)
-  jerseyTrimGrams     Float  @default(10)
-
-  // CMT and processing
-  cmtCost         Float    @default(0)
-  printCost       Float    @default(0)
-  embellishmentCost Float  @default(0)
-  testingCost     Float    @default(0)
-  samplingCost    Float    @default(0)
-
-  // Wash
-  washCostPerKg   Float   @default(0)
-  washType2       String?
-
-  // Logistics
-  localLogistics  Float  @default(0)
-  miscCost        Float    @default(0)
-
-  // Overheads (percentages as decimals)
-  excessCuttingPct Float   @default(0.07)
-  overheadsPct    Float    @default(0.10)
-  bankChargesPct  Float    @default(0.03)
-
-  // Conversion and pricing
-  baseCurrency    String   @default("USD")
-  targetCurrency  String   @default("PKR")
-  conversionRate  Float    @default(280)
-  targetMarginPct Float    @default(0.10)
-
-  // International pricing
-  dutiesPct       Float    @default(0)
-  seaFreightPerPcs Float   @default(0)
-  domesticTruckingPerPcs Float @default(0)
-  ddpTarget       Float?
-
-  // Accessories (JSON array)
-  // Each: { item, price }
-  accessories     Json     @default("[]")
-
-  // Computed outputs (stored for invoice conversion)
-  fabricPerKgRate Float?
-  perPcsFabricCost Float?
-  totalCost       Float?
-  netPriceUSD     Float?
-  salePriceUSD    Float?
-  profitPerPcsUSD Float?
-  profitPct       Float?
-  fobPriceUSD     Float?
-  ldpPriceUSD     Float?
-  ddpPriceUSD     Float?
-
-  status          String   @default("DRAFT") // DRAFT | APPROVED | SENT | CONVERTED
-  notes           String?
-  linkedOrderId   String?
-  invoiceId       String?
-
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-
-  organization    Organization @relation(fields: [organizationId], references: [id])
+  organization Organization @relation(fields: [organizationId], references: [id])
 
   @@index([organizationId])
 }

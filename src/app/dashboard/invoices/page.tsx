@@ -1,15 +1,13 @@
-import { auth } from "@clerk/nextjs/server";
+import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { Plus, FileText, Download, Mail, Edit, Calendar } from "lucide-react";
-import { prisma } from "@/lib/prisma";
+import { Plus, FileText, Calendar, Edit } from "lucide-react";
 import { getInvoices } from "@/app/actions/invoices";
 
 export default async function InvoicesPage() {
-  const { userId, orgId } = await auth();
-  if (!userId) redirect("/sign-in");
+  const session = await auth();
+  if (!session?.user?.id) redirect("/sign-in");
 
-  // Retrieve invoices
   const { invoices } = await getInvoices();
 
   return (
@@ -70,7 +68,6 @@ export default async function InvoicesPage() {
                       })
                     : "—";
 
-                  // Status badge styling
                   let statusClass = "bg-slate-50 text-slate-600 border-slate-100";
                   if (invoice.status === "SENT") {
                     statusClass = "bg-blue-50 text-blue-600 border-blue-100";

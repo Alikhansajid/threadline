@@ -1,5 +1,21 @@
 import { prisma } from "./prisma";
 import { PlanTier, SubscriptionStatus } from "@prisma/client";
+import { unstable_cache } from "next/cache";
+
+// Wrap the DB query in Next.js cache with 60-second TTL
+// The cache is invalidated by the LemonSqueezy webhook
+const getCachedSubscription = unstable_cache(
+  async (organizationId: string) => {
+    return await prisma.subscription.findUnique({
+      where: { organizationId },
+    });
+  },
+  ["subscription"],
+  {
+    revalidate: 60,
+    tags: ["subscription"],
+  }
+);
 
 export type AccessResult = {
   canAccess: boolean;
@@ -17,11 +33,10 @@ export async function getSubscriptionAccess(
   organizationId: string,
   preFetchedSubscription?: any
 ): Promise<AccessResult> {
-  const subscription = preFetchedSubscription !== undefined
-    ? preFetchedSubscription
-    : await prisma.subscription.findUnique({
-        where: { organizationId },
-      });
+  const subscription =
+    preFetchedSubscription !== undefined
+      ? preFetchedSubscription
+      : await getCachedSubscription(organizationId);
 
   if (!subscription) {
     return {
@@ -38,18 +53,21 @@ export async function getSubscriptionAccess(
   }
 
   const now = new Date();
-  const trialDaysLeft = subscription.trialEndsAt
-    ? Math.max(0, Math.ceil((subscription.trialEndsAt.getTime() - now.getTime()) / 86400000))
+  const trialEndsAt = subscription.trialEndsAt ? new Date(subscription.trialEndsAt) : null;
+  const currentPeriodEnd = subscription.currentPeriodEnd ? new Date(subscription.currentPeriodEnd) : null;
+
+  const trialDaysLeft = trialEndsAt
+    ? Math.max(0, Math.ceil((trialEndsAt.getTime() - now.getTime()) / 86400000))
     : null;
 
   const isTrialing = subscription.status === "TRIALING";
-  const trialExpired = isTrialing && subscription.trialEndsAt
-    ? subscription.trialEndsAt < now
+  const trialExpired = isTrialing && trialEndsAt
+    ? trialEndsAt < now
     : false;
 
   const isPastDue = subscription.status === "PAST_DUE";
-  const pastDueExpired = isPastDue && subscription.currentPeriodEnd
-    ? new Date(subscription.currentPeriodEnd.getTime() + 7 * 86400000) < now
+  const pastDueExpired = isPastDue && currentPeriodEnd
+    ? new Date(currentPeriodEnd.getTime() + 7 * 86400000) < now
     : false;
 
   const isCanceled = subscription.status === "CANCELED";
