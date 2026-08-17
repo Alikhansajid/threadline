@@ -350,7 +350,7 @@ model YarnInventoryItem {
   color           String?  // e.g. "Ecru", "White", "Black", "Custom Dye"
   lotNumber       String?  // supplier lot/batch number
   supplier        String?  // e.g. "Gul Ahmed Textile"
-  pricePerKg      Float?   // PKR per kg
+  pricePerBag     Float?   // PKR per bag (45.36 kg)
   quantityKg      Float    // current stock in kg
   reorderLevelKg  Float    @default(50) // alert threshold
   notes           String?

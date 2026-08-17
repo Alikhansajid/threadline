@@ -25,6 +25,19 @@ export default async function InventoryPage() {
       }),
       (prisma as any).yarnInventoryItem ? (prisma as any).yarnInventoryItem.findMany({
         where: { organizationId: org.id },
+        select: {
+          id: true,
+          yarnCount: true,
+          composition: true,
+          color: true,
+          lotNumber: true,
+          supplier: true,
+          pricePerBag: true,
+          quantityKg: true,
+          reorderLevelKg: true,
+          notes: true,
+          updatedAt: true,
+        },
         orderBy: { updatedAt: "desc" },
       }) : Promise.resolve([]),
     ]);
@@ -50,7 +63,7 @@ export default async function InventoryPage() {
     color: item.color,
     lotNumber: item.lotNumber,
     supplier: item.supplier,
-    pricePerKg: item.pricePerKg,
+    pricePerBag: item.pricePerBag ?? item.pricePerKg ?? null,
     quantityKg: item.quantityKg,
     reorderLevelKg: item.reorderLevelKg,
     notes: item.notes,

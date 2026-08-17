@@ -41,7 +41,7 @@ type YarnItem = {
   color: string | null;
   lotNumber: string | null;
   supplier: string | null;
-  pricePerKg: number | null;
+  pricePerBag: number | null;
   quantityKg: number;
   reorderLevelKg: number;
   notes: string | null;
@@ -111,7 +111,7 @@ export default function InventoryClient({
   const [color, setColor] = useState("");
   const [lotNumber, setLotNumber] = useState("");
   const [supplier, setSupplier] = useState("");
-  const [pricePerKg, setPricePerKg] = useState("");
+  const [pricePerBag, setPricePerBag] = useState("");
   const [quantityKg, setQuantityKg] = useState("");
   const [reorderLevelKg, setReorderLevelKg] = useState("50");
   const [notes, setNotes] = useState("");
@@ -123,7 +123,7 @@ export default function InventoryClient({
     setColor("");
     setLotNumber("");
     setSupplier("");
-    setPricePerKg("");
+    setPricePerBag("");
     setQuantityKg("");
     setReorderLevelKg("50");
     setNotes("");
@@ -146,7 +146,11 @@ export default function InventoryClient({
     setColor(item.color || "");
     setLotNumber(item.lotNumber || "");
     setSupplier(item.supplier || "");
-    setPricePerKg(item.pricePerKg !== null ? item.pricePerKg.toString() : "");
+    setPricePerBag(
+      item.pricePerBag !== null && item.pricePerBag !== undefined
+        ? item.pricePerBag.toString()
+        : ""
+    );
     setQuantityKg(item.quantityKg.toString());
     setReorderLevelKg(item.reorderLevelKg.toString());
     setNotes(item.notes || "");
@@ -239,7 +243,7 @@ export default function InventoryClient({
       color: color.trim() || null,
       lotNumber: lotNumber.trim() || null,
       supplier: supplier.trim() || null,
-      pricePerKg: pricePerKg.trim() ? parseFloat(pricePerKg) : null,
+      pricePerBag: pricePerBag.trim() ? parseFloat(pricePerBag) : null,
       quantityKg: parsedQty,
       reorderLevelKg: reorderLevelKg.trim() ? parseFloat(reorderLevelKg) : 50,
       notes: notes.trim() || null,
@@ -349,7 +353,7 @@ export default function InventoryClient({
   const totalYarnTypes = yarnItems.length;
   const lowYarnAlertsCount = yarnItems.filter((item) => item.quantityKg <= item.reorderLevelKg).length;
   const totalYarnStockValuePKR = yarnItems.reduce(
-    (sum, item) => sum + item.quantityKg * (item.pricePerKg || 0),
+    (sum, item) => sum + (item.quantityKg / 45.36) * (item.pricePerBag || 0),
     0
   );
 
@@ -688,7 +692,7 @@ export default function InventoryClient({
                   <th className="px-5 py-4 font-semibold text-slate-500 uppercase tracking-wider text-xs">Color</th>
                   <th className="px-5 py-4 font-semibold text-slate-500 uppercase tracking-wider text-xs">Lot #</th>
                   <th className="px-5 py-4 font-semibold text-slate-500 uppercase tracking-wider text-xs">Supplier</th>
-                  <th className="px-5 py-4 font-semibold text-slate-500 uppercase tracking-wider text-xs">Price/kg</th>
+                  <th className="px-5 py-4 font-semibold text-slate-500 uppercase tracking-wider text-xs">Price/Bag</th>
                   <th className="px-5 py-4 font-semibold text-slate-500 uppercase tracking-wider text-xs text-center">Stock (kg)</th>
                   <th className="px-5 py-4 font-semibold text-slate-500 uppercase tracking-wider text-xs">Status</th>
                   <th className="px-5 py-4 font-semibold text-slate-500 uppercase tracking-wider text-xs text-right">Actions</th>
@@ -731,7 +735,16 @@ export default function InventoryClient({
                           {item.supplier || "—"}
                         </td>
                         <td className="px-5 py-4 font-mono text-xs text-slate-800 font-semibold">
-                          {item.pricePerKg ? `Rs. ${item.pricePerKg.toLocaleString()}` : "—"}
+                          {item.pricePerBag ? (
+                            <div>
+                              <div>Rs. {item.pricePerBag.toLocaleString()}</div>
+                              <div className="text-[10px] text-slate-400 font-normal">
+                                Rs. {(item.pricePerBag / 45.36).toFixed(1)}/kg
+                              </div>
+                            </div>
+                          ) : (
+                            "—"
+                          )}
                         </td>
                         <td className="px-5 py-4 text-center">
                           <div className="flex items-center justify-center gap-2">
@@ -964,19 +977,20 @@ export default function InventoryClient({
                   />
                 </div>
 
-                {/* Price per kg */}
+                {/* Price per Bag */}
                 <div>
                   <label className="text-xs uppercase font-bold text-slate-600 mb-1 block">
-                    Price per kg (PKR)
+                    Price per Bag (PKR)
                   </label>
                   <input
                     type="number"
                     step="0.01"
-                    value={pricePerKg}
-                    onChange={(e) => setPricePerKg(e.target.value)}
-                    placeholder="e.g. 1200"
+                    value={pricePerBag}
+                    onChange={(e) => setPricePerBag(e.target.value)}
+                    placeholder="e.g. 15000"
                     className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                   />
+                  <p className="text-[11px] text-slate-400 mt-1">1 Bag = 45.36 kg</p>
                 </div>
               </div>
 

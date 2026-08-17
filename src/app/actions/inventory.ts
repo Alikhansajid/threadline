@@ -114,7 +114,7 @@ const addYarnSchema = z.object({
   color: z.string().optional().nullable(),
   lotNumber: z.string().optional().nullable(),
   supplier: z.string().optional().nullable(),
-  pricePerKg: z.number().nonnegative("Price per kg cannot be negative").optional().nullable(),
+  pricePerBag: z.number().nonnegative("Price per bag cannot be negative").optional().nullable(),
   quantityKg: z.number().nonnegative("Quantity cannot be negative"),
   reorderLevelKg: z.number().nonnegative("Reorder level cannot be negative").default(50),
   notes: z.string().optional().nullable(),
@@ -126,7 +126,7 @@ export async function addYarnItem(payload: {
   color?: string | null;
   lotNumber?: string | null;
   supplier?: string | null;
-  pricePerKg?: number | null;
+  pricePerBag?: number | null;
   quantityKg: number;
   reorderLevelKg?: number;
   notes?: string | null;
@@ -150,7 +150,7 @@ export async function addYarnItem(payload: {
         color: parsed.data.color || null,
         lotNumber: parsed.data.lotNumber || null,
         supplier: parsed.data.supplier || null,
-        pricePerKg: parsed.data.pricePerKg ?? null,
+        pricePerBag: parsed.data.pricePerBag ?? null,
         quantityKg: parsed.data.quantityKg,
         reorderLevelKg: parsed.data.reorderLevelKg ?? 50,
         notes: parsed.data.notes || null,
@@ -220,7 +220,7 @@ export async function updateYarnItem(payload: {
   color?: string | null;
   lotNumber?: string | null;
   supplier?: string | null;
-  pricePerKg?: number | null;
+  pricePerBag?: number | null;
   quantityKg: number;
   reorderLevelKg?: number;
   notes?: string | null;
@@ -247,7 +247,7 @@ export async function updateYarnItem(payload: {
         color: payload.color || null,
         lotNumber: payload.lotNumber || null,
         supplier: payload.supplier || null,
-        pricePerKg: payload.pricePerKg ?? null,
+        pricePerBag: payload.pricePerBag ?? null,
         quantityKg: payload.quantityKg,
         reorderLevelKg: payload.reorderLevelKg ?? 50,
         notes: payload.notes || null,
