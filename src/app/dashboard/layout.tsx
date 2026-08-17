@@ -82,27 +82,27 @@ export default async function DashboardLayout({
   const initials = `${session.user.firstName?.charAt(0) || ""}${session.user.lastName?.charAt(0) || ""}`.toUpperCase() || "U";
 
   return (
-    <div className="flex h-screen bg-[#FAFAFA] text-zinc-900 overflow-hidden flex-col md:flex-row font-sans">
+    <div className="flex h-screen bg-[#F8FBF4] text-[#011207] overflow-hidden flex-col md:flex-row font-sans">
       {/* Mobile Sidebar & Header */}
       <MobileSidebar role={membership.role} />
 
       {/* Desktop Sidebar */}
-      <aside className="w-[240px] bg-zinc-950 border-r border-zinc-800 text-zinc-100 hidden md:flex flex-col justify-between p-5 shrink-0 z-20 h-screen max-h-screen shadow-xl">
+      <aside className="w-[240px] bg-[#011207] border-r border-[#0A3D1A] text-[#E2F0CC] hidden md:flex flex-col justify-between p-5 shrink-0 z-20 h-screen max-h-screen shadow-xl">
         <div className="flex-1 flex flex-col min-h-0 space-y-6">
           <Link href="/dashboard" className="flex items-center gap-2.5 px-2 shrink-0">
             <img src="/favicon.jpeg" alt="Threadline" className="w-6 h-6 rounded-md object-contain" />
             <span className="text-base font-bold tracking-tight text-white">Threadline</span>
           </Link>
 
-          <div className="px-2 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-between text-[10px] font-mono text-zinc-400">
+          <div className="px-2 py-1.5 rounded-lg bg-[#012F13] border border-[#0A3D1A] flex items-center justify-between text-[10px] font-mono text-[#8BB87A]">
             <div className="flex items-center gap-1.5">
               <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#8BC53D] opacity-75" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-[#8BC53D]" />
               </span>
-              <span className="text-emerald-400 font-semibold uppercase">Live Telemetry</span>
+              <span className="text-[#8BC53D] font-semibold uppercase">Live Telemetry</span>
             </div>
-            <span className="text-zinc-500">12ms</span>
+            <span className="text-[#5A7A4A]">12ms</span>
           </div>
 
           <div className="flex-1 overflow-y-auto min-h-0 pr-1 custom-scrollbar">
@@ -111,29 +111,29 @@ export default async function DashboardLayout({
         </div>
 
         {/* User Footer */}
-        <div className="pt-4 border-t border-zinc-800 flex items-center justify-between gap-3 mt-4 shrink-0">
+        <div className="pt-4 border-t border-[#0A3D1A] flex items-center justify-between gap-3 mt-4 shrink-0">
           <div className="flex items-center space-x-2.5 overflow-hidden">
             {session.user.image ? (
               <img src={session.user.image} alt="Avatar" className="w-8 h-8 rounded-full object-cover shrink-0" />
             ) : (
-              <div className="w-8 h-8 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-full bg-[#8BC53D] text-[#011207] text-xs font-bold flex items-center justify-center shrink-0">
                 {initials}
               </div>
             )}
             <div className="text-xs min-w-0">
-              <p className="font-semibold text-zinc-200 truncate">
+              <p className="font-semibold text-[#E2F0CC] truncate">
                 {organization.name}
               </p>
-              <p className="text-[10px] font-mono text-zinc-500 truncate">{membership.role}</p>
+              <p className="text-[10px] font-mono text-[#5A7A4A] truncate">{membership.role}</p>
             </div>
           </div>
         </div>
       </aside>
 
       {/* Main Workspace */}
-      <main className="flex-1 flex flex-col overflow-y-auto bg-[#FAFAFA]">
+      <main className="flex-1 flex flex-col overflow-y-auto bg-[#F8FBF4]">
         {/* Top Header */}
-        <header className="h-14 px-4 md:px-8 flex items-center justify-between shrink-0 border-b border-zinc-200 bg-white">
+        <header className="h-14 px-4 md:px-8 flex items-center justify-between shrink-0 border-b border-[#D4E4C1] bg-white">
           <div className="flex items-center space-x-3">
             <form action={async () => {
               "use server";
@@ -142,7 +142,7 @@ export default async function DashboardLayout({
               <button
                 type="submit"
                 title="Log out and return to sign in"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-600 hover:text-red-600 bg-zinc-50 hover:bg-red-50 border border-zinc-200 hover:border-red-200 transition-colors shadow-xs"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[#3D5A2B] hover:text-red-600 bg-[#F8FBF4] hover:bg-red-50 border border-[#D4E4C1] hover:border-red-200 transition-colors shadow-xs"
               >
                 <LogOut className="h-3.5 w-3.5" />
                 <span>Log Out</span>
@@ -152,8 +152,8 @@ export default async function DashboardLayout({
             <WorkspaceSwitcher />
           </div>
 
-          <div className="flex items-center space-x-2 text-xs font-mono text-zinc-500 min-w-0 max-w-[140px] sm:max-w-none">
-            <MapPin className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+          <div className="flex items-center space-x-2 text-xs font-mono text-[#3D5A2B] min-w-0 max-w-[140px] sm:max-w-none">
+            <MapPin className="h-3.5 w-3.5 text-[#8BC53D] shrink-0" />
             <span className="truncate">{organization.location}</span>
           </div>
         </header>

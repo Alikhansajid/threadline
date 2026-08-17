@@ -15,10 +15,12 @@ export async function generateStyleBOM(payload: {
     category: "FABRIC" | "YARN" | "TRIMS_ACCESSORIES" | "PACKAGING" | "LABEL_HANGTAG";
     itemName: string;
     specification?: string | null;
-    unitOfMeasure: string;
+    unitOfMeasure: string; // "grams", "kg", "meters", "pcs", "yards"
     consumptionPerPc: number;
-    wastageAllowancePct?: number; // e.g. 0.05 for 5%
+    wastageAllowancePct?: number;
     supplierName?: string | null;
+    fabricWidthMeters?: number; // Required for meters-based fabric calc
+    fabricGsm?: number; // Required for meters-based fabric calc
   }[];
 }) {
   const { organization, user, role } = await getOrgContext();
@@ -38,15 +40,46 @@ export async function generateStyleBOM(payload: {
     let totalFabricKg = 0;
 
     const itemsData = payload.items.map((item) => {
-      const wastage = item.wastageAllowancePct ?? (item.category === "FABRIC" ? 0.05 : 0.03);
+      const uomLower = item.unitOfMeasure.toLowerCase();
+
+      // Separate wastage handling for fabric vs trims
+      let wastage: number;
+      if (item.wastageAllowancePct !== undefined) {
+        wastage = item.wastageAllowancePct;
+      } else if (item.category === "FABRIC") {
+        wastage = 0.07; // 7% dyeing wastage default for fabric
+      } else if (item.category === "YARN") {
+        wastage = 0.05; // 5% knitting wastage default
+      } else {
+        wastage = 0.03; // 3% scrap default for trims/packaging
+      }
+
       let calculatedQty = 0;
 
-      if (item.category === "FABRIC" || item.unitOfMeasure.toLowerCase() === "kg") {
-        // Formula: Fabric Kg = (Consumption/pc * Total Pcs * (1 + Wastage %)) / 1000
-        calculatedQty = (item.consumptionPerPc * payload.totalOrderPcs * (1 + wastage)) / 1000;
+      if (item.category === "FABRIC" || item.category === "YARN") {
+        if (uomLower === "grams" || uomLower === "g") {
+          // Consumption in grams → convert to kg
+          // Formula: (grams/pc × Total Pcs × (1 + Wastage%)) / 1000
+          calculatedQty = (item.consumptionPerPc * payload.totalOrderPcs * (1 + wastage)) / 1000;
+        } else if (uomLower === "kg") {
+          // Consumption already in kg → use directly
+          // Formula: kg/pc × Total Pcs × (1 + Wastage%)
+          calculatedQty = item.consumptionPerPc * payload.totalOrderPcs * (1 + wastage);
+        } else if (uomLower === "meters" || uomLower === "m") {
+          // Consumption in meters → convert using width and GSM
+          // Formula: meters/pc × fabric_width_m × GSM / 1000 × Total Pcs × (1 + Wastage%)
+          const width = item.fabricWidthMeters || 1.5; // Default 60 inch = 1.5m
+          const gsm = item.fabricGsm || 180; // Default GSM
+          const kgPerMeter = (width * gsm) / 1000;
+          calculatedQty = item.consumptionPerPc * kgPerMeter * payload.totalOrderPcs * (1 + wastage);
+        } else {
+          // Fallback: treat as direct quantity
+          calculatedQty = item.consumptionPerPc * payload.totalOrderPcs * (1 + wastage);
+        }
         totalFabricKg += calculatedQty;
       } else {
-        // Formula: Trims/Acc = Consumption/pc * Total Pcs * (1 + Scrap %)
+        // Trims, packaging, labels — direct pcs/unit calculation
+        // Formula: Consumption/pc × Total Pcs × (1 + Scrap%)
         calculatedQty = item.consumptionPerPc * payload.totalOrderPcs * (1 + wastage);
       }
 
@@ -123,18 +156,19 @@ export async function generateMaterialRequisitions(payload: { bomId: string }) {
       PACKAGING_INDENT: bom.items.filter((i) => i.category === "PACKAGING"),
     };
 
-    const year = new Date().getFullYear();
     const createdReqs: string[] = [];
+
+    // Use timestamp-based numbering to avoid concurrent duplicates
+    const timestamp = Date.now().toString(36).toUpperCase();
+    let seqCounter = 0;
 
     await prisma.$transaction(async (tx) => {
       for (const [catKey, items] of Object.entries(categoriesMap)) {
         if (items.length === 0) continue;
 
+        seqCounter++;
         const catCode = catKey.split("_")[0].substring(0, 3);
-        const count = (tx as any).materialRequisition
-          ? await (tx as any).materialRequisition.count({ where: { organizationId: organization.id } })
-          : 0;
-        const reqNum = `IND-${catCode}-${year}-${(count + 1).toString().padStart(3, "0")}`;
+        const reqNum = `IND-${catCode}-${new Date().getFullYear()}-${timestamp}-${seqCounter}`;
 
         const req = await tx.materialRequisition.create({
           data: {

@@ -189,6 +189,7 @@ export async function validatePackingList(payload: { packingListId: string }) {
       return { error: "Packing list not found or unauthorized" };
     }
 
+    // 1. Validate total quantity matches
     const targetOrderPcs = packingList.order.lineItems.reduce((sum, item) => sum + item.totalQty, 0);
     const totalPackedPcs = packingList.totalPcsPacked;
 
@@ -196,6 +197,31 @@ export async function validatePackingList(payload: { packingListId: string }) {
       return {
         error: `Validation Failed! Total packed units (${totalPackedPcs.toLocaleString()} pcs) does not match target order quantity (${targetOrderPcs.toLocaleString()} pcs).`,
       };
+    }
+
+    // 2. Validate per-size breakdown for ratio packing
+    if (packingList.packingType === "RATIO_ASSORTED" && packingList.cartons.length > 0) {
+      const packedPerSize: Record<string, number> = {};
+
+      for (const carton of packingList.cartons) {
+        const breakdown = carton.sizeRatioBreakdown as Record<string, number>;
+        for (const [size, qtyPerCarton] of Object.entries(breakdown)) {
+          packedPerSize[size] = (packedPerSize[size] || 0) + (Number(qtyPerCarton) * carton.totalCartonCount);
+        }
+      }
+
+      // Compare against PO size breakdown from line items
+      for (const lineItem of packingList.order.lineItems) {
+        const poBreakdown = lineItem.sizeBreakdown as Record<string, number>;
+        for (const [size, poQty] of Object.entries(poBreakdown)) {
+          const packedQty = packedPerSize[size] || 0;
+          if (Number(poQty) > 0 && packedQty !== Number(poQty)) {
+            return {
+              error: `Size mismatch! Size ${size}: PO requires ${Number(poQty).toLocaleString()} pcs but packed ${packedQty.toLocaleString()} pcs.`,
+            };
+          }
+        }
+      }
     }
 
     await prisma.packingList.update({

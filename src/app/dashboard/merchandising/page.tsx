@@ -132,7 +132,7 @@ export default async function MerchandisingPage() {
     <Suspense
       fallback={
         <div className="flex items-center justify-center min-h-[600px]">
-          <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+          <Loader2 className="h-8 w-8 animate-spin text-[#8BC53D]" />
         </div>
       }
     >

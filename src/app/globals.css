@@ -2,7 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* ─── Threadline Professional Theme: White & Blue ─── */
+/* ─── Threadline Professional Theme: Green Palette ─── */
 
 @theme inline {
   /* Shadcn defaults */
@@ -12,29 +12,19 @@
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-inter), sans-serif;
 
-  /* Color Tokens */
-  --color-blue-50: #EFF6FF;
-  --color-blue-100: #DBEAFE;
-  --color-blue-200: #BFDBFE;
-  --color-blue-300: #93C5FD;
-  --color-blue-400: #60A5FA;
-  --color-blue-500: #3B82F6;
-  --color-blue-600: #2563EB;
-  --color-blue-700: #1D4ED8;
-  --color-blue-800: #1E40AF;
-  --color-blue-900: #1E3A5F;
+  /* Green Palette Tokens */
+  --color-sage-50: #F8FBF4;
+  --color-sage-100: #F0F6E6;
+  --color-sage-200: #E2F0CC;
+  --color-sage-300: #D4E4C1;
+  --color-sage-400: #B8D49A;
+  --color-sage-500: #8BC53D;
+  --color-sage-600: #6FA830;
+  --color-sage-700: #547F24;
+  --color-sage-800: #012F13;
+  --color-sage-900: #011207;
 
-  --color-slate-50: #F8FAFC;
-  --color-slate-100: #F1F5F9;
-  --color-slate-200: #E2E8F0;
-  --color-slate-300: #CBD5E1;
-  --color-slate-400: #94A3B8;
-  --color-slate-500: #64748B;
-  --color-slate-600: #475569;
-  --color-slate-700: #334155;
-  --color-slate-800: #1E293B;
-  --color-slate-900: #0F172A;
-
+  /* Semantic Status Colors */
   --color-emerald-500: #10B981;
   --color-emerald-600: #059669;
   --color-amber-500: #F59E0B;
@@ -54,64 +44,64 @@
 
 :root {
   --background: #FFFFFF;
-  --foreground: #0F172A;
-  
+  --foreground: #011207;
+
   --card: #FFFFFF;
-  --card-foreground: #0F172A;
-  
+  --card-foreground: #011207;
+
   --popover: #FFFFFF;
-  --popover-foreground: #0F172A;
-  
-  --primary: #10B981;
-  --primary-foreground: #FFFFFF;
-  
-  --secondary: #ECFDF5;
-  --secondary-foreground: #059669;
-  
-  --muted: #F8FAFC;
-  --muted-foreground: #64748B;
-  
-  --accent: #ECFDF5;
-  --accent-foreground: #047857;
-  
+  --popover-foreground: #011207;
+
+  --primary: #8BC53D;
+  --primary-foreground: #011207;
+
+  --secondary: #E2F0CC;
+  --secondary-foreground: #012F13;
+
+  --muted: #F8FBF4;
+  --muted-foreground: #3D5A2B;
+
+  --accent: #E2F0CC;
+  --accent-foreground: #012F13;
+
   --destructive: #EF4444;
   --destructive-foreground: #FFFFFF;
-  
-  --border: #E2E8F0;
-  --input: #E2E8F0;
-  --ring: #10B981;
-  
-  --chart-1: #10B981;
-  --chart-2: #059669;
-  --chart-3: #34D399;
-  --chart-4: #6EE7B7;
-  --chart-5: #A7F3D0;
-  
+
+  --border: #D4E4C1;
+  --input: #D4E4C1;
+  --ring: #8BC53D;
+
+  --chart-1: #8BC53D;
+  --chart-2: #6FA830;
+  --chart-3: #547F24;
+  --chart-4: #B8D49A;
+  --chart-5: #E2F0CC;
+
   --radius: 0.75rem; /* 12px */
-  
-  --sidebar: #F8FAFC;
-  --sidebar-foreground: #0F172A;
-  --sidebar-primary: #10B981;
-  --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #ECFDF5;
-  --sidebar-accent-foreground: #059669;
-  --sidebar-border: #E2E8F0;
-  --sidebar-ring: #10B981;
+
+  --sidebar: #011207;
+  --sidebar-foreground: #E2F0CC;
+  --sidebar-primary: #8BC53D;
+  --sidebar-primary-foreground: #011207;
+  --sidebar-accent: #012F13;
+  --sidebar-accent-foreground: #E2F0CC;
+  --sidebar-border: #0A3D1A;
+  --sidebar-ring: #8BC53D;
 }
 
 /* ── Glass panel effect ── */
 .glass-panel {
   background-color: #FFFFFF;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.04);
-  border: 1px solid #E2E8F0;
+  box-shadow: 0 1px 3px rgba(1,18,7,0.06), 0 1px 2px rgba(1,18,7,0.03);
+  border: 1px solid #D4E4C1;
   border-radius: 12px;
 }
 
 /* ── Custom scrollbar ── */
 ::-webkit-scrollbar { width: 6px; }
-::-webkit-scrollbar-track { background: #F8FAFC; }
-::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 10px; }
-::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+::-webkit-scrollbar-track { background: #F8FBF4; }
+::-webkit-scrollbar-thumb { background: #B8D49A; border-radius: 10px; }
+::-webkit-scrollbar-thumb:hover { background: #8BC53D; }
 
 /* ── Lenis Smooth Scrolling ── */
 html.lenis, html.lenis body {
@@ -205,11 +195,11 @@ html.lenis, html.lenis body {
   background: transparent;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: #cbd5e1; /* slate-300 */
+  background: #B8D49A;
   border-radius: 10px;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8; /* slate-400 */
+  background: #8BC53D;
 }
 
 /* Global Cursor Pointer for Buttons */

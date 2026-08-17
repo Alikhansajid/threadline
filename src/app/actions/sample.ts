@@ -8,11 +8,15 @@ import { recordAuditEvent } from "@/app/actions/audit";
 
 export async function createSampleRequest(payload: {
   orderId?: string | null;
+  inquiryId?: string | null;
   styleCode: string;
   styleName: string;
   sampleType: "PROTO" | "FIT" | "SIZE_SET" | "PP_SAMPLE" | "TOP" | "SHIPPING_SAMPLE";
   targetDate?: string | null;
   techPackUrl?: string | null;
+  assignedUserId?: string | null;
+  buyerName?: string | null;
+  buyerEmail?: string | null;
   notes?: string | null;
 }) {
   const { organization, user, role } = await getOrgContext();
@@ -30,13 +34,16 @@ export async function createSampleRequest(payload: {
         data: {
           organizationId: organization.id,
           orderId: payload.orderId || null,
+          inquiryId: payload.inquiryId || null,
           styleCode: payload.styleCode.trim(),
           styleName: payload.styleName.trim(),
           sampleType: payload.sampleType,
           currentRevision: 1,
           status: "REQUESTED",
           targetDate: payload.targetDate ? new Date(payload.targetDate) : null,
-          assignedUserId: user.id,
+          assignedUserId: payload.assignedUserId || user.id,
+          buyerName: payload.buyerName || null,
+          buyerEmail: payload.buyerEmail || null,
           notes: payload.notes || null,
         },
       });
@@ -62,7 +69,12 @@ export async function createSampleRequest(payload: {
       entityType: "SampleRequest",
       entityId: sample.id,
       action: "SAMPLE_REQUESTED",
-      newState: { sampleType: payload.sampleType, styleCode: payload.styleCode },
+      newState: {
+        sampleType: payload.sampleType,
+        styleCode: payload.styleCode,
+        inquiryId: payload.inquiryId || null,
+        orderId: payload.orderId || null,
+      },
     });
 
     revalidatePath("/dashboard/merchandising");
@@ -83,6 +95,11 @@ export async function updateSampleStatus(payload: {
   const { organization, user, role } = await getOrgContext();
   if (role !== "OWNER" && role !== "PRODUCTION_DEPARTMENT" && role !== "MARKETING_DEPARTMENT") {
     return { error: "Permission denied." };
+  }
+
+  // Require AWB when dispatching — real couriers always have tracking
+  if (payload.status === "DISPATCHED" && (!payload.courierCarrier || !payload.courierAwb)) {
+    return { error: "Courier carrier and AWB tracking number are required when dispatching a sample." };
   }
 
   try {
@@ -192,6 +209,78 @@ export async function updateSampleStatus(payload: {
   }
 }
 
+/**
+ * Link a pre-PO sample to a confirmed production order.
+ * Used when a PO is confirmed and existing samples need to be associated.
+ */
+export async function linkSampleToOrder(payload: {
+  sampleRequestId: string;
+  orderId: string;
+}) {
+  const { organization, user, role } = await getOrgContext();
+  if (role !== "OWNER" && role !== "PRODUCTION_DEPARTMENT" && role !== "MARKETING_DEPARTMENT") {
+    return { error: "Permission denied." };
+  }
+
+  try {
+    const [sample, order] = await Promise.all([
+      prisma.sampleRequest.findUnique({ where: { id: payload.sampleRequestId } }),
+      prisma.order.findUnique({ where: { id: payload.orderId } }),
+    ]);
+
+    if (!sample || sample.organizationId !== organization.id) {
+      return { error: "Sample request not found or unauthorized" };
+    }
+    if (!order || order.organizationId !== organization.id) {
+      return { error: "Order not found or unauthorized" };
+    }
+
+    await prisma.sampleRequest.update({
+      where: { id: sample.id },
+      data: { orderId: order.id },
+    });
+
+    await recordAuditEvent({
+      organizationId: organization.id,
+      userId: user.id,
+      userEmail: user.email,
+      module: "SAMPLE",
+      entityType: "SampleRequest",
+      entityId: sample.id,
+      action: "SAMPLE_LINKED_TO_ORDER",
+      previousState: { orderId: sample.orderId },
+      newState: { orderId: order.id, poNumber: order.poNumber },
+    });
+
+    revalidatePath("/dashboard/merchandising");
+    return { success: true };
+  } catch (err: any) {
+    return { error: err.message || "Failed to link sample to order" };
+  }
+}
+
+/**
+ * Get samples linked to a specific inquiry (pre-PO tracking).
+ */
+export async function getSamplesForInquiry(inquiryId: string) {
+  const { organization } = await getOrgContext();
+
+  try {
+    const samples = await prisma.sampleRequest.findMany({
+      where: { organizationId: organization.id, inquiryId },
+      include: {
+        revisions: { orderBy: { revisionNumber: "desc" } },
+        order: { select: { poNumber: true, buyerName: true } },
+      },
+      orderBy: { updatedAt: "desc" },
+    });
+
+    return { samples };
+  } catch (err: any) {
+    return { error: err.message || "Failed to fetch samples for inquiry" };
+  }
+}
+
 export async function getSampleRequestsForOrganization() {
   const { organization } = await getOrgContext();
 
@@ -200,6 +289,7 @@ export async function getSampleRequestsForOrganization() {
       where: { organizationId: organization.id },
       include: {
         order: { select: { poNumber: true, buyerName: true } },
+        inquiry: { select: { inquiryNumber: true, buyerName: true } },
         revisions: { orderBy: { revisionNumber: "desc" } },
       },
       orderBy: { updatedAt: "desc" },

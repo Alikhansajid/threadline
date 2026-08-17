@@ -27,23 +27,23 @@ export function MobileSidebar({ role }: { role: string }) {
   }, [isOpen]);
 
   return (
-    <div className="md:hidden flex items-center justify-between px-4 h-16 border-b border-slate-200 bg-white">
+    <div className="md:hidden flex items-center justify-between px-4 h-16 border-b border-[#D4E4C1] bg-white">
       <div className="flex items-center gap-3">
         <button
           onClick={() => setIsOpen(true)}
-          className="p-2 -ml-2 text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors"
+          className="p-2 -ml-2 text-[#3D5A2B] hover:text-[#011207] rounded-lg hover:bg-[#E2F0CC] transition-colors"
           aria-label="Open Menu"
         >
           <Menu className="h-6 w-6" />
         </button>
-        <Link href="/dashboard" className="font-bold text-xl text-emerald-600">
+        <Link href="/dashboard" className="font-bold text-xl text-[#8BC53D]">
           Threadline
         </Link>
       </div>
 
       <button
         onClick={() => signOut({ callbackUrl: "/sign-in" })}
-        className="p-2 text-slate-600 hover:text-red-600 rounded-lg hover:bg-red-50 transition-colors"
+        className="p-2 text-[#3D5A2B] hover:text-red-600 rounded-lg hover:bg-red-50 transition-colors"
         title="Sign Out"
       >
         <LogOut className="h-5 w-5" />
@@ -52,24 +52,24 @@ export function MobileSidebar({ role }: { role: string }) {
       {/* Overlay */}
       {isOpen && (
         <div
-          className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-40 transition-opacity"
+          className="fixed inset-0 bg-[#011207]/50 backdrop-blur-sm z-40 transition-opacity"
           onClick={() => setIsOpen(false)}
         />
       )}
 
       {/* Slide-out Drawer */}
       <div
-        className={`fixed inset-y-0 left-0 w-72 bg-slate-50 border-r border-slate-200 z-50 transform transition-transform duration-300 ease-in-out ${
+        className={`fixed inset-y-0 left-0 w-72 bg-[#F8FBF4] border-r border-[#D4E4C1] z-50 transform transition-transform duration-300 ease-in-out ${
           isOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="h-16 flex items-center justify-between px-6 border-b border-slate-200 bg-white">
-          <Link href="/dashboard" className="font-bold text-xl text-emerald-600">
+        <div className="h-16 flex items-center justify-between px-6 border-b border-[#D4E4C1] bg-white">
+          <Link href="/dashboard" className="font-bold text-xl text-[#8BC53D]">
             Threadline
           </Link>
           <button
             onClick={() => setIsOpen(false)}
-            className="p-2 -mr-2 text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors"
+            className="p-2 -mr-2 text-[#5A7A4A] hover:text-[#011207] rounded-lg hover:bg-[#E2F0CC] transition-colors"
           >
             <X className="h-5 w-5" />
           </button>

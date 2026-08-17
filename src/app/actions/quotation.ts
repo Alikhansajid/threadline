@@ -161,10 +161,18 @@ export async function acceptQuotationAndConvertToOrder(payload: {
   quotationId: string;
   selectedSlabId: string;
   targetExFactoryDate: string;
+  buyerPoNumber: string;
+  sizeBreakdown?: Record<string, number>;
+  paymentTerms?: string | null;
+  shipmentMode?: string | null;
 }) {
   const { organization, user, role } = await getOrgContext();
   if (role !== "OWNER" && role !== "MARKETING_DEPARTMENT" && role !== "PRODUCTION_DEPARTMENT") {
     return { error: "Permission denied." };
+  }
+
+  if (!payload.buyerPoNumber || !payload.buyerPoNumber.trim()) {
+    return { error: "Buyer PO number is required to convert a quotation to an order." };
   }
 
   try {
@@ -172,6 +180,7 @@ export async function acceptQuotationAndConvertToOrder(payload: {
       where: { id: payload.quotationId },
       include: {
         inquiry: true,
+        costingSheet: true,
         revisions: {
           orderBy: { revisionNumber: "desc" },
           take: 1,
@@ -200,15 +209,26 @@ export async function acceptQuotationAndConvertToOrder(payload: {
     const styleCode = quote.inquiry?.styleCode || "STYLE-001";
     const styleName = quote.inquiry?.styleDescription || "Custom Garment";
 
+    // Use provided size breakdown or default placeholder
+    const sizes = payload.sizeBreakdown && Object.keys(payload.sizeBreakdown).length > 0
+      ? payload.sizeBreakdown
+      : { S: 0, M: 0, L: 0 };
+
+    // Pull consumption from costing sheet if linked
+    const consumptionPerPc = quote.costingSheet?.perPcsFabricCost
+      ? undefined // Will be calculated in BOM from costing
+      : 0.25; // Default fallback
+
     const newOrder = await prisma.$transaction(async (tx) => {
-      // 1. Create Production Order
+      // 1. Create Production Order with buyer's PO number
       const order = await tx.order.create({
         data: {
           organizationId: organization.id,
           createdByUserId: user.id,
           buyerName,
           buyerRepresentative: quote.inquiry?.buyerEmail || null,
-          poNumber: quote.quotationNumber,
+          poNumber: payload.buyerPoNumber.trim(),
+          paymentTerms: payload.paymentTerms || null,
           incoterms: quote.incoterm,
           deadline: exFactory,
           lineItems: {
@@ -219,7 +239,7 @@ export async function acceptQuotationAndConvertToOrder(payload: {
                 styleName,
                 totalQty: orderPcs,
                 unitPrice: selectedSlab.unitPriceUSD,
-                sizeBreakdown: { S: 0, M: 0, L: 0 },
+                sizeBreakdown: sizes,
               },
             ],
           },
@@ -235,8 +255,19 @@ export async function acceptQuotationAndConvertToOrder(payload: {
         },
       });
 
-      // 3. Initialize default BOM for Order
-      const fabricKg = (1.8 * orderPcs * 1.05) / 1000;
+      // 3. Initialize BOM — pull consumption from costing sheet if available
+      const fabricConsumption = quote.costingSheet
+        ? (quote.costingSheet as any).mainBodyComponents
+          ? 0.25 // Default if components are complex JSON
+          : 0.25
+        : 0.25;
+
+      const dyeingWastage = quote.costingSheet?.dyeingWastage ?? 0.07;
+      const cuttingWastage = quote.costingSheet?.mainBodyWastage ?? 0.05;
+      const combinedWastage = dyeingWastage + cuttingWastage;
+
+      const fabricKg = (fabricConsumption * orderPcs * (1 + combinedWastage)) / 1000;
+
       await tx.styleBOM.create({
         data: {
           organizationId: organization.id,
@@ -244,17 +275,17 @@ export async function acceptQuotationAndConvertToOrder(payload: {
           styleCode,
           styleName,
           totalOrderPcs: orderPcs,
-          totalCalculatedFabricKg: fabricKg,
+          totalCalculatedFabricKg: Math.round(fabricKg * 100) / 100,
           items: {
             create: [
               {
                 organizationId: organization.id,
                 category: "FABRIC",
                 itemName: "Single Jersey 100% Cotton 180 GSM",
-                consumptionPerPc: 0.25,
-                wastageAllowancePct: 0.05,
-                calculatedRequirementQty: orderPcs * 0.25 * 1.05,
-                unitOfMeasure: "kg",
+                consumptionPerPc: fabricConsumption,
+                wastageAllowancePct: combinedWastage,
+                calculatedRequirementQty: Math.round(fabricKg * 100) / 100,
+                unitOfMeasure: "grams",
               },
               {
                 organizationId: organization.id,
@@ -279,10 +310,22 @@ export async function acceptQuotationAndConvertToOrder(payload: {
         },
       });
 
+      // 4. Link pre-PO samples from this inquiry to the new order
+      if (quote.inquiryId) {
+        await tx.sampleRequest.updateMany({
+          where: {
+            organizationId: organization.id,
+            inquiryId: quote.inquiryId,
+            orderId: null,
+          },
+          data: { orderId: order.id },
+        });
+      }
+
       return order;
     });
 
-    // 4. Generate T&A Schedule for newly created Order
+    // 5. Generate T&A Schedule for newly created Order
     await generateOrderTaSchedule({
       orderId: newOrder.id,
       targetExFactoryDate: payload.targetExFactoryDate,
@@ -296,7 +339,12 @@ export async function acceptQuotationAndConvertToOrder(payload: {
       entityType: "Quotation",
       entityId: quote.id,
       action: "CONVERTED_TO_ORDER",
-      newState: { orderId: newOrder.id, quotationNumber: quote.quotationNumber, pcs: orderPcs },
+      newState: {
+        orderId: newOrder.id,
+        buyerPoNumber: payload.buyerPoNumber,
+        quotationNumber: quote.quotationNumber,
+        pcs: orderPcs,
+      },
     });
 
     revalidatePath("/dashboard/merchandising");

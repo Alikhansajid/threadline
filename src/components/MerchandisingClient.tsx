@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { generateOrderTaSchedule, updateMilestoneProgress } from "@/app/actions/ta";
-import { createSampleRequest, updateSampleStatus } from "@/app/actions/sample";
+import { createSampleRequest, updateSampleStatus, linkSampleToOrder } from "@/app/actions/sample";
 import { createInquiry, createQuotation, acceptQuotationAndConvertToOrder } from "@/app/actions/quotation";
 import { generateStyleBOM, generateMaterialRequisitions, updateRequisitionStatus } from "@/app/actions/bom";
 import { createPackingList, addCartonSlabs, validatePackingList, generateExportPackage } from "@/app/actions/export-packing";
@@ -282,6 +282,7 @@ export default function MerchandisingClient({
       quotationId,
       selectedSlabId: slabId,
       targetExFactoryDate: exFactory,
+      buyerPoNumber: `PO-${new Date().getFullYear()}-${Date.now().toString(36).toUpperCase()}`,
     });
     setLoadingAction(null);
     if (res?.error) toast.error(res.error);
@@ -423,7 +424,7 @@ export default function MerchandisingClient({
         <div>
           <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
             <span>Merchandising Suite</span>
-            <Sparkles className="h-5 w-5 text-emerald-600" />
+            <Sparkles className="h-5 w-5 text-[#8BC53D]" />
           </h2>
           <p className="text-slate-500 text-sm mt-1">
             End-to-end Critical Path T&A, Sample Lifecycle, Quotation Slabs, BOM Indents, and Export CBM Engine.
@@ -435,7 +436,7 @@ export default function MerchandisingClient({
           {activeTab === "ta" && (
             <button
               onClick={() => setShowTaModal(true)}
-              className="bg-emerald-600 text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 hover:bg-emerald-700 active:scale-95 transition-all shadow-sm cursor-pointer"
+              className="bg-[#8BC53D] text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 hover:bg-[#547F24] active:scale-95 transition-all shadow-sm cursor-pointer"
             >
               <Plus className="h-4 w-4" />
               <span>Generate T&A Schedule</span>
@@ -444,7 +445,7 @@ export default function MerchandisingClient({
           {activeTab === "sample" && (
             <button
               onClick={() => setShowSampleModal(true)}
-              className="bg-emerald-600 text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 hover:bg-emerald-700 active:scale-95 transition-all shadow-sm cursor-pointer"
+              className="bg-[#8BC53D] text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 hover:bg-[#547F24] active:scale-95 transition-all shadow-sm cursor-pointer"
             >
               <Plus className="h-4 w-4" />
               <span>Request Sample</span>
@@ -461,7 +462,7 @@ export default function MerchandisingClient({
               </button>
               <button
                 onClick={() => setShowQuoteModal(true)}
-                className="bg-emerald-600 text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 hover:bg-emerald-700 active:scale-95 transition-all shadow-sm cursor-pointer"
+                className="bg-[#8BC53D] text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 hover:bg-[#547F24] active:scale-95 transition-all shadow-sm cursor-pointer"
               >
                 <Plus className="h-4 w-4" />
                 <span>Create Quotation</span>
@@ -471,7 +472,7 @@ export default function MerchandisingClient({
           {activeTab === "bom" && (
             <button
               onClick={() => setShowBomModal(true)}
-              className="bg-emerald-600 text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 hover:bg-emerald-700 active:scale-95 transition-all shadow-sm cursor-pointer"
+              className="bg-[#8BC53D] text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 hover:bg-[#547F24] active:scale-95 transition-all shadow-sm cursor-pointer"
             >
               <Plus className="h-4 w-4" />
               <span>Calculate Style BOM</span>
@@ -480,7 +481,7 @@ export default function MerchandisingClient({
           {activeTab === "packing" && (
             <button
               onClick={() => setShowPackingModal(true)}
-              className="bg-emerald-600 text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 hover:bg-emerald-700 active:scale-95 transition-all shadow-sm cursor-pointer"
+              className="bg-[#8BC53D] text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 hover:bg-[#547F24] active:scale-95 transition-all shadow-sm cursor-pointer"
             >
               <Plus className="h-4 w-4" />
               <span>Create Packing List</span>
@@ -499,7 +500,7 @@ export default function MerchandisingClient({
               : "text-slate-500 hover:text-slate-900"
           }`}
         >
-          <CalendarCheck className="h-4 w-4 text-emerald-600" />
+          <CalendarCheck className="h-4 w-4 text-[#8BC53D]" />
           <span>1. T&A Critical Path</span>
           <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] bg-slate-100 text-slate-600 font-mono">
             {initialTaSchedules.length}
@@ -514,7 +515,7 @@ export default function MerchandisingClient({
               : "text-slate-500 hover:text-slate-900"
           }`}
         >
-          <Layers className="h-4 w-4 text-emerald-600" />
+          <Layers className="h-4 w-4 text-[#8BC53D]" />
           <span>2. Sample Lifecycle</span>
           <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] bg-slate-100 text-slate-600 font-mono">
             {initialSamples.length}
@@ -529,7 +530,7 @@ export default function MerchandisingClient({
               : "text-slate-500 hover:text-slate-900"
           }`}
         >
-          <FileText className="h-4 w-4 text-emerald-600" />
+          <FileText className="h-4 w-4 text-[#8BC53D]" />
           <span>3. Quotation & Slabs</span>
           <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] bg-slate-100 text-slate-600 font-mono">
             {initialQuotations.length}
@@ -544,7 +545,7 @@ export default function MerchandisingClient({
               : "text-slate-500 hover:text-slate-900"
           }`}
         >
-          <Boxes className="h-4 w-4 text-emerald-600" />
+          <Boxes className="h-4 w-4 text-[#8BC53D]" />
           <span>4. BOM & Indents</span>
           <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] bg-slate-100 text-slate-600 font-mono">
             {initialBoms.length}
@@ -559,7 +560,7 @@ export default function MerchandisingClient({
               : "text-slate-500 hover:text-slate-900"
           }`}
         >
-          <Package className="h-4 w-4 text-emerald-600" />
+          <Package className="h-4 w-4 text-[#8BC53D]" />
           <span>5. Export CBM Engine</span>
           <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] bg-slate-100 text-slate-600 font-mono">
             {initialPackingLists.length}
@@ -574,7 +575,7 @@ export default function MerchandisingClient({
               : "text-slate-500 hover:text-slate-900"
           }`}
         >
-          <History className="h-4 w-4 text-emerald-600" />
+          <History className="h-4 w-4 text-[#8BC53D]" />
           <span>Audit Stream</span>
         </button>
       </div>
@@ -593,7 +594,7 @@ export default function MerchandisingClient({
               </p>
               <button
                 onClick={() => setShowTaModal(true)}
-                className="bg-emerald-600 text-white px-5 py-2.5 rounded-xl font-bold text-xs hover:bg-emerald-700 transition-all"
+                className="bg-[#8BC53D] text-white px-5 py-2.5 rounded-xl font-bold text-xs hover:bg-[#547F24] transition-all"
               >
                 Generate T&amp;A Schedule
               </button>
@@ -614,7 +615,7 @@ export default function MerchandisingClient({
                     }`}
                   >
                     <div className="flex items-center gap-3.5">
-                      <div className={`p-2 rounded-xl border transition-all ${isExpanded ? "bg-emerald-600 text-white border-emerald-600" : "bg-white text-slate-500 border-slate-200"}`}>
+                      <div className={`p-2 rounded-xl border transition-all ${isExpanded ? "bg-[#8BC53D] text-white border-[#8BC53D]" : "bg-white text-slate-500 border-slate-200"}`}>
                         {isExpanded ? <ChevronDown className="h-5 w-5" /> : <ChevronRight className="h-5 w-5" />}
                       </div>
                       <div>
@@ -626,7 +627,7 @@ export default function MerchandisingClient({
                           <span
                             className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase border ${
                               schedule.overallStatus === "COMPLETED"
-                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                ? "bg-[#E2F0CC] text-[#547F24] border-[#D4E4C1]"
                                 : schedule.overallStatus === "DELAYED"
                                 ? "bg-red-50 text-red-700 border-red-200"
                                 : schedule.overallStatus === "AT_RISK"
@@ -645,7 +646,7 @@ export default function MerchandisingClient({
                             </strong>
                           </span>
                           <span>•</span>
-                          <span className="font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100">
+                          <span className="font-semibold text-[#547F24] bg-[#E2F0CC] px-2 py-0.5 rounded border border-emerald-100">
                             {completedCount} / {totalCount} Milestones Done
                           </span>
                         </div>
@@ -657,7 +658,7 @@ export default function MerchandisingClient({
                         <Clock className="h-4 w-4" />
                         <span>Recalculated: {new Date(schedule.lastRecalculatedAt).toLocaleTimeString()}</span>
                       </div>
-                      <span className="text-xs font-bold text-emerald-600 hover:text-emerald-700 underline">
+                      <span className="text-xs font-bold text-[#8BC53D] hover:text-[#547F24] underline">
                         {isExpanded ? "Hide T&A Schedule ▲" : "Open T&A Schedule ▼"}
                       </span>
                     </div>
@@ -695,7 +696,7 @@ export default function MerchandisingClient({
                                 </td>
                                 <td className="px-5 py-3.5 font-mono">
                                   {m.actualDate ? (
-                                    <span className="text-emerald-600 font-bold">
+                                    <span className="text-[#8BC53D] font-bold">
                                       {new Date(m.actualDate).toLocaleDateString()}
                                     </span>
                                   ) : m.revisedDate ? (
@@ -717,7 +718,7 @@ export default function MerchandisingClient({
                                   <span
                                     className={`px-2 py-0.5 rounded text-[10px] font-bold ${
                                       isCompleted
-                                        ? "bg-emerald-100 text-emerald-800"
+                                        ? "bg-[#E2F0CC] text-emerald-800"
                                         : isDelayed
                                         ? "bg-red-100 text-red-800"
                                         : isRisk
@@ -736,7 +737,7 @@ export default function MerchandisingClient({
                                         handleMilestoneUpdate(m.id, "COMPLETED");
                                       }}
                                       disabled={loadingAction === `milestone-${m.id}`}
-                                      className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg font-bold text-[11px] transition-colors cursor-pointer"
+                                      className="px-2.5 py-1 bg-[#E2F0CC] hover:bg-[#E2F0CC] text-[#547F24] border border-[#D4E4C1] rounded-lg font-bold text-[11px] transition-colors cursor-pointer"
                                     >
                                       Complete
                                     </button>
@@ -783,7 +784,7 @@ export default function MerchandisingClient({
               </p>
               <button
                 onClick={() => setShowSampleModal(true)}
-                className="bg-emerald-600 text-white px-5 py-2.5 rounded-xl font-bold text-xs hover:bg-emerald-700 transition-all"
+                className="bg-[#8BC53D] text-white px-5 py-2.5 rounded-xl font-bold text-xs hover:bg-[#547F24] transition-all"
               >
                 Request Sample
               </button>
@@ -806,7 +807,7 @@ export default function MerchandisingClient({
                     <span
                       className={`px-3 py-1 rounded-full text-xs font-extrabold ${
                         sample.status === "APPROVED" || sample.status === "APPROVED_WITH_COMMENTS"
-                          ? "bg-emerald-100 text-emerald-800"
+                          ? "bg-[#E2F0CC] text-emerald-800"
                           : sample.status === "REJECTED_RESUBMIT"
                           ? "bg-red-100 text-red-800"
                           : sample.status === "DISPATCHED"
@@ -852,10 +853,10 @@ export default function MerchandisingClient({
                     <button
                       onClick={() => openSampleStatusModal(sample, "APPROVED")}
                       disabled={loadingAction === `sample-${sample.id}-APPROVED`}
-                      className="flex-1 py-2 bg-emerald-50 text-emerald-700 font-bold text-xs rounded-xl hover:bg-emerald-100 transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      className="flex-1 py-2 bg-[#E2F0CC] text-[#547F24] font-bold text-xs rounded-xl hover:bg-[#E2F0CC] transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
                       {loadingAction === `sample-${sample.id}-APPROVED` ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-700" />
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#547F24]" />
                       ) : (
                         <CheckCircle2 className="h-3.5 w-3.5" />
                       )}
@@ -896,7 +897,7 @@ export default function MerchandisingClient({
               </p>
               <button
                 onClick={() => setShowQuoteModal(true)}
-                className="bg-emerald-600 text-white px-5 py-2.5 rounded-xl font-bold text-xs hover:bg-emerald-700 transition-all"
+                className="bg-[#8BC53D] text-white px-5 py-2.5 rounded-xl font-bold text-xs hover:bg-[#547F24] transition-all"
               >
                 Create Quotation
               </button>
@@ -921,7 +922,7 @@ export default function MerchandisingClient({
 
                     <span
                       className={`px-3 py-1 rounded-full text-xs font-extrabold ${
-                        isConverted ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
+                        isConverted ? "bg-[#E2F0CC] text-emerald-800" : "bg-amber-100 text-amber-800"
                       }`}
                     >
                       {quote.status.replace(/_/g, " ")}
@@ -935,13 +936,13 @@ export default function MerchandisingClient({
                       {latestRev?.slabs.map((slab: any) => (
                         <div key={slab.id} className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
                           <p className="text-xs font-extrabold text-slate-900 font-mono">{slab.minQuantity.toLocaleString()}+ Pcs</p>
-                          <p className="text-lg font-black text-emerald-700">${slab.unitPriceUSD.toFixed(2)} / pc</p>
+                          <p className="text-lg font-black text-[#547F24]">${slab.unitPriceUSD.toFixed(2)} / pc</p>
 
                           {!isConverted && (
                             <button
                               onClick={() => handleConvertQuoteToOrder(quote.id, slab.id)}
                               disabled={loadingAction === `convertQuote-${quote.id}`}
-                              className="w-full py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-lg transition-all flex items-center justify-center gap-1 cursor-pointer"
+                              className="w-full py-1.5 bg-[#8BC53D] hover:bg-[#547F24] text-white font-bold text-xs rounded-lg transition-all flex items-center justify-center gap-1 cursor-pointer"
                             >
                               <span>Accept &amp; Convert to Order</span>
                               <ArrowRight className="h-3.5 w-3.5" />
@@ -972,7 +973,7 @@ export default function MerchandisingClient({
               </p>
               <button
                 onClick={() => setShowBomModal(true)}
-                className="bg-emerald-600 text-white px-5 py-2.5 rounded-xl font-bold text-xs hover:bg-emerald-700 transition-all"
+                className="bg-[#8BC53D] text-white px-5 py-2.5 rounded-xl font-bold text-xs hover:bg-[#547F24] transition-all"
               >
                 Calculate Style BOM
               </button>
@@ -986,14 +987,14 @@ export default function MerchandisingClient({
                     <span className="text-xs text-slate-500 ml-2">({bom.styleName})</span>
                     <p className="text-xs text-slate-500 mt-1">
                       Order Quantity: <strong className="text-slate-800">{bom.totalOrderPcs.toLocaleString()} pcs</strong> | Calculated Fabric:{" "}
-                      <strong className="text-emerald-700 font-mono">{bom.totalCalculatedFabricKg} kg</strong>
+                      <strong className="text-[#547F24] font-mono">{bom.totalCalculatedFabricKg} kg</strong>
                     </p>
                   </div>
 
                   <button
                     onClick={() => handleGenerateIndents(bom.id)}
                     disabled={loadingAction === `indent-${bom.id}`}
-                    className="bg-emerald-600 text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-emerald-700 transition-all flex items-center gap-1.5 cursor-pointer"
+                    className="bg-[#8BC53D] text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-[#547F24] transition-all flex items-center gap-1.5 cursor-pointer"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     <span>Generate 4 Split Indents</span>
@@ -1019,7 +1020,7 @@ export default function MerchandisingClient({
                           <td className="px-4 py-2.5 text-slate-900 font-medium">{item.itemName}</td>
                           <td className="px-4 py-2.5 font-mono">{item.consumptionPerPc} {item.unitOfMeasure}</td>
                           <td className="px-4 py-2.5 font-mono text-amber-700">{(item.wastageAllowancePct * 100).toFixed(1)}%</td>
-                          <td className="px-4 py-2.5 font-mono font-bold text-emerald-700">
+                          <td className="px-4 py-2.5 font-mono font-bold text-[#547F24]">
                             {item.calculatedRequirementQty.toLocaleString()} {item.unitOfMeasure}
                           </td>
                         </tr>
@@ -1047,7 +1048,7 @@ export default function MerchandisingClient({
               </p>
               <button
                 onClick={() => setShowPackingModal(true)}
-                className="bg-emerald-600 text-white px-5 py-2.5 rounded-xl font-bold text-xs hover:bg-emerald-700 transition-all"
+                className="bg-[#8BC53D] text-white px-5 py-2.5 rounded-xl font-bold text-xs hover:bg-[#547F24] transition-all"
               >
                 Create Packing List
               </button>
@@ -1061,7 +1062,7 @@ export default function MerchandisingClient({
                       <span className="font-extrabold text-slate-900 font-mono text-base">{pkl.packingListNumber}</span>
                       <span
                         className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                          pkl.isValidated ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-amber-50 text-amber-700 border-amber-200"
+                          pkl.isValidated ? "bg-[#E2F0CC] text-[#547F24] border-[#D4E4C1]" : "bg-amber-50 text-amber-700 border-amber-200"
                         }`}
                       >
                         {pkl.isValidated ? "STRICTLY VALIDATED" : "PENDING VALIDATION"}
@@ -1071,7 +1072,7 @@ export default function MerchandisingClient({
                       Container #: <strong className="text-slate-800">{pkl.containerNumber || "N/A"}</strong> | Total Cartons:{" "}
                       <strong className="text-slate-800">{pkl.totalCartons}</strong> | Packed Units:{" "}
                       <strong className="text-slate-800">{pkl.totalPcsPacked.toLocaleString()} pcs</strong> | Volume:{" "}
-                      <strong className="text-emerald-700 font-mono">{pkl.totalCbm} m³ (CBM)</strong>
+                      <strong className="text-[#547F24] font-mono">{pkl.totalCbm} m³ (CBM)</strong>
                     </p>
                   </div>
 
@@ -1080,7 +1081,7 @@ export default function MerchandisingClient({
                       <button
                         onClick={() => handleValidatePacking(pkl.id)}
                         disabled={loadingAction === `valPacking-${pkl.id}`}
-                        className="bg-emerald-600 text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-emerald-700 transition-all flex items-center gap-1.5 cursor-pointer"
+                        className="bg-[#8BC53D] text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-[#547F24] transition-all flex items-center gap-1.5 cursor-pointer"
                       >
                         <ShieldCheck className="h-4 w-4" />
                         <span>Validate Order Match</span>
@@ -1109,7 +1110,7 @@ export default function MerchandisingClient({
       {activeTab === "audit" && (
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4 animate-in fade-in duration-300">
           <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-            <History className="h-5 w-5 text-emerald-600" />
+            <History className="h-5 w-5 text-[#8BC53D]" />
             <h3 className="text-base font-extrabold text-slate-900">Append-Only Audit Log Event Stream</h3>
           </div>
 
@@ -1118,7 +1119,7 @@ export default function MerchandisingClient({
               <div key={log.id} className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs flex justify-between items-center">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-emerald-700 uppercase">{log.module}</span>
+                    <span className="font-mono font-bold text-[#547F24] uppercase">{log.module}</span>
                     <span className="font-bold text-slate-900">{log.action}</span>
                   </div>
                   <p className="text-[11px] text-slate-500 font-mono mt-0.5">Entity: {log.entityType} ({log.entityId})</p>
@@ -1183,7 +1184,7 @@ export default function MerchandisingClient({
                 <button
                   type="submit"
                   disabled={loadingAction === "generateTa"}
-                  className="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-all"
+                  className="px-5 py-2 rounded-xl bg-[#8BC53D] text-white text-xs font-bold hover:bg-[#547F24] transition-all"
                 >
                   Generate Schedule
                 </button>
@@ -1257,7 +1258,7 @@ export default function MerchandisingClient({
                 <button
                   type="submit"
                   disabled={loadingAction === "createSample"}
-                  className="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-all"
+                  className="px-5 py-2 rounded-xl bg-[#8BC53D] text-white text-xs font-bold hover:bg-[#547F24] transition-all"
                 >
                   Create Request
                 </button>
@@ -1350,7 +1351,7 @@ export default function MerchandisingClient({
                 <button
                   type="submit"
                   disabled={loadingAction === "createQuote"}
-                  className="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-all"
+                  className="px-5 py-2 rounded-xl bg-[#8BC53D] text-white text-xs font-bold hover:bg-[#547F24] transition-all"
                 >
                   Create Quotation
                 </button>
@@ -1440,7 +1441,7 @@ export default function MerchandisingClient({
                 <button
                   type="submit"
                   disabled={loadingAction === "createBom"}
-                  className="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-all"
+                  className="px-5 py-2 rounded-xl bg-[#8BC53D] text-white text-xs font-bold hover:bg-[#547F24] transition-all"
                 >
                   Calculate BOM
                 </button>
@@ -1543,7 +1544,7 @@ export default function MerchandisingClient({
                 <button
                   type="submit"
                   disabled={loadingAction === "createPacking"}
-                  className="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-all"
+                  className="px-5 py-2 rounded-xl bg-[#8BC53D] text-white text-xs font-bold hover:bg-[#547F24] transition-all"
                 >
                   Create &amp; Calculate CBM
                 </button>
@@ -1561,7 +1562,7 @@ export default function MerchandisingClient({
           <div className="bg-white rounded-3xl p-6 max-w-md w-full border border-slate-100 shadow-2xl space-y-5 animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
-                <Layers className="h-5 w-5 text-emerald-600" />
+                <Layers className="h-5 w-5 text-[#8BC53D]" />
                 <h3 className="font-bold text-slate-900 text-base">Confirm Sample Status Update</h3>
               </div>
               <button
@@ -1583,7 +1584,7 @@ export default function MerchandisingClient({
                 <span
                   className={`px-3 py-1 rounded-full text-xs font-extrabold ${
                     confirmSampleModal.targetStatus === "APPROVED"
-                      ? "bg-emerald-100 text-emerald-800"
+                      ? "bg-[#E2F0CC] text-emerald-800"
                       : confirmSampleModal.targetStatus === "REJECTED_RESUBMIT"
                       ? "bg-red-100 text-red-800"
                       : "bg-blue-100 text-blue-800"
@@ -1594,12 +1595,12 @@ export default function MerchandisingClient({
               </div>
 
               {confirmSampleModal.targetStatus === "APPROVED" && (
-                <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-2xl text-xs text-emerald-800 space-y-1">
+                <div className="p-3.5 bg-[#E2F0CC] border border-[#D4E4C1] rounded-2xl text-xs text-emerald-800 space-y-1">
                   <div className="flex items-center gap-1.5 font-bold">
-                    <Sparkles className="h-4 w-4 text-emerald-600 shrink-0" />
+                    <Sparkles className="h-4 w-4 text-[#8BC53D] shrink-0" />
                     <span>Automatic T&amp;A Milestone Completion</span>
                   </div>
-                  <p className="text-[11px] text-emerald-700 leading-relaxed">
+                  <p className="text-[11px] text-[#547F24] leading-relaxed">
                     Approving this sample will automatically mark the linked T&amp;A milestone (e.g. Fit Approval / PP Meeting) as Completed.
                   </p>
                 </div>
@@ -1613,7 +1614,7 @@ export default function MerchandisingClient({
                       type="text"
                       value={confirmSampleModal.courierAwb}
                       onChange={(e) => setConfirmSampleModal({ ...confirmSampleModal, courierAwb: e.target.value })}
-                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-[#8BC53D]"
                       placeholder="e.g. DHL-998823"
                     />
                   </div>
@@ -1623,7 +1624,7 @@ export default function MerchandisingClient({
                       type="text"
                       value={confirmSampleModal.courierCarrier}
                       onChange={(e) => setConfirmSampleModal({ ...confirmSampleModal, courierCarrier: e.target.value })}
-                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-[#8BC53D]"
                       placeholder="e.g. DHL Express / FedEx"
                     />
                   </div>
@@ -1641,7 +1642,7 @@ export default function MerchandisingClient({
                       rows={2}
                       value={confirmSampleModal.feedbackComments}
                       onChange={(e) => setConfirmSampleModal({ ...confirmSampleModal, feedbackComments: e.target.value })}
-                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-[#8BC53D]"
                       placeholder="Describe fit / fabric / workmanship defects..."
                     />
                   </div>
@@ -1662,7 +1663,7 @@ export default function MerchandisingClient({
                 type="button"
                 onClick={() => executeSampleStatusChange()}
                 disabled={loadingAction?.startsWith("sample-")}
-                className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 cursor-pointer"
+                className="flex-1 py-2.5 bg-[#8BC53D] hover:bg-[#547F24] text-white font-bold text-xs rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 cursor-pointer"
               >
                 {loadingAction?.startsWith("sample-") ? (
                   <>

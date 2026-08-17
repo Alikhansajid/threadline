@@ -48,18 +48,18 @@ export default function SidebarNav({ role }: { role: string }) {
               href={item.href}
               className={`flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-medium transition-all ${
                 isActive
-                  ? "bg-zinc-900 text-white border border-zinc-800 shadow-sm"
-                  : "text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900/60 border border-transparent"
+                  ? "bg-[#012F13] text-[#E2F0CC] border border-[#0A3D1A] shadow-sm"
+                  : "text-[#8BB87A] hover:text-[#E2F0CC] hover:bg-[#012F13]/60 border border-transparent"
               }`}
             >
               <Icon
                 className={`h-4 w-4 shrink-0 transition-colors ${
-                  isActive ? "text-emerald-400" : "text-zinc-500"
+                  isActive ? "text-[#8BC53D]" : "text-[#5A7A4A]"
                 }`}
               />
               <span className="truncate">{item.label}</span>
               {isActive && (
-                <span className="ml-auto w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                <span className="ml-auto w-1.5 h-1.5 rounded-full bg-[#8BC53D] shrink-0" />
               )}
             </Link>
           );

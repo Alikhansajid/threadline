@@ -123,6 +123,51 @@ export async function generateOrderTaSchedule(payload: {
   }
 }
 
+/**
+ * Recursively cascades delay through the full milestone dependency chain.
+ * When YARN_BOOKING delays → FABRIC_KNITTING → PP_MEETING → PCD → ... all recalculate.
+ */
+async function cascadeDelayRecursively(
+  tx: any,
+  allExecutions: any[],
+  delayedMilestoneType: string,
+  varianceDays: number,
+  visited: Set<string> = new Set()
+) {
+  // Prevent infinite loops in circular dependencies
+  if (visited.has(delayedMilestoneType)) return;
+  visited.add(delayedMilestoneType);
+
+  // Find all milestones that depend on the delayed milestone
+  const dependents = allExecutions.filter(
+    (m) => m.prerequisiteType === delayedMilestoneType && m.status !== "COMPLETED"
+  );
+
+  for (const dep of dependents) {
+    const newRevised = new Date(dep.revisedDate || dep.plannedDate);
+    newRevised.setDate(newRevised.getDate() + varianceDays);
+
+    const depDiff = newRevised.getTime() - dep.plannedDate.getTime();
+    const depVariance = Math.round(depDiff / (1000 * 3600 * 24));
+
+    await tx.milestoneExecution.update({
+      where: { id: dep.id },
+      data: {
+        revisedDate: newRevised,
+        varianceDays: depVariance,
+        status: depVariance > 7 ? "DELAYED" : "AT_RISK",
+      },
+    });
+
+    // Update the in-memory object for downstream cascading
+    dep.revisedDate = newRevised;
+    dep.varianceDays = depVariance;
+
+    // Recursively cascade to this milestone's dependents
+    await cascadeDelayRecursively(tx, allExecutions, dep.milestoneType, varianceDays, visited);
+  }
+}
+
 export async function updateMilestoneProgress(payload: {
   executionId: string;
   actualDate?: string | null;
@@ -176,29 +221,14 @@ export async function updateMilestoneProgress(payload: {
         },
       });
 
-      // 2. Dynamic Cascading Recalculation for downstream dependent milestones
+      // 2. Recursive cascading recalculation for ALL downstream dependent milestones
       if (varianceDays > 0 && finalStatus !== "COMPLETED") {
-        const downstreamPrereqType = milestone.milestoneType;
-        const dependentMilestones = milestone.schedule.executions.filter(
-          (m) => m.prerequisiteType === downstreamPrereqType && m.status !== "COMPLETED"
+        await cascadeDelayRecursively(
+          tx,
+          milestone.schedule.executions,
+          milestone.milestoneType,
+          varianceDays
         );
-
-        for (const dep of dependentMilestones) {
-          const newRevised = new Date(dep.plannedDate);
-          newRevised.setDate(newRevised.getDate() + varianceDays);
-
-          const depDiff = newRevised.getTime() - dep.plannedDate.getTime();
-          const depVariance = Math.round(depDiff / (1000 * 3600 * 24));
-
-          await tx.milestoneExecution.update({
-            where: { id: dep.id },
-            data: {
-              revisedDate: newRevised,
-              varianceDays: depVariance,
-              status: depVariance > 7 ? "DELAYED" : "AT_RISK",
-            },
-          });
-        }
       }
 
       // 3. Recalculate Overall Schedule Status
