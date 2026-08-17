@@ -36,7 +36,7 @@ export function MobileSidebar({ role }: { role: string }) {
         >
           <Menu className="h-6 w-6" />
         </button>
-        <Link href="/dashboard" className="font-bold text-xl text-blue-800">
+        <Link href="/dashboard" className="font-bold text-xl text-emerald-600">
           Threadline
         </Link>
       </div>
@@ -64,7 +64,7 @@ export function MobileSidebar({ role }: { role: string }) {
         }`}
       >
         <div className="h-16 flex items-center justify-between px-6 border-b border-slate-200 bg-white">
-          <Link href="/dashboard" className="font-bold text-xl text-blue-800">
+          <Link href="/dashboard" className="font-bold text-xl text-emerald-600">
             Threadline
           </Link>
           <button

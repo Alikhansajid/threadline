@@ -393,7 +393,7 @@ export default function InventoryClient({
                 : "text-slate-500 hover:text-slate-900"
             }`}
           >
-            <Boxes className="h-4 w-4 text-blue-600" />
+            <Boxes className="h-4 w-4 text-emerald-600" />
             <span>Yarn Stock</span>
             <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] bg-slate-100 text-slate-600 font-mono">
               {yarnItems.length}
@@ -634,7 +634,7 @@ export default function InventoryClient({
                 value={yarnSearch}
                 onChange={(e) => setYarnSearch(e.target.value)}
                 placeholder="Search count, composition, color, supplier, lot #..."
-                className="w-full bg-white border border-slate-200 rounded-full pl-10 pr-4 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-sm"
+                className="w-full bg-white border border-slate-200 rounded-full pl-10 pr-4 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 shadow-sm"
               />
             </div>
 
@@ -643,7 +643,7 @@ export default function InventoryClient({
                 resetYarnForm();
                 setShowAddYarn(true);
               }}
-              className="bg-blue-600 text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 hover:bg-blue-700 active:scale-95 transition-all shadow-sm"
+              className="bg-emerald-600 text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 hover:bg-emerald-700 active:scale-95 transition-all shadow-sm"
             >
               <Plus className="h-4 w-4" />
               <span>Add Yarn</span>
@@ -781,7 +781,7 @@ export default function InventoryClient({
                                   placeholder="kg"
                                   value={adjustAmount}
                                   onChange={(e) => setAdjustAmount(e.target.value)}
-                                  className="w-16 px-1.5 py-1 text-xs bg-white border border-slate-300 rounded font-mono focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                  className="w-16 px-1.5 py-1 text-xs bg-white border border-slate-300 rounded font-mono focus:outline-none focus:ring-1 focus:ring-emerald-500"
                                   autoFocus
                                 />
                                 <button
@@ -827,7 +827,7 @@ export default function InventoryClient({
                             <button
                               onClick={() => openEditYarnModal(item)}
                               disabled={rowLoading}
-                              className="text-slate-400 hover:text-blue-600 transition-colors p-1"
+                              className="text-slate-400 hover:text-emerald-600 transition-colors p-1"
                               title="Edit Item"
                             >
                               <Edit className="h-4 w-4" />
@@ -862,7 +862,7 @@ export default function InventoryClient({
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-xl w-full p-6 animate-in fade-in zoom-in-95 duration-200 my-8">
             <div className="flex justify-between items-center pb-4 border-b border-slate-100 mb-5">
               <div className="flex items-center gap-2">
-                <Boxes className="h-5 w-5 text-blue-600" />
+                <Boxes className="h-5 w-5 text-emerald-600" />
                 <h3 className="text-lg font-bold text-slate-900">
                   {editingYarn ? "Edit Yarn Stock" : "Add Yarn Stock"}
                 </h3>
@@ -896,7 +896,7 @@ export default function InventoryClient({
                   value={yarnCount}
                   onChange={(e) => setYarnCount(e.target.value)}
                   placeholder="e.g. 20/S"
-                  className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                 />
                 <p className="text-[11px] text-slate-400 mt-1">S = Single, /2 = Two Ply (e.g. 20/S, 30/1, 2/30, 40/2)</p>
               </div>
@@ -909,7 +909,7 @@ export default function InventoryClient({
                 <select
                   value={compositionSelect}
                   onChange={(e) => setCompositionSelect(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                 >
                   {COMPOSITION_OPTIONS.map((opt) => (
                     <option key={opt} value={opt}>
@@ -926,7 +926,7 @@ export default function InventoryClient({
                       value={customComposition}
                       onChange={(e) => setCustomComposition(e.target.value)}
                       placeholder="Enter custom composition details..."
-                      className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                      className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                     />
                   </div>
                 )}
@@ -943,7 +943,7 @@ export default function InventoryClient({
                     value={color}
                     onChange={(e) => setColor(e.target.value)}
                     placeholder="e.g. Ecru, White, Raw White, Black"
-                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                   />
                 </div>
 
@@ -957,7 +957,7 @@ export default function InventoryClient({
                     value={lotNumber}
                     onChange={(e) => setLotNumber(e.target.value)}
                     placeholder="e.g. LOT-2026-001"
-                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                   />
                 </div>
               </div>
@@ -973,7 +973,7 @@ export default function InventoryClient({
                     value={supplier}
                     onChange={(e) => setSupplier(e.target.value)}
                     placeholder="e.g. Gul Ahmed, Nishat, Lucky Textile"
-                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                   />
                 </div>
 
@@ -988,7 +988,7 @@ export default function InventoryClient({
                     value={pricePerBag}
                     onChange={(e) => setPricePerBag(e.target.value)}
                     placeholder="e.g. 15000"
-                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                   />
                   <p className="text-[11px] text-slate-400 mt-1">1 Bag = 45.36 kg</p>
                 </div>
@@ -1007,7 +1007,7 @@ export default function InventoryClient({
                     value={quantityKg}
                     onChange={(e) => setQuantityKg(e.target.value)}
                     placeholder="e.g. 450"
-                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                   />
                 </div>
 
@@ -1022,7 +1022,7 @@ export default function InventoryClient({
                     value={reorderLevelKg}
                     onChange={(e) => setReorderLevelKg(e.target.value)}
                     placeholder="50"
-                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                   />
                   <p className="text-[11px] text-slate-400 mt-1">Get alerted when stock drops below this level</p>
                 </div>
@@ -1038,7 +1038,7 @@ export default function InventoryClient({
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Optional remarks or quality notes..."
-                  className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 resize-none"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 resize-none"
                 />
               </div>
 
@@ -1057,7 +1057,7 @@ export default function InventoryClient({
                 <button
                   type="submit"
                   disabled={yarnFormLoading}
-                  className="px-6 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 active:scale-95 disabled:opacity-50 transition-all flex items-center gap-2 shadow-sm"
+                  className="px-6 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 active:scale-95 disabled:opacity-50 transition-all flex items-center gap-2 shadow-sm"
                 >
                   {yarnFormLoading ? (
                     <>

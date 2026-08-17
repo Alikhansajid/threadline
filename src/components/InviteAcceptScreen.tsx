@@ -103,8 +103,8 @@ export function InviteAcceptScreen({
         >
           {/* Header */}
           <div className="px-10 pt-10 pb-6 text-center">
-            <div className="w-14 h-14 rounded-2xl bg-blue-50 flex items-center justify-center mx-auto mb-5">
-              <Building2 className="h-7 w-7 text-blue-600" />
+            <div className="w-14 h-14 rounded-2xl bg-emerald-50 flex items-center justify-center mx-auto mb-5">
+              <Building2 className="h-7 w-7 text-emerald-600" />
             </div>
             <h1 className="text-2xl font-bold" style={{ color: "#0F172A" }}>
               You&apos;ve been invited
@@ -127,9 +127,9 @@ export function InviteAcceptScreen({
             {/* Organization Card */}
             <div
               className="rounded-xl p-4 space-y-1.5"
-              style={{ backgroundColor: "#EFF6FF", border: "1px solid #BFDBFE" }}
+              style={{ backgroundColor: "#ECFDF5", border: "1px solid #A7F3D0" }}
             >
-              <p className="font-bold text-lg" style={{ color: "#1E40AF" }}>
+              <p className="font-bold text-lg text-emerald-900">
                 {organizationName}
               </p>
               {organizationLocation && (
@@ -149,7 +149,7 @@ export function InviteAcceptScreen({
             {/* Role Badge */}
             <div className="flex items-center justify-between py-1">
               <span className="text-sm text-slate-500">Your role</span>
-              <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-blue-600 text-white">
+              <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-emerald-600 text-white">
                 {roleLabel}
               </span>
             </div>

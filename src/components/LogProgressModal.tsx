@@ -102,7 +102,7 @@ export function LogProgressModal({ isOpen, onClose, defaultOrderId, defaultLineI
 
         {loadingOrders ? (
           <div className="flex justify-center py-8">
-            <Loader2 className="w-6 h-6 text-blue-600 animate-spin" />
+            <Loader2 className="w-6 h-6 text-emerald-600 animate-spin" />
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -116,7 +116,7 @@ export function LogProgressModal({ isOpen, onClose, defaultOrderId, defaultLineI
                 }}
                 disabled={!!defaultOrderId}
                 required
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-sm"
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-sm"
               >
                 <option value="">Select Order...</option>
                 {orders.map((o) => (
@@ -132,7 +132,7 @@ export function LogProgressModal({ isOpen, onClose, defaultOrderId, defaultLineI
                 onChange={(e) => setSelectedLineItemId(e.target.value)}
                 disabled={!selectedOrderId || !!defaultLineItemId}
                 required
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-sm"
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-sm"
               >
                 <option value="">Select Style...</option>
                 {selectedOrder?.lineItems.map((l: any) => (
@@ -149,7 +149,7 @@ export function LogProgressModal({ isOpen, onClose, defaultOrderId, defaultLineI
                 value={selectedStageId}
                 onChange={(e) => setSelectedStageId(e.target.value)}
                 required
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-sm"
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-sm"
               >
                 {currentStages.map((s, idx) => (
                   <option key={s.id} value={s.id}>{idx + 1}. {s.name}</option>
@@ -166,7 +166,7 @@ export function LogProgressModal({ isOpen, onClose, defaultOrderId, defaultLineI
                 value={quantity}
                 onChange={(e) => setQuantity(Number(e.target.value))}
                 placeholder="e.g., 500"
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-sm"
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-sm"
               />
             </div>
 

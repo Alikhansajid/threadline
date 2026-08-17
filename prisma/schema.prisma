@@ -38,6 +38,16 @@ model Organization {
   buyerAccess    OrderBuyerAccess[]
   invoices       InvoiceRecord[]
   costingSheets  CostingSheet[]
+  auditLogs      AuditLog[]
+  taTemplates    TaTemplate[]
+  orderTaSchedules OrderTaSchedule[]
+  sampleRequests SampleRequest[]
+  inquiries      Inquiry[]
+  quotations     Quotation[]
+  styleBoms      StyleBOM[]
+  materialRequisitions MaterialRequisition[]
+  packingLists   PackingList[]
+  exportPackages ExportDocumentPackage[]
 }
 
 model User {
@@ -254,6 +264,12 @@ model Order {
   stages       OrderStage[]
   documents    OrderDocument[]
   buyerAccess  OrderBuyerAccess[]
+  taSchedule   OrderTaSchedule?
+  sampleRequests SampleRequest[]
+  styleBoms    StyleBOM[]
+  materialRequisitions MaterialRequisition[]
+  packingLists PackingList[]
+  exportPackages ExportDocumentPackage[]
 
   @@index([organizationId])
 }
@@ -548,6 +564,507 @@ model CostingSheet {
   updatedAt              DateTime @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id])
+  quotations   Quotation[]
 
   @@index([organizationId])
+}
+
+// ==========================================
+// MERCHANDISING SUITE MODELS & ENUMS
+// ==========================================
+
+model AuditLog {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String?
+  userEmail      String?
+  module         String   // T_AND_A, SAMPLE, QUOTATION, BOM, PACKING, ORDER
+  entityType     String   // OrderTaSchedule, SampleRequest, Quotation, StyleBOM, PackingList
+  entityId       String
+  action         String   // STATUS_CHANGE, REVISION_SPAWNED, CONVERTED_TO_ORDER, BOM_CALCULATED, PACKING_VALIDATED
+  previousState  Json?
+  newState       Json?
+  metadata       Json?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+  @@index([entityId])
+  @@index([module])
+}
+
+// ------------------------------------------
+// 1. Dynamic T&A Engine
+// ------------------------------------------
+
+enum TaMilestoneType {
+  YARN_BOOKING
+  FABRIC_KNITTING_WEAVING
+  LAB_DIP_SUBMISSION
+  PROTO_SAMPLE
+  TRIM_SOURCING
+  FIT_SAMPLE
+  SIZE_SET
+  PP_MEETING
+  PLANNED_CUTTING_DATE
+  BULK_SEWING
+  TOP_SAMPLE
+  FINAL_INSPECTION
+  EX_FACTORY_DATE
+  CUSTOM
+}
+
+enum TaStatus {
+  ON_TRACK
+  AT_RISK
+  DELAYED
+  COMPLETED
+}
+
+model TaTemplate {
+  id              String                @id @default(cuid())
+  organizationId  String
+  name            String
+  description     String?
+  productCategory String
+  isDefault       Boolean               @default(false)
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  organization    Organization          @relation(fields: [organizationId], references: [id])
+  milestones      TaTemplateMilestone[]
+
+  @@index([organizationId])
+}
+
+model TaTemplateMilestone {
+  id                   String          @id @default(cuid())
+  templateId           String
+  milestoneType        TaMilestoneType
+  name                 String
+  daysOffsetFromTarget Int
+  prerequisiteType     TaMilestoneType?
+  leadTimeDays         Int             @default(0)
+  isMandatory          Boolean         @default(true)
+
+  template             TaTemplate      @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@index([templateId])
+}
+
+model OrderTaSchedule {
+  id                  String               @id @default(cuid())
+  organizationId      String
+  orderId             String               @unique
+  templateId          String?
+  targetExFactoryDate DateTime
+  targetPcd           DateTime?
+  overallStatus       TaStatus             @default(ON_TRACK)
+  lastRecalculatedAt  DateTime             @default(now())
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+
+  organization        Organization         @relation(fields: [organizationId], references: [id])
+  order               Order                @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  executions          MilestoneExecution[]
+
+  @@index([organizationId])
+  @@index([orderId])
+}
+
+model MilestoneExecution {
+  id                String          @id @default(cuid())
+  scheduleId        String
+  organizationId    String
+  milestoneType     TaMilestoneType
+  name              String
+  plannedDate       DateTime
+  revisedDate       DateTime?
+  actualDate        DateTime?
+  daysOffset        Int
+  prerequisiteType  TaMilestoneType?
+  varianceDays      Int             @default(0)
+  status            TaStatus        @default(ON_TRACK)
+  notes             String?
+  completedByUserId String?
+  updatedAt         DateTime        @updatedAt
+
+  schedule          OrderTaSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@index([scheduleId])
+  @@index([organizationId])
+}
+
+// ------------------------------------------
+// 2. Sample Lifecycle & Approval State Machine
+// ------------------------------------------
+
+enum SampleType {
+  PROTO
+  FIT
+  SIZE_SET
+  PP_SAMPLE
+  TOP
+  SHIPPING_SAMPLE
+}
+
+enum SampleStatus {
+  REQUESTED
+  IN_DEVELOPMENT
+  DISPATCHED
+  UNDER_BUYER_REVIEW
+  APPROVED
+  APPROVED_WITH_COMMENTS
+  REJECTED_RESUBMIT
+}
+
+model SampleRequest {
+  id              String           @id @default(cuid())
+  organizationId  String
+  orderId         String?
+  styleCode       String
+  styleName       String
+  sampleType      SampleType
+  currentRevision Int              @default(1)
+  status          SampleStatus     @default(REQUESTED)
+  targetDate      DateTime?
+  assignedUserId  String?
+  notes           String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  organization    Organization     @relation(fields: [organizationId], references: [id])
+  order           Order?           @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  revisions       SampleRevision[]
+
+  @@index([organizationId])
+  @@index([orderId])
+}
+
+model SampleRevision {
+  id               String        @id @default(cuid())
+  sampleRequestId String
+  organizationId   String
+  revisionNumber   Int
+  status           SampleStatus  @default(REQUESTED)
+  techPackUrl      String?
+  specDetails      Json?
+  courierCarrier   String?
+  courierAwb       String?
+  dispatchedAt     DateTime?
+  deliveredAt      DateTime?
+  feedbackComments String?
+  rejectionReasons Json?
+  reviewedAt       DateTime?
+  reviewedByEmail  String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  sampleRequest    SampleRequest @relation(fields: [sampleRequestId], references: [id], onDelete: Cascade)
+
+  @@index([sampleRequestId])
+  @@index([organizationId])
+}
+
+// ------------------------------------------
+// 3. Inquiry, Multi-Slab Quotation & Order Conversion
+// ------------------------------------------
+
+enum InquiryStatus {
+  OPEN
+  QUOTED
+  DECLINED
+  EXPIRED
+}
+
+enum QuotationStatus {
+  DRAFT
+  SENT_TO_BUYER
+  ACCEPTED
+  REVISED
+  EXPIRED
+  CONVERTED_TO_ORDER
+}
+
+enum Incoterm {
+  FOB
+  CIF
+  DDP
+  LDP
+}
+
+model Inquiry {
+  id                 String        @id @default(cuid())
+  organizationId     String
+  inquiryNumber      String        @unique
+  buyerName          String
+  buyerEmail         String
+  styleCode          String
+  styleDescription   String
+  garmentCategory    String
+  targetDeliveryDate DateTime?
+  notes              String?
+  status             InquiryStatus @default(OPEN)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  organization       Organization  @relation(fields: [organizationId], references: [id])
+  quotations         Quotation[]
+
+  @@index([organizationId])
+}
+
+model Quotation {
+  id                   String              @id @default(cuid())
+  organizationId       String
+  inquiryId            String?
+  quotationNumber      String              @unique
+  costingSheetId       String?
+  incoterm             Incoterm            @default(FOB)
+  currency             String              @default("USD")
+  validUntil           DateTime
+  status               QuotationStatus     @default(DRAFT)
+  convertedOrderId     String?
+  activeRevisionNumber Int                 @default(1)
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+
+  organization         Organization        @relation(fields: [organizationId], references: [id])
+  inquiry              Inquiry?            @relation(fields: [inquiryId], references: [id], onDelete: SetNull)
+  costingSheet         CostingSheet?       @relation(fields: [costingSheetId], references: [id], onDelete: SetNull)
+  revisions            QuotationRevision[]
+
+  @@index([organizationId])
+  @@index([inquiryId])
+}
+
+model QuotationRevision {
+  id                 String          @id @default(cuid())
+  quotationId        String
+  organizationId     String
+  revisionNumber     Int
+  incoterm           Incoterm        @default(FOB)
+  currency           String          @default("USD")
+  baseCostingSummary Json?
+  marginAdjustments  Json?
+  notes              String?
+  createdAt          DateTime        @default(now())
+
+  quotation          Quotation       @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  slabs              QuotationSlab[]
+
+  @@index([quotationId])
+}
+
+model QuotationSlab {
+  id                  String            @id @default(cuid())
+  quotationRevisionId String
+  minQuantity         Int
+  maxQuantity         Int?
+  unitPriceUSD        Float
+  marginPct           Float
+  fobPrice            Float?
+  cifPrice            Float?
+  ddpPrice            Float?
+  ldpPrice            Float?
+
+  revision            QuotationRevision @relation(fields: [quotationRevisionId], references: [id], onDelete: Cascade)
+
+  @@index([quotationRevisionId])
+}
+
+// ------------------------------------------
+// 4. BOM & Material Requisition (Indent) Engine
+// ------------------------------------------
+
+enum MaterialCategory {
+  FABRIC
+  YARN
+  TRIMS_ACCESSORIES
+  PACKAGING
+  LABEL_HANGTAG
+}
+
+enum RequisitionCategory {
+  YARN_INDENT
+  FABRIC_DYEING_INDENT
+  ACCESSORIES_TRIMS_INDENT
+  PACKAGING_INDENT
+}
+
+enum RequisitionStatus {
+  DRAFT
+  SUBMITTED_TO_PURCHASE
+  PO_ISSUED
+  PARTIALLY_RECEIVED
+  FULFILLED
+}
+
+model StyleBOM {
+  id                      String                @id @default(cuid())
+  organizationId          String
+  orderId                 String?
+  styleCode               String
+  styleName               String
+  totalOrderPcs           Int
+  totalCalculatedFabricKg Float?
+  status                  String                @default("ACTIVE")
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+
+  organization            Organization          @relation(fields: [organizationId], references: [id])
+  order                   Order?                @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  items                   BOMItem[]
+  requisitions            MaterialRequisition[]
+
+  @@index([organizationId])
+  @@index([orderId])
+}
+
+model BOMItem {
+  id                       String           @id @default(cuid())
+  bomId                    String
+  organizationId           String
+  category                 MaterialCategory
+  itemName                 String
+  specification            String?
+  unitOfMeasure            String
+  consumptionPerPc         Float
+  wastageAllowancePct      Float            @default(0.05)
+  calculatedRequirementQty Float
+  supplierName             String?
+
+  bom                      StyleBOM         @relation(fields: [bomId], references: [id], onDelete: Cascade)
+
+  @@index([bomId])
+}
+
+model MaterialRequisition {
+  id                String              @id @default(cuid())
+  organizationId    String
+  bomId             String?
+  orderId           String?
+  requisitionNumber String              @unique
+  category          RequisitionCategory
+  status            RequisitionStatus   @default(DRAFT)
+  requestedByUserId String?
+  targetDeliveryDate DateTime?
+  notes             String?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  organization      Organization        @relation(fields: [organizationId], references: [id])
+  bom               StyleBOM?           @relation(fields: [bomId], references: [id], onDelete: SetNull)
+  order             Order?              @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  items             RequisitionItem[]
+
+  @@index([organizationId])
+  @@index([bomId])
+}
+
+model RequisitionItem {
+  id            String              @id @default(cuid())
+  requisitionId String
+  itemName      String
+  specification String?
+  uom           String
+  requiredQty   Float
+  orderedQty    Float               @default(0)
+  receivedQty   Float               @default(0)
+  unitPrice     Float?
+
+  requisition   MaterialRequisition @relation(fields: [requisitionId], references: [id], onDelete: Cascade)
+
+  @@index([requisitionId])
+}
+
+// ------------------------------------------
+// 5. Export Documentation & Packing List Matrix Engine
+// ------------------------------------------
+
+enum PackingType {
+  SOLID_SIZE_SOLID_COLOR
+  RATIO_ASSORTED
+}
+
+enum PackageStatus {
+  DRAFT
+  VALIDATED
+  DOCUMENTS_GENERATED
+  DISPATCHED
+}
+
+model PackingList {
+  id                 String                  @id @default(cuid())
+  organizationId     String
+  orderId            String
+  packingListNumber  String                  @unique
+  invoiceNumber      String?
+  packingType        PackingType             @default(SOLID_SIZE_SOLID_COLOR)
+  containerNumber    String?
+  sealNumber         String?
+  totalCartons       Int                     @default(0)
+  totalPcsPacked     Int                     @default(0)
+  totalGrossWeightKg Float                   @default(0)
+  totalNetWeightKg   Float                   @default(0)
+  totalCbm           Float                   @default(0)
+  isValidated        Boolean                 @default(false)
+  validatedAt        DateTime?
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+
+  organization       Organization            @relation(fields: [organizationId], references: [id])
+  order              Order                   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  cartons            CartonItem[]
+  exportPackages     ExportDocumentPackage[]
+
+  @@index([organizationId])
+  @@index([orderId])
+}
+
+model CartonItem {
+  id                     String      @id @default(cuid())
+  packingListId          String
+  cartonNumberStart      Int
+  cartonNumberEnd        Int
+  totalCartonCount       Int
+  styleCode              String
+  color                  String?
+  sizeRatioBreakdown     Json
+  pcsPerCarton           Int
+  totalPcsInSlab         Int
+  grossWeightPerCartonKg Float
+  netWeightPerCartonKg   Float
+  lengthCm               Float
+  widthCm                Float
+  heightCm               Float
+  calculatedCbm          Float
+
+  packingList            PackingList @relation(fields: [packingListId], references: [id], onDelete: Cascade)
+
+  @@index([packingListId])
+}
+
+model ExportDocumentPackage {
+  id                    String        @id @default(cuid())
+  organizationId        String
+  packingListId         String
+  orderId               String
+  packageNumber         String        @unique
+  commercialInvoiceNo   String
+  billOfLadingNo        String?
+  certificateOfOriginNo String?
+  customsDocNo          String?
+  status                PackageStatus @default(DRAFT)
+  generatedAt           DateTime      @default(now())
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+
+  organization          Organization  @relation(fields: [organizationId], references: [id])
+  packingList           PackingList   @relation(fields: [packingListId], references: [id], onDelete: Cascade)
+  order                 Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([packingListId])
 }
