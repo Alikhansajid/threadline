@@ -269,3 +269,84 @@ export async function getBOMsForOrganization() {
     return { error: err.message || "Failed to fetch BOMs" };
   }
 }
+
+export async function updateRequisitionItemReceipt(payload: {
+  itemId: string;
+  receivedQty: number;
+}) {
+  const { organization, user, role } = await getOrgContext();
+  if (role !== "OWNER" && role !== "PRODUCTION_DEPARTMENT") {
+    return { error: "Permission denied." };
+  }
+
+  if (payload.receivedQty < 0) {
+    return { error: "Received quantity cannot be negative." };
+  }
+
+  try {
+    const item = await prisma.requisitionItem.findUnique({
+      where: { id: payload.itemId },
+      include: { requisition: { include: { items: true } } },
+    });
+
+    if (!item) {
+      return { error: "Requisition item not found." };
+    }
+
+    if (item.requisition.organizationId !== organization.id) {
+      return { error: "Unauthorized." };
+    }
+
+    const previousReceivedQty = item.receivedQty;
+
+    await prisma.$transaction(async (tx) => {
+      // 1. Update the item's receivedQty
+      await tx.requisitionItem.update({
+        where: { id: payload.itemId },
+        data: { receivedQty: payload.receivedQty },
+      });
+
+      // 2. Re-check all sibling items to determine parent requisition status
+      const allItems = item.requisition.items.map((i) =>
+        i.id === payload.itemId
+          ? { ...i, receivedQty: payload.receivedQty }
+          : i
+      );
+
+      const allFulfilled = allItems.every((i) => i.receivedQty >= i.requiredQty);
+      const anyReceived = allItems.some((i) => i.receivedQty > 0);
+
+      let newStatus: "DRAFT" | "SUBMITTED_TO_PURCHASE" | "PO_ISSUED" | "PARTIALLY_RECEIVED" | "FULFILLED";
+      if (allFulfilled) {
+        newStatus = "FULFILLED";
+      } else if (anyReceived) {
+        newStatus = "PARTIALLY_RECEIVED";
+      } else {
+        // Keep existing status if nothing received yet
+        newStatus = item.requisition.status as any;
+      }
+
+      await tx.materialRequisition.update({
+        where: { id: item.requisitionId },
+        data: { status: newStatus },
+      });
+    });
+
+    await recordAuditEvent({
+      organizationId: organization.id,
+      userId: user.id,
+      userEmail: user.email,
+      module: "BOM",
+      entityType: "RequisitionItem",
+      entityId: item.id,
+      action: "RECEIPT_UPDATED",
+      previousState: { receivedQty: previousReceivedQty },
+      newState: { receivedQty: payload.receivedQty },
+    });
+
+    revalidatePath("/dashboard/merchandising");
+    return { success: true };
+  } catch (err: any) {
+    return { error: err.message || "Failed to update requisition item receipt" };
+  }
+}

@@ -20,7 +20,7 @@ export async function createSampleRequest(payload: {
   notes?: string | null;
 }) {
   const { organization, user, role } = await getOrgContext();
-  if (role !== "OWNER" && role !== "PRODUCTION_DEPARTMENT" && role !== "MARKETING_DEPARTMENT") {
+  if (role !== "OWNER" && role !== "MARKETING_DEPARTMENT") {
     return { error: "Permission denied." };
   }
 
@@ -84,27 +84,22 @@ export async function createSampleRequest(payload: {
   }
 }
 
-export async function updateSampleStatus(payload: {
-  sampleRequestId: string;
-  status: "REQUESTED" | "IN_DEVELOPMENT" | "DISPATCHED" | "UNDER_BUYER_REVIEW" | "APPROVED" | "APPROVED_WITH_COMMENTS" | "REJECTED_RESUBMIT";
-  courierCarrier?: string | null;
-  courierAwb?: string | null;
-  feedbackComments?: string | null;
-  rejectionReasons?: string[] | null;
-}) {
+export async function dispatchSample(
+  sampleId: string,
+  payload: { courierCarrier: string; courierAwb: string }
+) {
   const { organization, user, role } = await getOrgContext();
-  if (role !== "OWNER" && role !== "PRODUCTION_DEPARTMENT" && role !== "MARKETING_DEPARTMENT") {
+  if (role !== "OWNER" && role !== "MARKETING_DEPARTMENT") {
     return { error: "Permission denied." };
   }
 
-  // Require AWB when dispatching — real couriers always have tracking
-  if (payload.status === "DISPATCHED" && (!payload.courierCarrier || !payload.courierAwb)) {
-    return { error: "Courier carrier and AWB tracking number are required when dispatching a sample." };
+  if (!payload.courierCarrier || !payload.courierAwb) {
+    return { error: "Courier carrier and AWB tracking number are required." };
   }
 
   try {
     const sample = await prisma.sampleRequest.findUnique({
-      where: { id: payload.sampleRequestId },
+      where: { id: sampleId },
       include: { revisions: { orderBy: { revisionNumber: "desc" } } },
     });
 
@@ -113,58 +108,154 @@ export async function updateSampleStatus(payload: {
     }
 
     const currentRev = sample.revisions[0];
+    if (!currentRev) {
+      return { error: "No sample revision found to dispatch" };
+    }
 
     await prisma.$transaction(async (tx) => {
-      // Update current revision record
-      if (currentRev) {
-        await tx.sampleRevision.update({
-          where: { id: currentRev.id },
+      await tx.sampleRevision.update({
+        where: { id: currentRev.id },
+        data: {
+          status: "DISPATCHED",
+          courierCarrier: payload.courierCarrier,
+          courierAwb: payload.courierAwb,
+          dispatchedAt: new Date(),
+        },
+      });
+
+      await tx.sampleRequest.update({
+        where: { id: sample.id },
+        data: { status: "DISPATCHED" },
+      });
+    });
+
+    await recordAuditEvent({
+      organizationId: organization.id,
+      userId: user.id,
+      userEmail: user.email,
+      module: "SAMPLE",
+      entityType: "SampleRequest",
+      entityId: sample.id,
+      action: "SAMPLE_DISPATCHED",
+      newState: { status: "DISPATCHED", courierAwb: payload.courierAwb },
+    });
+
+    revalidatePath("/dashboard/merchandising");
+    return { success: true };
+  } catch (err: any) {
+    return { error: err.message || "Failed to dispatch sample" };
+  }
+}
+
+export async function logBuyerReceipt(sampleId: string, receivedAt: Date) {
+  const { organization, user, role } = await getOrgContext();
+  if (role !== "OWNER" && role !== "MARKETING_DEPARTMENT") {
+    return { error: "Permission denied." };
+  }
+
+  try {
+    const sample = await prisma.sampleRequest.findUnique({
+      where: { id: sampleId },
+      include: { revisions: { orderBy: { revisionNumber: "desc" } } },
+    });
+
+    if (!sample || sample.organizationId !== organization.id) {
+      return { error: "Sample request not found or unauthorized" };
+    }
+
+    const currentRev = sample.revisions[0];
+    if (!currentRev) {
+      return { error: "No sample revision found to log receipt" };
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.sampleRevision.update({
+        where: { id: currentRev.id },
+        data: {
+          status: "UNDER_BUYER_REVIEW",
+          deliveredAt: receivedAt,
+        },
+      });
+
+      await tx.sampleRequest.update({
+        where: { id: sample.id },
+        data: { status: "UNDER_BUYER_REVIEW" },
+      });
+    });
+
+    await recordAuditEvent({
+      organizationId: organization.id,
+      userId: user.id,
+      userEmail: user.email,
+      module: "SAMPLE",
+      entityType: "SampleRequest",
+      entityId: sample.id,
+      action: "SAMPLE_DELIVERED",
+      newState: { status: "UNDER_BUYER_REVIEW", deliveredAt: receivedAt },
+    });
+
+    revalidatePath("/dashboard/merchandising");
+    return { success: true };
+  } catch (err: any) {
+    return { error: err.message || "Failed to log buyer receipt" };
+  }
+}
+
+export async function approveSample(sampleId: string, taMilestoneId?: string) {
+  const { organization, user, role } = await getOrgContext();
+  if (role !== "OWNER" && role !== "MARKETING_DEPARTMENT") {
+    return { error: "Permission denied." };
+  }
+
+  try {
+    const sample = await prisma.sampleRequest.findUnique({
+      where: { id: sampleId },
+      include: { revisions: { orderBy: { revisionNumber: "desc" } } },
+    });
+
+    if (!sample || sample.organizationId !== organization.id) {
+      return { error: "Sample request not found or unauthorized" };
+    }
+
+    const currentRev = sample.revisions[0];
+    if (!currentRev) {
+      return { error: "No sample revision found to approve" };
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.sampleRevision.update({
+        where: { id: currentRev.id },
+        data: {
+          status: "APPROVED",
+          reviewedAt: new Date(),
+          reviewedByEmail: user.email,
+        },
+      });
+
+      await tx.sampleRequest.update({
+        where: { id: sample.id },
+        data: { status: "APPROVED" },
+      });
+
+      // Complete T&A milestone
+      if (taMilestoneId) {
+        await tx.milestoneExecution.update({
+          where: { id: taMilestoneId },
           data: {
-            status: payload.status,
-            courierCarrier: payload.courierCarrier || currentRev.courierCarrier,
-            courierAwb: payload.courierAwb || currentRev.courierAwb,
-            dispatchedAt: payload.status === "DISPATCHED" ? new Date() : currentRev.dispatchedAt,
-            feedbackComments: payload.feedbackComments || currentRev.feedbackComments,
-            rejectionReasons: payload.rejectionReasons ? (payload.rejectionReasons as any) : currentRev.rejectionReasons,
-            reviewedAt: ["APPROVED", "APPROVED_WITH_COMMENTS", "REJECTED_RESUBMIT"].includes(payload.status)
-              ? new Date()
-              : currentRev.reviewedAt,
-            reviewedByEmail: user.email,
+            status: "COMPLETED",
+            actualDate: new Date(),
+            notes: `Auto-completed via ${sample.sampleType} approval`,
+            completedByUserId: user.id,
           },
         });
-      }
-
-      // If REJECTED_RESUBMIT, automatically spawn next revision record
-      if (payload.status === "REJECTED_RESUBMIT") {
-        const nextRevNum = sample.currentRevision + 1;
-        await tx.sampleRequest.update({
-          where: { id: sample.id },
-          data: {
-            currentRevision: nextRevNum,
-            status: "REJECTED_RESUBMIT",
-          },
-        });
-
-        await tx.sampleRevision.create({
-          data: {
-            sampleRequestId: sample.id,
-            organizationId: organization.id,
-            revisionNumber: nextRevNum,
-            status: "REQUESTED",
-            techPackUrl: currentRev?.techPackUrl || null,
-          },
-        });
-      } else {
-        await tx.sampleRequest.update({
-          where: { id: sample.id },
-          data: { status: payload.status },
-        });
-      }
-
-      // WEBHOOK TRIGGER: Automatically complete corresponding T&A milestone on approval
-      if ((payload.status === "APPROVED" || payload.status === "APPROVED_WITH_COMMENTS") && sample.orderId) {
+      } else if (sample.orderId) {
+        // Fallback auto-sync milestone based on type
         const targetMilestoneType =
-          sample.sampleType === "PP_SAMPLE" ? "PP_MEETING" : sample.sampleType === "FIT" ? "FIT_SAMPLE" : null;
+          sample.sampleType === "PP_SAMPLE" ? "PP_MEETING"
+            : sample.sampleType === "FIT" ? "FIT_SAMPLE"
+            : sample.sampleType === "TOP" ? "TOP_SAMPLE"
+            : sample.sampleType === "SIZE_SET" ? "SIZE_SET"
+            : null;
 
         if (targetMilestoneType) {
           const milestoneExec = await tx.milestoneExecution.findFirst({
@@ -197,15 +288,149 @@ export async function updateSampleStatus(payload: {
       module: "SAMPLE",
       entityType: "SampleRequest",
       entityId: sample.id,
-      action: "SAMPLE_STATUS_UPDATED",
-      previousState: { status: sample.status, revisionNumber: sample.currentRevision },
-      newState: { status: payload.status, courierAwb: payload.courierAwb },
+      action: "SAMPLE_APPROVED",
+      newState: { status: "APPROVED" },
     });
 
     revalidatePath("/dashboard/merchandising");
     return { success: true };
   } catch (err: any) {
-    return { error: err.message || "Failed to update sample status" };
+    return { error: err.message || "Failed to approve sample" };
+  }
+}
+
+export async function rejectSample(
+  sampleId: string,
+  payload: { rejectionTags: string[]; feedbackComments: string; rejectionAttachments?: string[] }
+) {
+  const { organization, user, role } = await getOrgContext();
+  if (role !== "OWNER" && role !== "MARKETING_DEPARTMENT") {
+    return { error: "Permission denied." };
+  }
+
+  try {
+    const sample = await prisma.sampleRequest.findUnique({
+      where: { id: sampleId },
+      include: { revisions: { orderBy: { revisionNumber: "desc" } } },
+    });
+
+    if (!sample || sample.organizationId !== organization.id) {
+      return { error: "Sample request not found or unauthorized" };
+    }
+
+    const currentRev = sample.revisions[0];
+    if (!currentRev) {
+      return { error: "No sample revision found to reject" };
+    }
+
+    const nextRevNum = sample.currentRevision + 1;
+
+    await prisma.$transaction(async (tx) => {
+      await tx.sampleRevision.update({
+        where: { id: currentRev.id },
+        data: {
+          status: "REJECTED_RESUBMIT",
+          feedbackComments: payload.feedbackComments,
+          rejectionTags: payload.rejectionTags,
+          rejectionAttachments: payload.rejectionAttachments || [],
+          reviewedAt: new Date(),
+          reviewedByEmail: user.email,
+        },
+      });
+
+      await tx.sampleRequest.update({
+        where: { id: sample.id },
+        data: {
+          currentRevision: nextRevNum,
+          status: "REJECTED_RESUBMIT",
+        },
+      });
+
+      await tx.sampleRevision.create({
+        data: {
+          sampleRequestId: sample.id,
+          organizationId: organization.id,
+          revisionNumber: nextRevNum,
+          status: "IN_DEVELOPMENT", // Starts in development
+          techPackUrl: currentRev.techPackUrl,
+        },
+      });
+    });
+
+    await recordAuditEvent({
+      organizationId: organization.id,
+      userId: user.id,
+      userEmail: user.email,
+      module: "SAMPLE",
+      entityType: "SampleRequest",
+      entityId: sample.id,
+      action: "SAMPLE_REJECTED",
+      newState: {
+        status: "REJECTED_RESUBMIT",
+        nextRevisionNumber: nextRevNum,
+        rejectionTags: payload.rejectionTags,
+      },
+    });
+
+    revalidatePath("/dashboard/merchandising");
+    return { success: true };
+  } catch (err: any) {
+    return { error: err.message || "Failed to reject sample" };
+  }
+}
+
+// Keep old status update action for general compatibility (can map to the new actions)
+export async function updateSampleStatus(payload: {
+  sampleRequestId: string;
+  status: "REQUESTED" | "IN_DEVELOPMENT" | "DISPATCHED" | "UNDER_BUYER_REVIEW" | "APPROVED" | "APPROVED_WITH_COMMENTS" | "REJECTED_RESUBMIT";
+  courierCarrier?: string | null;
+  courierAwb?: string | null;
+  feedbackComments?: string | null;
+  rejectionReasons?: string[] | null;
+}) {
+  const { role } = await getOrgContext();
+  if (role !== "OWNER" && role !== "MARKETING_DEPARTMENT") {
+    return { error: "Permission denied." };
+  }
+
+  if (payload.status === "DISPATCHED") {
+    return dispatchSample(payload.sampleRequestId, {
+      courierCarrier: payload.courierCarrier || "Courier",
+      courierAwb: payload.courierAwb || "",
+    });
+  } else if (payload.status === "UNDER_BUYER_REVIEW") {
+    return logBuyerReceipt(payload.sampleRequestId, new Date());
+  } else if (payload.status === "APPROVED" || payload.status === "APPROVED_WITH_COMMENTS") {
+    return approveSample(payload.sampleRequestId);
+  } else if (payload.status === "REJECTED_RESUBMIT") {
+    return rejectSample(payload.sampleRequestId, {
+      rejectionTags: payload.rejectionReasons || [],
+      feedbackComments: payload.feedbackComments || "",
+    });
+  }
+
+  // Fallback for requested / development transitions
+  try {
+    const sample = await prisma.sampleRequest.findUnique({
+      where: { id: payload.sampleRequestId },
+      include: { revisions: { orderBy: { revisionNumber: "desc" } } }
+    });
+    if (!sample) return { error: "Sample request not found" };
+    const currentRev = sample.revisions[0];
+    if (currentRev) {
+      await prisma.sampleRevision.update({
+        where: { id: currentRev.id },
+        data: { status: payload.status }
+      });
+    }
+    await prisma.sampleRequest.update({
+      where: { id: sample.id },
+      data: { status: payload.status }
+    });
+    revalidatePath("/dashboard/merchandising");
+    return { success: true };
+  } catch (err: any) {
+    return { error: err.message || "Failed to update sample" };
   }
 }
 

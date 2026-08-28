@@ -19,7 +19,11 @@ export default async function DashboardLayout({
   if (!session?.user?.id) redirect("/sign-in");
   const userId = session.user.id;
 
-  const [buyerProfile, buyerMembership] = await Promise.all([
+  const [dbUser, buyerProfile, buyerMembership] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { firstName: true, lastName: true, imageUrl: true, email: true },
+    }),
     prisma.buyerProfile.findUnique({
       where: { userId },
     }),
@@ -79,7 +83,11 @@ export default async function DashboardLayout({
 
   const subAccess = await getSubscriptionAccess(organization.id);
 
-  const initials = `${session.user.firstName?.charAt(0) || ""}${session.user.lastName?.charAt(0) || ""}`.toUpperCase() || "U";
+  const firstName = dbUser?.firstName || session.user.firstName || "";
+  const lastName = dbUser?.lastName || session.user.lastName || "";
+  const userImage = dbUser?.imageUrl || session.user.image;
+  const displayName = `${firstName} ${lastName}`.trim() || session.user.name || dbUser?.email || "User Profile";
+  const initials = `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase() || displayName.charAt(0).toUpperCase() || "U";
 
   return (
     <div className="flex h-screen bg-[#F8FBF4] text-[#011207] overflow-hidden flex-col md:flex-row font-sans">
@@ -94,15 +102,12 @@ export default async function DashboardLayout({
             <span className="text-base font-bold tracking-tight text-white">Threadline</span>
           </Link>
 
-          <div className="px-2 py-1.5 rounded-lg bg-[#012F13] border border-[#0A3D1A] flex items-center justify-between text-[10px] font-mono text-[#8BB87A]">
+          <div className="px-2 py-1 rounded-md bg-[#012F13]/50 border border-[#0A3D1A]/50 flex items-center justify-between text-xs font-mono text-[#8BB87A]">
             <div className="flex items-center gap-1.5">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#8BC53D] opacity-75" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-[#8BC53D]" />
-              </span>
-              <span className="text-[#8BC53D] font-semibold uppercase">Live Telemetry</span>
+              <span className="w-2 h-2 rounded-full bg-emerald-500/80 shrink-0" />
+              <span className="text-[#8BB87A] text-xs font-medium">System Telemetry</span>
             </div>
-            <span className="text-[#5A7A4A]">12ms</span>
+            <span className="text-[#5A7A4A] text-xs">12ms</span>
           </div>
 
           <div className="flex-1 overflow-y-auto min-h-0 pr-1 custom-scrollbar">
@@ -113,8 +118,8 @@ export default async function DashboardLayout({
         {/* User Footer */}
         <div className="pt-4 border-t border-[#0A3D1A] flex items-center justify-between gap-3 mt-4 shrink-0">
           <div className="flex items-center space-x-2.5 overflow-hidden">
-            {session.user.image ? (
-              <img src={session.user.image} alt="Avatar" className="w-8 h-8 rounded-full object-cover shrink-0" />
+            {userImage ? (
+              <img src={userImage} alt="Avatar" className="w-8 h-8 rounded-full object-cover shrink-0" />
             ) : (
               <div className="w-8 h-8 rounded-full bg-[#8BC53D] text-[#011207] text-xs font-bold flex items-center justify-center shrink-0">
                 {initials}
@@ -122,9 +127,9 @@ export default async function DashboardLayout({
             )}
             <div className="text-xs min-w-0">
               <p className="font-semibold text-[#E2F0CC] truncate">
-                {organization.name}
+                {displayName}
               </p>
-              <p className="text-[10px] font-mono text-[#5A7A4A] truncate">{membership.role}</p>
+              <p className="text-xs font-mono text-[#5A7A4A] truncate">{membership.role}</p>
             </div>
           </div>
         </div>
@@ -135,6 +140,15 @@ export default async function DashboardLayout({
         {/* Top Header */}
         <header className="h-14 px-4 md:px-8 flex items-center justify-between shrink-0 border-b border-[#D4E4C1] bg-white">
           <div className="flex items-center space-x-3">
+            <WorkspaceSwitcher />
+          </div>
+
+          <div className="flex items-center space-x-4">
+            <div className="flex items-center space-x-2 text-xs font-mono text-[#3D5A2B] min-w-0 max-w-[140px] sm:max-w-none">
+              <MapPin className="h-3.5 w-3.5 text-[#8BC53D] shrink-0" />
+              <span className="truncate">{organization.location}</span>
+            </div>
+
             <form action={async () => {
               "use server";
               await signOut({ redirectTo: "/sign-in" });
@@ -148,13 +162,6 @@ export default async function DashboardLayout({
                 <span>Log Out</span>
               </button>
             </form>
-
-            <WorkspaceSwitcher />
-          </div>
-
-          <div className="flex items-center space-x-2 text-xs font-mono text-[#3D5A2B] min-w-0 max-w-[140px] sm:max-w-none">
-            <MapPin className="h-3.5 w-3.5 text-[#8BC53D] shrink-0" />
-            <span className="truncate">{organization.location}</span>
           </div>
         </header>
 

@@ -4,6 +4,8 @@ import { useState, useEffect, useRef } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { Building2, Check, ChevronDown, Loader2, MapPin, Sparkles } from "lucide-react";
+import useSWR from "swr";
+import { fetcher } from "@/lib/fetcher";
 
 interface UserOrg {
   organizationId: string;
@@ -12,14 +14,24 @@ interface UserOrg {
   role: string;
 }
 
+interface WorkspacesResponse {
+  workspaces: UserOrg[];
+}
+
 export function WorkspaceSwitcher() {
   const { data: session, update } = useSession();
   const router = useRouter();
 
   const [isOpen, setIsOpen] = useState(false);
   const [switchingId, setSwitchingId] = useState<string | null>(null);
-  const [organizations, setOrganizations] = useState<UserOrg[]>([]);
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  // Fetch joined organizations via SWR (auto-caching + revalidation)
+  const { data, error, isLoading } = useSWR<WorkspacesResponse>(
+    session?.user?.id ? "/api/user/workspaces" : null,
+    fetcher
+  );
+  const organizations = data?.workspaces ?? [];
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -31,22 +43,6 @@ export function WorkspaceSwitcher() {
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
-
-  // Fetch joined organizations for current user
-  useEffect(() => {
-    async function fetchWorkspaces() {
-      try {
-        const res = await fetch("/api/user/workspaces");
-        if (res.ok) {
-          const data = await res.json();
-          setOrganizations(data.workspaces || []);
-        }
-      } catch (err) {
-        console.error("Failed to load workspaces:", err);
-      }
-    }
-    if (session?.user?.id) fetchWorkspaces();
-  }, [session?.user?.id]);
 
   const activeOrgId = session?.user?.organizationId;
   const activeOrgName = session?.user?.orgName || "Select Workspace";

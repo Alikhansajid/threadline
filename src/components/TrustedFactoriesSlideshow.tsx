@@ -300,7 +300,7 @@ export function TrustedFactoriesSlideshow() {
                 >
                   <span className="text-sm">{item.flag}</span>
                   <span className="font-semibold text-white tracking-tight">{item.name}</span>
-                  <span className="text-[10px] text-zinc-500 font-mono border-l border-zinc-800 pl-2">
+                  <span className="text-xs text-zinc-400 font-mono border-l border-zinc-800 pl-2">
                     {item.category}
                   </span>
                 </div>
@@ -315,7 +315,7 @@ export function TrustedFactoriesSlideshow() {
           onMouseEnter={() => setIsHovered(true)}
           onMouseLeave={() => setIsHovered(false)}
         >
-          {/* Top Control Bar: Slide counter & Autoplay pause toggle */}
+          {/* Top Control Bar: Slide counter */}
           <div className="flex items-center justify-between mb-4 px-2">
             <div className="flex items-center gap-2 font-mono text-xs text-zinc-500">
               <Building2 className="w-3.5 h-3.5 text-emerald-600" />
@@ -324,27 +324,6 @@ export function TrustedFactoriesSlideshow() {
               </span>
               <span className="text-zinc-300">·</span>
               <span className="text-emerald-600 font-semibold">{active.category}</span>
-            </div>
-
-            <div className="flex items-center gap-3">
-              {/* Autoplay status button */}
-              <button
-                onClick={() => setIsPlaying(!isPlaying)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-mono border border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 transition-colors cursor-pointer"
-                title={isPlaying ? "Pause auto-slide" : "Play auto-slide"}
-              >
-                {isPlaying ? (
-                  <>
-                    <Pause className="w-3 h-3 text-emerald-600" />
-                    <span>AUTOPLAY ON</span>
-                  </>
-                ) : (
-                  <>
-                    <Play className="w-3 h-3 text-zinc-400" />
-                    <span>PAUSED</span>
-                  </>
-                )}
-              </button>
             </div>
           </div>
 
@@ -390,7 +369,7 @@ export function TrustedFactoriesSlideshow() {
                       </div>
 
                       {/* Capacity badge */}
-                      <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-lg">
+                      <span className="hidden sm:inline-flex items-center gap-1 text-xs font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-lg">
                         <Layers className="w-3 h-3" />
                         {active.capacity}
                       </span>
@@ -403,7 +382,7 @@ export function TrustedFactoriesSlideshow() {
                           <Star key={i} className="w-4 h-4 fill-amber-400 text-amber-400" />
                         ))}
                       </div>
-                      <span className="inline-flex items-center gap-1 text-[10px] font-mono text-zinc-400 bg-zinc-900 border border-zinc-800 px-2 py-0.5 rounded">
+                      <span className="inline-flex items-center gap-1 text-xs font-mono text-zinc-400 bg-zinc-900 border border-zinc-800 px-2 py-0.5 rounded">
                         <ShieldCheck className="w-3 h-3 text-emerald-400" />
                         VERIFIED {active.verifiedYear}
                       </span>
@@ -442,7 +421,7 @@ export function TrustedFactoriesSlideshow() {
                       <div className="text-emerald-400 font-mono font-bold text-sm sm:text-base">
                         {active.metric1.value}
                       </div>
-                      <div className="text-[10px] text-zinc-400 font-mono uppercase tracking-wider">
+                      <div className="text-xs text-zinc-400 font-mono uppercase tracking-wider">
                         {active.metric1.label}
                       </div>
                     </div>
@@ -450,7 +429,7 @@ export function TrustedFactoriesSlideshow() {
                       <div className="text-white font-mono font-bold text-sm sm:text-base">
                         {active.metric2.value}
                       </div>
-                      <div className="text-[10px] text-zinc-400 font-mono uppercase tracking-wider">
+                      <div className="text-xs text-zinc-400 font-mono uppercase tracking-wider">
                         {active.metric2.label}
                       </div>
                     </div>
@@ -458,7 +437,7 @@ export function TrustedFactoriesSlideshow() {
                       <div className="text-emerald-400 font-mono font-bold text-sm sm:text-base">
                         {active.metric3.value}
                       </div>
-                      <div className="text-[10px] text-zinc-400 font-mono uppercase tracking-wider">
+                      <div className="text-xs text-zinc-400 font-mono uppercase tracking-wider">
                         {active.metric3.label}
                       </div>
                     </div>
@@ -468,25 +447,15 @@ export function TrustedFactoriesSlideshow() {
             </AnimatePresence>
           </div>
 
-          {/* ─── NAVIGATION CONTROLS (Arrows & Dots) ─── */}
-          <div className="mt-6 flex items-center justify-between">
-            {/* Left/Right Prev Next Buttons */}
-            <div className="flex items-center gap-2">
-              <button
-                onClick={handlePrev}
-                className="w-10 h-10 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-100 hover:border-zinc-300 text-zinc-800 flex items-center justify-center transition-all shadow-sm active:scale-95 cursor-pointer"
-                aria-label="Previous slide"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </button>
-              <button
-                onClick={handleNext}
-                className="w-10 h-10 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-100 hover:border-zinc-300 text-zinc-800 flex items-center justify-center transition-all shadow-sm active:scale-95 cursor-pointer"
-                aria-label="Next slide"
-              >
-                <ChevronRight className="w-5 h-5" />
-              </button>
-            </div>
+          {/* ─── NAVIGATION CONTROLS (Grouped together) ─── */}
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-6">
+            <button
+              onClick={handlePrev}
+              className="w-10 h-10 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-100 hover:border-zinc-300 text-zinc-800 flex items-center justify-center transition-all shadow-sm active:scale-95 cursor-pointer"
+              aria-label="Previous slide"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
 
             {/* Pagination Dots with Active Pill */}
             <div className="flex items-center gap-2">
@@ -506,6 +475,33 @@ export function TrustedFactoriesSlideshow() {
                 );
               })}
             </div>
+
+            <button
+              onClick={handleNext}
+              className="w-10 h-10 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-100 hover:border-zinc-300 text-zinc-800 flex items-center justify-center transition-all shadow-sm active:scale-95 cursor-pointer"
+              aria-label="Next slide"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+
+            {/* Autoplay status button */}
+            <button
+              onClick={() => setIsPlaying(!isPlaying)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono border border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 transition-colors cursor-pointer"
+              title={isPlaying ? "Pause auto-slide" : "Play auto-slide"}
+            >
+              {isPlaying ? (
+                <>
+                  <Pause className="w-3 h-3 text-emerald-600" />
+                  <span>Autoplay On</span>
+                </>
+              ) : (
+                <>
+                  <Play className="w-3 h-3 text-zinc-400" />
+                  <span>Paused</span>
+                </>
+              )}
+            </button>
           </div>
         </div>
 

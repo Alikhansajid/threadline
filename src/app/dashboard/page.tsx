@@ -1,4 +1,4 @@
-﻿import { auth } from "@/auth";
+import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
@@ -103,15 +103,15 @@ export default async function DashboardPage() {
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
               <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
             </span>
-            <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-emerald-600">
+            <span className="font-mono text-xs font-semibold uppercase tracking-widest text-emerald-600">
               OPERATIONAL TELEMETRY
             </span>
           </div>
-          <h2 className="text-2xl md:text-3xl font-bold text-zinc-950 tracking-tight">
+          <h1 className="text-2xl md:text-3xl font-bold text-zinc-900 tracking-tight">
             Production Dashboard
-          </h2>
-          <p className="text-xs text-[#5A7A4A] font-mono mt-0.5">
-            {organization.name} // CYCLE AUDIT ACTIVE
+          </h1>
+          <p className="text-xs text-zinc-500 font-mono mt-0.5">
+            {organization.name} // Cycle audit active
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -134,12 +134,12 @@ export default async function DashboardPage() {
             <div className="p-2 bg-emerald-50 text-emerald-600 rounded-lg border border-emerald-100">
               <Package className="h-4 w-4" />
             </div>
-            <span className="bg-emerald-50 text-emerald-700 text-[10px] px-2 py-0.5 rounded font-mono font-bold border border-emerald-200">
+            <span className="bg-emerald-50 text-emerald-700 text-xs px-2 py-0.5 rounded font-mono font-bold border border-emerald-200">
               ACTIVE
             </span>
           </div>
-          <h3 className="text-xs font-mono text-[#5A7A4A] uppercase tracking-wider mb-1">Active Orders</h3>
-          <p className="text-2xl md:text-3xl font-bold font-mono text-zinc-950">{activeOrdersCount}</p>
+          <h3 className="text-xs font-mono text-zinc-500 uppercase tracking-wider mb-1">Active Orders</h3>
+          <p className="text-2xl md:text-3xl font-bold font-mono text-zinc-900">{activeOrdersCount}</p>
         </div>
 
         {/* On-Time Delivery */}
@@ -148,12 +148,12 @@ export default async function DashboardPage() {
             <div className="p-2 bg-emerald-50 text-emerald-600 rounded-lg border border-emerald-100">
               <Clock className="h-4 w-4" />
             </div>
-            <span className="bg-emerald-50 text-emerald-700 text-[10px] px-2 py-0.5 rounded font-mono font-bold border border-emerald-200">
+            <span className="bg-emerald-50 text-emerald-700 text-xs px-2 py-0.5 rounded font-mono font-bold border border-emerald-200">
               {onTimeRate}
             </span>
           </div>
-          <h3 className="text-xs font-mono text-[#5A7A4A] uppercase tracking-wider mb-1">On-Time Rate</h3>
-          <p className="text-2xl md:text-3xl font-bold font-mono text-zinc-950">{onTimeRate}</p>
+          <h3 className="text-xs font-mono text-zinc-500 uppercase tracking-wider mb-1">On-Time Rate</h3>
+          <p className="text-2xl md:text-3xl font-bold font-mono text-zinc-900">{onTimeRate}</p>
         </div>
 
         {/* Orders At Risk */}
@@ -163,17 +163,17 @@ export default async function DashboardPage() {
               <AlertTriangle className="h-4 w-4" />
             </div>
             {overdueOrdersCount > 0 ? (
-              <span className="bg-red-50 text-red-600 text-[10px] px-2 py-0.5 rounded font-mono font-bold border border-red-200">
+              <span className="bg-red-50 text-red-600 text-xs px-2 py-0.5 rounded font-mono font-bold border border-red-200">
                 URGENT
               </span>
             ) : (
-              <span className="bg-emerald-50 text-emerald-700 text-[10px] px-2 py-0.5 rounded font-mono font-bold border border-emerald-200">
+              <span className="bg-emerald-50 text-emerald-700 text-xs px-2 py-0.5 rounded font-mono font-bold border border-emerald-200">
                 NOMINAL
               </span>
             )}
           </div>
-          <h3 className="text-xs font-mono text-[#5A7A4A] uppercase tracking-wider mb-1">Orders At Risk</h3>
-          <p className="text-2xl md:text-3xl font-bold font-mono text-zinc-950">{overdueOrdersCount}</p>
+          <h3 className="text-xs font-mono text-zinc-500 uppercase tracking-wider mb-1">Orders At Risk</h3>
+          <p className="text-2xl md:text-3xl font-bold font-mono text-zinc-900">{overdueOrdersCount}</p>
         </div>
 
         {/* Fabric Alerts */}
@@ -182,12 +182,12 @@ export default async function DashboardPage() {
             <div className="p-2 bg-amber-50 text-amber-500 rounded-lg border border-amber-100">
               <AlertTriangle className="h-4 w-4" />
             </div>
-            <span className="bg-amber-50 text-amber-700 text-[10px] px-2 py-0.5 rounded font-mono font-bold border border-amber-200">
+            <span className="bg-amber-50 text-amber-700 text-xs px-2 py-0.5 rounded font-mono font-bold border border-amber-200">
               {lowStockAlerts} ALERTS
             </span>
           </div>
-          <h3 className="text-xs font-mono text-[#5A7A4A] uppercase tracking-wider mb-1">Stock Alerts</h3>
-          <p className="text-2xl md:text-3xl font-bold font-mono text-zinc-950">{lowStockAlerts}</p>
+          <h3 className="text-xs font-mono text-zinc-500 uppercase tracking-wider mb-1">Stock Alerts</h3>
+          <p className="text-2xl md:text-3xl font-bold font-mono text-zinc-900">{lowStockAlerts}</p>
         </div>
       </div>
 
@@ -197,8 +197,8 @@ export default async function DashboardPage() {
         <div className="xl:col-span-2 bg-white border border-[#D4E4C1] rounded-xl p-6 shadow-xs">
           <div className="flex justify-between items-center mb-6 border-b border-[#E2F0CC] pb-4">
             <div>
-              <h3 className="text-base font-bold text-zinc-950">Orders by Production Stage</h3>
-              <p className="text-xs text-[#5A7A4A] font-mono mt-0.5">Live distribution across factory floor</p>
+              <h3 className="text-base font-bold text-zinc-900">Orders by Production Stage</h3>
+              <p className="text-xs text-zinc-500 font-mono mt-0.5">Live distribution across factory floor</p>
             </div>
             <Link
               href="/dashboard/orders"
@@ -213,12 +213,12 @@ export default async function DashboardPage() {
             {/* Pre-Production */}
             <div className="space-y-1.5">
               <div className="flex justify-between items-end">
-                <span className="text-xs font-medium text-[#012F13]">Pre-Production / Sourcing</span>
-                <span className="text-xs font-mono font-semibold text-[#012F13]">
+                <span className="text-xs font-medium text-zinc-800">Pre-Production / Sourcing</span>
+                <span className="text-xs font-mono font-semibold text-zinc-800">
                   {preProductionUnits.toLocaleString()} units
                 </span>
               </div>
-              <div className="w-full bg-[#F8FBF4] rounded-full h-2.5 overflow-hidden border border-[#D4E4C1]">
+              <div className="w-full bg-[#F8FBF4] rounded-full h-3.5 overflow-hidden border border-[#D4E4C1]">
                 <div
                   className="bg-zinc-400 h-full rounded-full transition-all duration-500"
                   style={{ width: `${Math.min(100, Math.max(0, (preProductionUnits / Math.max(totalLineItemQty, 1)) * 100))}%` }}
@@ -230,12 +230,12 @@ export default async function DashboardPage() {
             {stageDistribution.map(({ stage, unitsCurrentlyAt }) => (
               <div key={stage.id} className="space-y-1.5">
                 <div className="flex justify-between items-end">
-                  <span className="text-xs font-medium text-[#012F13]">{stage.name}</span>
-                  <span className="text-xs font-mono font-semibold text-[#012F13]">
+                  <span className="text-xs font-medium text-zinc-800">{stage.name}</span>
+                  <span className="text-xs font-mono font-semibold text-zinc-800">
                     {unitsCurrentlyAt.toLocaleString()} units
                   </span>
                 </div>
-                <div className="w-full bg-[#F8FBF4] rounded-full h-2.5 overflow-hidden border border-[#D4E4C1]">
+                <div className="w-full bg-[#F8FBF4] rounded-full h-3.5 overflow-hidden border border-[#D4E4C1]">
                   <div
                     className="h-full rounded-full transition-all duration-500"
                     style={{
@@ -252,14 +252,14 @@ export default async function DashboardPage() {
         {/* Smaller Panel: Urgent Deadlines */}
         <div className="bg-white border border-[#D4E4C1] rounded-xl p-6 shadow-xs flex flex-col">
           <div className="mb-5 border-b border-[#E2F0CC] pb-3">
-            <h3 className="text-base font-bold text-zinc-950">Urgent Deadlines</h3>
-            <p className="text-xs text-[#5A7A4A] font-mono mt-0.5">Critical dispatch milestones</p>
+            <h3 className="text-base font-bold text-zinc-900">Urgent Deadlines</h3>
+            <p className="text-xs text-zinc-500 font-mono mt-0.5">Critical dispatch milestones</p>
           </div>
 
           <div className="space-y-3 flex-grow overflow-y-auto max-h-[360px] pr-1">
             {urgentDeadlines.length === 0 ? (
               <div className="text-center py-8">
-                <p className="text-xs font-mono text-[#8BB87A]">NO ACTIVE DEADLINES LOGGED.</p>
+                <p className="text-xs font-mono text-zinc-400">NO ACTIVE DEADLINES LOGGED.</p>
               </div>
             ) : (
               urgentDeadlines.map((order) => {
@@ -273,24 +273,24 @@ export default async function DashboardPage() {
                     href={`/dashboard/orders/${order.id}`}
                     className="block bg-[#F8FBF4] border border-[#D4E4C1] p-3.5 rounded-lg border-l-4 border-l-emerald-500 hover:bg-[#F8FBF4] transition-colors shadow-xs"
                   >
-                    <div className="flex justify-between items-start mb-1.5">
-                      <span className="font-semibold text-xs text-[#011207] truncate max-w-[130px]">
+                    <div className="flex justify-between items-center gap-2 mb-2">
+                      <span className="font-semibold text-xs text-zinc-900 truncate">
                         {order.buyerName}
                       </span>
-                      <span className={`text-[9px] px-1.5 py-0.5 rounded font-mono font-bold uppercase border ${
+                      <span className={`text-xs px-2 py-0.5 rounded font-mono font-medium border shrink-0 ${
                         isOverdue
                           ? "bg-red-50 text-red-600 border-red-200"
                           : diffDays <= 2
                           ? "bg-amber-50 text-amber-600 border-amber-200"
                           : "bg-emerald-50 text-emerald-700 border-emerald-200"
                       }`}>
-                        {isOverdue ? "OVERDUE" : diffDays <= 2 ? "AT RISK" : "NOMINAL"}
+                        {isOverdue ? "Overdue" : diffDays <= 2 ? "At Risk" : "Nominal"}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between text-[11px] font-mono text-[#5A7A4A]">
-                      <span>{order.lineItems?.[0]?.styleName?.split(" ")[0] || "STYLE N/A"}</span>
-                      <span className={isOverdue ? "text-red-600 font-bold" : "text-[#012F13] font-semibold"}>
-                        {isOverdue ? `-${diffDays} DAYS` : `${diffDays} DAYS LEFT`}
+                    <div className="flex items-center justify-between text-xs font-mono text-zinc-500 gap-2">
+                      <span className="truncate">{order.lineItems?.[0]?.styleName?.split(" ")[0] || "Style N/A"}</span>
+                      <span className={`shrink-0 ${isOverdue ? "text-red-600 font-bold" : "text-zinc-800 font-semibold"}`}>
+                        {isOverdue ? `-${diffDays} days` : `${diffDays} days left`}
                       </span>
                     </div>
                   </Link>

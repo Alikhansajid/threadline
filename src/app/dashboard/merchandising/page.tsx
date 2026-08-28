@@ -3,6 +3,7 @@ import { getOrgContext } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import MerchandisingClient from "@/components/MerchandisingClient";
 import { Loader2 } from "lucide-react";
+import { redirect } from "next/navigation";
 
 export const metadata = {
   title: "Merchandising Suite | Threadline SAAS",
@@ -10,7 +11,10 @@ export const metadata = {
 };
 
 export default async function MerchandisingPage() {
-  const { organization } = await getOrgContext();
+  const { organization, role } = await getOrgContext();
+  if (role !== "OWNER" && role !== "MARKETING_DEPARTMENT") {
+    redirect("/dashboard");
+  }
 
   let orders: any[] = [];
   let taSchedules: any[] = [];
@@ -21,6 +25,8 @@ export default async function MerchandisingPage() {
   let requisitions: any[] = [];
   let packingLists: any[] = [];
   let auditLogs: any[] = [];
+  let costingSheets: any[] = [];
+  let taTemplates: any[] = [];
 
   try {
     const [
@@ -33,6 +39,8 @@ export default async function MerchandisingPage() {
       fetchedReqs,
       fetchedPacking,
       fetchedAudit,
+      fetchedCosting,
+      fetchedTemplates,
     ] = await Promise.all([
       prisma.order.findMany({
         where: { organizationId: organization.id, deletedAt: null },
@@ -113,6 +121,19 @@ export default async function MerchandisingPage() {
             take: 50,
           })
         : Promise.resolve([]),
+      (prisma as any).costingSheet
+        ? (prisma as any).costingSheet.findMany({
+            where: { organizationId: organization.id },
+            orderBy: { createdAt: "desc" },
+          })
+        : Promise.resolve([]),
+      (prisma as any).taTemplate
+        ? (prisma as any).taTemplate.findMany({
+            where: { organizationId: organization.id },
+            include: { milestones: true },
+            orderBy: { name: "asc" },
+          })
+        : Promise.resolve([]),
     ]);
 
     orders = fetchedOrders;
@@ -124,6 +145,8 @@ export default async function MerchandisingPage() {
     requisitions = fetchedReqs;
     packingLists = fetchedPacking;
     auditLogs = fetchedAudit;
+    costingSheets = fetchedCosting;
+    taTemplates = fetchedTemplates;
   } catch (err) {
     console.error("Error loading merchandising data:", err);
   }
@@ -146,6 +169,8 @@ export default async function MerchandisingPage() {
         initialRequisitions={requisitions}
         initialPackingLists={packingLists}
         initialAuditLogs={auditLogs}
+        initialCostingSheets={costingSheets}
+        initialTaTemplates={taTemplates}
       />
     </Suspense>
   );

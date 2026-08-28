@@ -64,8 +64,14 @@ export async function createQuotation(payload: {
   inquiryId?: string | null;
   costingSheetId?: string | null;
   validUntil: string;
-  incoterm?: "FOB" | "CIF" | "DDP" | "LDP";
+  incoterm?: "FOB" | "CIF" | "EXW" | "CFR" | "DDP" | "LDP";
   currency?: string;
+  buyerName?: string | null;
+  buyerEmail?: string | null;
+  season?: string | null;
+  styleCode?: string | null;
+  styleDescription?: string | null;
+  targetExFactoryDate?: string | null;
   slabs: {
     minQuantity: number;
     maxQuantity?: number | null;
@@ -86,7 +92,7 @@ export async function createQuotation(payload: {
     const seq = (prisma as any).quotation
       ? (await (prisma as any).quotation.count({ where: { organizationId: organization.id } })) + 1
       : 1;
-    const quotationNumber = `QTN-${new Date().getFullYear()}-${seq.toString().padStart(3, "0")}`;
+    const quotationNumber = `QT-${new Date().getFullYear()}-${seq.toString().padStart(3, "0")}`;
 
     const quote = await prisma.$transaction(async (tx) => {
       const q = await tx.quotation.create({
@@ -100,6 +106,12 @@ export async function createQuotation(payload: {
           validUntil: new Date(payload.validUntil),
           status: "DRAFT",
           activeRevisionNumber: 1,
+          buyerName: payload.buyerName || null,
+          buyerEmail: payload.buyerEmail || null,
+          season: payload.season || null,
+          styleCode: payload.styleCode || null,
+          styleDescription: payload.styleDescription || null,
+          targetExFactoryDate: payload.targetExFactoryDate ? new Date(payload.targetExFactoryDate) : null,
         },
       });
 
@@ -157,6 +169,235 @@ export async function createQuotation(payload: {
   }
 }
 
+export async function updateQuotationStatus(
+  quotationId: string,
+  status: "DRAFT" | "SENT_TO_BUYER" | "NEGOTIATING" | "ACCEPTED" | "REVISED" | "REJECTED" | "EXPIRED" | "CONVERTED_TO_ORDER"
+) {
+  const { organization, user, role } = await getOrgContext();
+  if (role !== "OWNER" && role !== "MARKETING_DEPARTMENT") {
+    return { error: "Permission denied." };
+  }
+
+  try {
+    const quotation = await prisma.quotation.findUnique({
+      where: { id: quotationId },
+    });
+
+    if (!quotation || quotation.organizationId !== organization.id) {
+      return { error: "Quotation not found or unauthorized" };
+    }
+
+    const previousState = { status: quotation.status };
+
+    await prisma.quotation.update({
+      where: { id: quotationId },
+      data: { status },
+    });
+
+    await recordAuditEvent({
+      organizationId: organization.id,
+      userId: user.id,
+      userEmail: user.email,
+      module: "QUOTATION",
+      entityType: "Quotation",
+      entityId: quotationId,
+      action: "STATUS_CHANGE",
+      previousState,
+      newState: { status },
+    });
+
+    revalidatePath("/dashboard/merchandising");
+    return { success: true };
+  } catch (err: any) {
+    return { error: err.message || "Failed to update quotation status" };
+  }
+}
+
+export async function addQuotationRevision(payload: {
+  quotationId: string;
+  incoterm?: "FOB" | "CIF" | "EXW" | "CFR" | "DDP" | "LDP";
+  currency?: string;
+  notes?: string | null;
+  slabs: {
+    minQuantity: number;
+    maxQuantity?: number | null;
+    unitPriceUSD: number;
+    marginPct: number;
+  }[];
+}) {
+  const { organization, user, role } = await getOrgContext();
+  if (role !== "OWNER" && role !== "MARKETING_DEPARTMENT") {
+    return { error: "Permission denied." };
+  }
+
+  try {
+    const quotation = await prisma.quotation.findUnique({
+      where: { id: payload.quotationId },
+    });
+
+    if (!quotation || quotation.organizationId !== organization.id) {
+      return { error: "Quotation not found or unauthorized" };
+    }
+
+    const nextRevNum = quotation.activeRevisionNumber + 1;
+
+    await prisma.$transaction(async (tx) => {
+      const rev = await tx.quotationRevision.create({
+        data: {
+          quotationId: quotation.id,
+          organizationId: organization.id,
+          revisionNumber: nextRevNum,
+          incoterm: payload.incoterm || quotation.incoterm,
+          currency: payload.currency || quotation.currency,
+          notes: payload.notes || null,
+        },
+      });
+
+      const slabsData = payload.slabs.map((s) => ({
+        quotationRevisionId: rev.id,
+        minQuantity: s.minQuantity,
+        maxQuantity: s.maxQuantity || null,
+        unitPriceUSD: s.unitPriceUSD,
+        marginPct: s.marginPct,
+        fobPrice: s.unitPriceUSD,
+        cifPrice: s.unitPriceUSD * 1.05,
+        ddpPrice: s.unitPriceUSD * 1.12,
+        ldpPrice: s.unitPriceUSD * 1.10,
+      }));
+
+      await tx.quotationSlab.createMany({
+        data: slabsData,
+      });
+
+      await tx.quotation.update({
+        where: { id: quotation.id },
+        data: {
+          activeRevisionNumber: nextRevNum,
+          status: "REVISED",
+        },
+      });
+    });
+
+    await recordAuditEvent({
+      organizationId: organization.id,
+      userId: user.id,
+      userEmail: user.email,
+      module: "QUOTATION",
+      entityType: "Quotation",
+      entityId: quotation.id,
+      action: "REVISION_SPAWNED",
+      previousState: { activeRevisionNumber: quotation.activeRevisionNumber },
+      newState: { activeRevisionNumber: nextRevNum },
+    });
+
+    revalidatePath("/dashboard/merchandising");
+    return { success: true };
+  } catch (err: any) {
+    return { error: err.message || "Failed to add quotation revision" };
+  }
+}
+
+export async function duplicateQuotation(quotationId: string) {
+  const { organization, user, role } = await getOrgContext();
+  if (role !== "OWNER" && role !== "MARKETING_DEPARTMENT") {
+    return { error: "Permission denied." };
+  }
+
+  try {
+    const sourceQuote = await prisma.quotation.findUnique({
+      where: { id: quotationId },
+      include: {
+        revisions: {
+          orderBy: { revisionNumber: "desc" },
+          take: 1,
+          include: { slabs: true },
+        },
+      },
+    });
+
+    if (!sourceQuote || sourceQuote.organizationId !== organization.id) {
+      return { error: "Quotation not found or unauthorized" };
+    }
+
+    const seq = (await prisma.quotation.count({
+      where: { organizationId: organization.id },
+    })) + 1;
+    const quotationNumber = `QT-${new Date().getFullYear()}-${seq.toString().padStart(3, "0")}`;
+
+    const newQuote = await prisma.$transaction(async (tx) => {
+      const q = await tx.quotation.create({
+        data: {
+          organizationId: organization.id,
+          quotationNumber,
+          inquiryId: sourceQuote.inquiryId,
+          costingSheetId: sourceQuote.costingSheetId,
+          incoterm: sourceQuote.incoterm,
+          currency: sourceQuote.currency,
+          validUntil: new Date(Date.now() + 30 * 86400000), // 30 days valid
+          status: "DRAFT",
+          buyerName: sourceQuote.buyerName,
+          buyerEmail: sourceQuote.buyerEmail,
+          season: sourceQuote.season,
+          styleCode: sourceQuote.styleCode,
+          styleDescription: sourceQuote.styleDescription,
+          targetExFactoryDate: sourceQuote.targetExFactoryDate,
+          activeRevisionNumber: 1,
+        },
+      });
+
+      const sourceRev = sourceQuote.revisions[0];
+      const rev = await tx.quotationRevision.create({
+        data: {
+          quotationId: q.id,
+          organizationId: organization.id,
+          revisionNumber: 1,
+          incoterm: sourceRev?.incoterm || sourceQuote.incoterm,
+          currency: sourceRev?.currency || sourceQuote.currency,
+          notes: `Cloned from ${sourceQuote.quotationNumber}`,
+        },
+      });
+
+      if (sourceRev?.slabs) {
+        const slabsData = sourceRev.slabs.map((s) => ({
+          quotationRevisionId: rev.id,
+          minQuantity: s.minQuantity,
+          maxQuantity: s.maxQuantity,
+          unitPriceUSD: s.unitPriceUSD,
+          marginPct: s.marginPct,
+          fobPrice: s.fobPrice,
+          cifPrice: s.cifPrice,
+          ddpPrice: s.ddpPrice,
+          ldpPrice: s.ldpPrice,
+        }));
+
+        await tx.quotationSlab.createMany({
+          data: slabsData,
+        });
+      }
+
+      return q;
+    });
+
+    await recordAuditEvent({
+      organizationId: organization.id,
+      userId: user.id,
+      userEmail: user.email,
+      module: "QUOTATION",
+      entityType: "Quotation",
+      entityId: newQuote.id,
+      action: "QUOTATION_CREATED",
+      newState: { quotationNumber, clonedFrom: sourceQuote.quotationNumber },
+    });
+
+    revalidatePath("/dashboard/merchandising");
+    return { success: true, quotationId: newQuote.id };
+  } catch (err: any) {
+    return { error: err.message || "Failed to duplicate quotation" };
+  }
+}
+
+
+
 export async function acceptQuotationAndConvertToOrder(payload: {
   quotationId: string;
   selectedSlabId: string;
@@ -167,7 +408,7 @@ export async function acceptQuotationAndConvertToOrder(payload: {
   shipmentMode?: string | null;
 }) {
   const { organization, user, role } = await getOrgContext();
-  if (role !== "OWNER" && role !== "MARKETING_DEPARTMENT" && role !== "PRODUCTION_DEPARTMENT") {
+  if (role !== "OWNER" && role !== "MARKETING_DEPARTMENT") {
     return { error: "Permission denied." };
   }
 
@@ -193,6 +434,10 @@ export async function acceptQuotationAndConvertToOrder(payload: {
       return { error: "Quotation not found or unauthorized" };
     }
 
+    if (quote.status !== "ACCEPTED") {
+      return { error: "Only accepted quotations can be converted to bulk orders." };
+    }
+
     const latestRev = quote.revisions[0];
     const selectedSlab = latestRev?.slabs.find((s) => s.id === payload.selectedSlabId);
     if (!selectedSlab) {
@@ -205,19 +450,15 @@ export async function acceptQuotationAndConvertToOrder(payload: {
     }
 
     const orderPcs = selectedSlab.minQuantity;
-    const buyerName = quote.inquiry?.buyerName || "Commercial Buyer";
-    const styleCode = quote.inquiry?.styleCode || "STYLE-001";
-    const styleName = quote.inquiry?.styleDescription || "Custom Garment";
+    const buyerName = quote.buyerName || quote.inquiry?.buyerName || "Commercial Buyer";
+    const styleCode = quote.styleCode || quote.inquiry?.styleCode || "STYLE-001";
+    const styleName = quote.styleDescription || quote.inquiry?.styleDescription || "Custom Garment";
+    const buyerEmail = quote.buyerEmail || quote.inquiry?.buyerEmail || null;
 
     // Use provided size breakdown or default placeholder
     const sizes = payload.sizeBreakdown && Object.keys(payload.sizeBreakdown).length > 0
       ? payload.sizeBreakdown
       : { S: 0, M: 0, L: 0 };
-
-    // Pull consumption from costing sheet if linked
-    const consumptionPerPc = quote.costingSheet?.perPcsFabricCost
-      ? undefined // Will be calculated in BOM from costing
-      : 0.25; // Default fallback
 
     const newOrder = await prisma.$transaction(async (tx) => {
       // 1. Create Production Order with buyer's PO number
@@ -226,7 +467,7 @@ export async function acceptQuotationAndConvertToOrder(payload: {
           organizationId: organization.id,
           createdByUserId: user.id,
           buyerName,
-          buyerRepresentative: quote.inquiry?.buyerEmail || null,
+          buyerRepresentative: buyerEmail,
           poNumber: payload.buyerPoNumber.trim(),
           paymentTerms: payload.paymentTerms || null,
           incoterms: quote.incoterm,

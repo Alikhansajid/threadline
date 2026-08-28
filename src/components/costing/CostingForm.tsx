@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { saveCostingSheet } from "@/app/actions/costing";
 import { Plus, Trash2, Calculator, Save, Loader2, ArrowLeft, RefreshCw } from "lucide-react";
 import { toast } from "react-hot-toast";
+import useSWR from "swr";
 
 type YarnComponent = {
   id: string;
@@ -28,6 +29,13 @@ type Accessory = {
   id: string;
   item: string;
   price: string;
+};
+
+// Exchange rate fetcher for external API
+const exchangeRateFetcher = async (url: string) => {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("Failed to fetch exchange rate");
+  return res.json();
 };
 
 const DEFAULT_ACCESSORIES = [
@@ -78,33 +86,36 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
   const [baseCurrency, setBaseCurrency] = useState(initialData?.baseCurrency || "PKR");
   const [targetCurrency, setTargetCurrency] = useState(initialData?.targetCurrency || "USD");
   const [conversionRate, setConversionRate] = useState<string>(initialData?.conversionRate?.toString() || "");
-  const [fetchingRate, setFetchingRate] = useState(false);
 
-  const fetchExchangeRate = async () => {
+  // Fetch exchange rate via SWR (auto-caching + revalidation)
+  const shouldFetchRate = !initialData && baseCurrency !== targetCurrency;
+  const { data: rateData, isValidating: fetchingRate, mutate: refreshRate } = useSWR(
+    shouldFetchRate ? `https://api.exchangerate-api.com/v4/latest/${baseCurrency}` : null,
+    exchangeRateFetcher,
+    {
+      revalidateOnFocus: false,
+      onSuccess: (data) => {
+        if (data?.rates?.[targetCurrency]) {
+          setConversionRate(String(data.rates[targetCurrency]));
+          toast.success(`Updated conversion rate: 1 ${baseCurrency} = ${data.rates[targetCurrency]} ${targetCurrency}`);
+        }
+      },
+      onError: () => {
+        toast.error("Failed to fetch live exchange rate.");
+      },
+    }
+  );
+
+  // Sync rate when target currency changes using already-fetched data
+  useEffect(() => {
     if (baseCurrency === targetCurrency) {
       setConversionRate("1");
-      return;
+    } else if (rateData?.rates?.[targetCurrency]) {
+      setConversionRate(String(rateData.rates[targetCurrency]));
     }
-    setFetchingRate(true);
-    try {
-      const res = await fetch(`https://api.exchangerate-api.com/v4/latest/${baseCurrency}`);
-      const data = await res.json();
-      if (data && data.rates && data.rates[targetCurrency]) {
-        setConversionRate(String(data.rates[targetCurrency]));
-        toast.success(`Updated conversion rate: 1 ${baseCurrency} = ${data.rates[targetCurrency]} ${targetCurrency}`);
-      }
-    } catch (e) {
-      toast.error("Failed to fetch live exchange rate.");
-    } finally {
-      setFetchingRate(false);
-    }
-  };
+  }, [targetCurrency]);
 
-  useEffect(() => {
-    if (!initialData) {
-      fetchExchangeRate();
-    }
-  }, [baseCurrency, targetCurrency]);
+  const fetchExchangeRate = () => refreshRate();
 
   // SECTION 1: Style Header
   const [customerName, setCustomerName] = useState(initialData?.customerName || "");

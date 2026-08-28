@@ -214,7 +214,7 @@ export function HoodiePhotoScroll() {
   const activeStage = STAGES[currentStageIndex] || STAGES[0];
 
   return (
-    <section ref={containerRef} className="relative h-[585vh] bg-[#09090B] text-zinc-100 selection:bg-emerald-500 selection:text-black">
+    <section ref={containerRef} className="relative h-[220vh] bg-[#09090B] text-zinc-100 selection:bg-emerald-500 selection:text-black">
       {/* Viewport SVG Film Grain Overlay */}
       <div
         className="fixed inset-0 pointer-events-none z-40 opacity-[0.025] mix-blend-overlay"
@@ -234,8 +234,8 @@ export function HoodiePhotoScroll() {
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
               </span>
-              <span className="font-mono text-[11px] uppercase tracking-widest text-emerald-400 font-semibold">
-                LIVE PRODUCTION CADENCE // PO#3262
+              <span className="font-mono text-xs tracking-widest text-emerald-400 font-semibold">
+                Live Production Cadence // PO#3262
               </span>
             </div>
             <h2 className="text-xl md:text-3xl font-light tracking-tight text-zinc-100">
@@ -243,7 +243,7 @@ export function HoodiePhotoScroll() {
             </h2>
           </div>
 
-          <div className="text-right font-mono text-[11px] text-zinc-400 space-y-1">
+          <div className="text-right font-mono text-xs text-zinc-400 space-y-1">
             <div>AUDIT LATENCY: <span className="text-emerald-400 font-semibold">12ms</span></div>
             <div>DISPATCH PORT: <span className="text-zinc-200">PORT OF LA</span></div>
             <div>SPEC: <span className="text-zinc-300 font-medium">{activeStage.spec}</span></div>
@@ -260,7 +260,7 @@ export function HoodiePhotoScroll() {
             {/* Spec-Sheet Telemetry Reticle Overlay */}
             <div className="absolute inset-0 pointer-events-none p-5 md:p-8 flex flex-col justify-between">
               {/* Top registration marks */}
-              <div className="flex justify-between items-center text-[10px] font-mono text-zinc-400/90 tracking-wider">
+              <div className="flex justify-between items-center text-xs font-mono text-zinc-400/90 tracking-wider">
                 <span className="bg-zinc-950/60 px-2 py-1 rounded border border-zinc-800/60">+ [X: {coords.x} Y: {coords.y}]</span>
                 <span className="hidden sm:inline bg-zinc-950/60 px-2.5 py-1 rounded border border-zinc-800/60 text-zinc-400">REGISTRATION MARK // ISO-9001:2026 AUDITED</span>
                 <span className="bg-zinc-950/60 px-2 py-1 rounded border border-zinc-800/60">+ [FRAME: {String(Math.floor((progressPct / 100) * 239 + 1)).padStart(3, "0")}/240]</span>
@@ -274,7 +274,7 @@ export function HoodiePhotoScroll() {
               </div>
 
               {/* Bottom telemetry indicators */}
-              <div className="flex justify-between items-end text-[10px] font-mono text-zinc-400">
+              <div className="flex justify-between items-end text-xs font-mono text-zinc-400">
                 <div className="space-y-1 bg-zinc-950/70 p-2 rounded border border-zinc-800/60 backdrop-blur-sm">
                   <div>CAM: SENSOR-01 [<span className="text-emerald-400 font-semibold">ACTIVE</span>]</div>
                   {activeStage.pantone && <div className="text-zinc-300">COLOR: <span className="text-emerald-300 font-medium">{activeStage.pantone}</span></div>}
@@ -327,7 +327,7 @@ export function HoodiePhotoScroll() {
           {/* Key Metric Tile */}
           <div className="md:col-span-4 flex flex-col items-end justify-end">
             <div className="p-3.5 bg-zinc-900/90 border border-zinc-800 rounded-xl text-right w-full md:w-auto min-w-[220px] shadow-lg backdrop-blur-md">
-              <span className="text-[10px] font-mono text-zinc-500 uppercase block tracking-wider">Tolerance / Stage Spec</span>
+              <span className="text-xs font-mono text-zinc-400 uppercase block tracking-wider">Tolerance / Stage Spec</span>
               <span className="font-mono text-xl md:text-2xl font-semibold text-emerald-400">{activeStage.metric}</span>
             </div>
           </div>

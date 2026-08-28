@@ -5,6 +5,7 @@ import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { z } from "zod";
 import { auth } from "@/auth";
+import { revalidatePath } from "next/cache";
 
 // ─── User Actions ─────────────────────────────────────────────────────────────
 
@@ -84,6 +85,8 @@ export async function updateUserProfile(data: {
         imageUrl: data.imageUrl ?? null,
       },
     });
+
+    revalidatePath("/", "layout");
 
     return { success: true };
   } catch (error: any) {

@@ -295,3 +295,103 @@ export async function getTaScheduleForOrder(orderId: string) {
     return { error: err.message || "Failed to fetch T&A schedule" };
   }
 }
+
+/**
+ * User-triggered cascade: shift all downstream milestone planned dates
+ * by +N days starting from a specific milestone. Logs the cascade to AuditLog.
+ */
+export async function executeMilestoneCascade(payload: {
+  scheduleId: string;
+  fromMilestoneId: string;
+  shiftDays: number;
+}) {
+  const { organization, user, role } = await getOrgContext();
+  if (role !== "OWNER" && role !== "PRODUCTION_DEPARTMENT" && role !== "MARKETING_DEPARTMENT") {
+    return { error: "Permission denied." };
+  }
+
+  if (payload.shiftDays <= 0) {
+    return { error: "Shift days must be a positive number." };
+  }
+
+  try {
+    const schedule = await prisma.orderTaSchedule.findUnique({
+      where: { id: payload.scheduleId },
+      include: { executions: true },
+    });
+
+    if (!schedule || schedule.organizationId !== organization.id) {
+      return { error: "T&A schedule not found or unauthorized." };
+    }
+
+    const sourceMilestone = schedule.executions.find((e) => e.id === payload.fromMilestoneId);
+    if (!sourceMilestone) {
+      return { error: "Source milestone not found in this schedule." };
+    }
+
+    const cascadedIds: string[] = [];
+
+    await prisma.$transaction(async (tx) => {
+      // Use the recursive cascade helper
+      await cascadeDelayRecursively(
+        tx,
+        schedule.executions,
+        sourceMilestone.milestoneType,
+        payload.shiftDays
+      );
+
+      // Collect all affected milestone IDs for audit
+      const visited = new Set<string>();
+      const collectDownstream = (type: string) => {
+        const deps = schedule.executions.filter(
+          (m) => m.prerequisiteType === type && !visited.has(m.id)
+        );
+        for (const dep of deps) {
+          visited.add(dep.id);
+          cascadedIds.push(dep.id);
+          collectDownstream(dep.milestoneType);
+        }
+      };
+      collectDownstream(sourceMilestone.milestoneType);
+
+      // Update overall schedule status
+      const updatedExecs = await tx.milestoneExecution.findMany({
+        where: { scheduleId: schedule.id },
+      });
+
+      let overall: "ON_TRACK" | "AT_RISK" | "DELAYED" | "COMPLETED" = "ON_TRACK";
+      if (updatedExecs.every((e) => e.status === "COMPLETED")) {
+        overall = "COMPLETED";
+      } else if (updatedExecs.some((e) => e.status === "DELAYED")) {
+        overall = "DELAYED";
+      } else if (updatedExecs.some((e) => e.status === "AT_RISK")) {
+        overall = "AT_RISK";
+      }
+
+      await tx.orderTaSchedule.update({
+        where: { id: schedule.id },
+        data: {
+          overallStatus: overall,
+          lastRecalculatedAt: new Date(),
+        },
+      });
+    });
+
+    await recordAuditEvent({
+      organizationId: organization.id,
+      userId: user.id,
+      userEmail: user.email,
+      module: "T_AND_A",
+      entityType: "OrderTaSchedule",
+      entityId: schedule.id,
+      action: "MILESTONE_CASCADE_EXECUTED",
+      previousState: { fromMilestoneId: payload.fromMilestoneId, milestoneName: sourceMilestone.name },
+      newState: { shiftDays: payload.shiftDays, cascadedMilestoneCount: cascadedIds.length },
+    });
+
+    revalidatePath("/dashboard/merchandising");
+    return { success: true, cascadedCount: cascadedIds.length };
+  } catch (err: any) {
+    return { error: err.message || "Failed to execute milestone cascade" };
+  }
+}

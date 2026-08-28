@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import {
   Plus,
@@ -13,6 +13,8 @@ import {
   Layers,
   AlertTriangle,
   X,
+  ChevronDown,
+  Check,
 } from "lucide-react";
 import {
   createFabricItem,
@@ -107,6 +109,23 @@ export default function InventoryClient({
   // Yarn Form State
   const [yarnCount, setYarnCount] = useState("");
   const [compositionSelect, setCompositionSelect] = useState(COMPOSITION_OPTIONS[0]);
+  const [isCompositionOpen, setIsCompositionOpen] = useState(false);
+  const compositionDropdownRef = useRef<HTMLDivElement>(null);
+
+  // Close composition dropdown on click outside
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (
+        compositionDropdownRef.current &&
+        !compositionDropdownRef.current.contains(event.target as Node)
+      ) {
+        setIsCompositionOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
   const [customComposition, setCustomComposition] = useState("");
   const [color, setColor] = useState("");
   const [lotNumber, setLotNumber] = useState("");
@@ -906,17 +925,54 @@ export default function InventoryClient({
                 <label className="text-xs uppercase font-bold text-slate-600 mb-1 block">
                   Composition *
                 </label>
-                <select
-                  value={compositionSelect}
-                  onChange={(e) => setCompositionSelect(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                >
-                  {COMPOSITION_OPTIONS.map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
-                </select>
+                <div className="relative w-full" ref={compositionDropdownRef}>
+                  <button
+                    type="button"
+                    onClick={() => setIsCompositionOpen(!isCompositionOpen)}
+                    className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 bg-white border rounded-xl text-sm font-medium transition-all shadow-2xs cursor-pointer ${
+                      isCompositionOpen
+                        ? "border-emerald-500 ring-2 ring-emerald-500/20 shadow-md"
+                        : "border-slate-300 hover:border-slate-400 text-slate-900"
+                    }`}
+                  >
+                    <span className="truncate text-slate-900 font-medium">
+                      {compositionSelect}
+                    </span>
+                    <ChevronDown
+                      className={`h-4 w-4 text-slate-400 shrink-0 transition-transform duration-200 ${
+                        isCompositionOpen ? "rotate-180 text-emerald-600" : ""
+                      }`}
+                    />
+                  </button>
+
+                  {isCompositionOpen && (
+                    <div className="absolute top-full left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl z-50 p-1 space-y-0.5 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+                      <div className="max-h-56 overflow-y-auto space-y-0.5 custom-scrollbar">
+                        {COMPOSITION_OPTIONS.map((opt) => {
+                          const isSelected = compositionSelect === opt;
+                          return (
+                            <button
+                              key={opt}
+                              type="button"
+                              onClick={() => {
+                                setCompositionSelect(opt);
+                                setIsCompositionOpen(false);
+                              }}
+                              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs transition-all cursor-pointer text-left ${
+                                isSelected
+                                  ? "bg-emerald-50 text-emerald-950 font-bold border border-emerald-200/80 shadow-2xs"
+                                  : "hover:bg-slate-50 text-slate-700 hover:text-slate-950 font-medium"
+                              }`}
+                            >
+                              <span className="truncate">{opt}</span>
+                              {isSelected && <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0 ml-2" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
 
                 {compositionSelect === "Custom" && (
                   <div className="mt-2.5">

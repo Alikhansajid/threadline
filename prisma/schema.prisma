@@ -761,6 +761,8 @@ model SampleRevision {
   deliveredAt      DateTime?
   feedbackComments String?
   rejectionReasons Json?
+  rejectionTags    String[]
+  rejectionAttachments String[]
   reviewedAt       DateTime?
   reviewedByEmail  String?
   createdAt        DateTime      @default(now())
@@ -786,8 +788,10 @@ enum InquiryStatus {
 enum QuotationStatus {
   DRAFT
   SENT_TO_BUYER
+  NEGOTIATING
   ACCEPTED
   REVISED
+  REJECTED
   EXPIRED
   CONVERTED_TO_ORDER
 }
@@ -795,6 +799,8 @@ enum QuotationStatus {
 enum Incoterm {
   FOB
   CIF
+  EXW
+  CFR
   DDP
   LDP
 }
@@ -833,6 +839,12 @@ model Quotation {
   status               QuotationStatus     @default(DRAFT)
   convertedOrderId     String?
   activeRevisionNumber Int                 @default(1)
+  buyerName            String?
+  buyerEmail           String?
+  season               String?
+  styleCode            String?
+  styleDescription     String?
+  targetExFactoryDate  DateTime?
   createdAt            DateTime            @default(now())
   updatedAt            DateTime            @updatedAt
 

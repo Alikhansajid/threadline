@@ -4,7 +4,7 @@ import { useState } from "react";
 import { updateOrganization, removeMember, resendInvitation, cancelInviteAction, inviteMember } from "@/app/actions/settings";
 import { updateUserProfile, changePassword } from "@/app/actions/user";
 import { toast } from "react-hot-toast";
-import { Building2, Users, Loader2, Save, Trash2, Mail, Shield, User, CheckCircle2, AlertCircle, RefreshCw, X, KeyRound, UserCheck } from "lucide-react";
+import { Building2, Users, Loader2, Save, Trash2, Mail, Shield, User, CheckCircle2, AlertCircle, RefreshCw, X, KeyRound, UserCheck, UploadCloud } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 
@@ -31,6 +31,7 @@ export default function SettingsClient({
   const [lastName, setLastName] = useState(currentUser.lastName || "");
   const [imageUrl, setImageUrl] = useState(currentUser.imageUrl || "");
   const [savingUserProfile, setSavingUserProfile] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
 
   // Password State
   const [currentPassword, setCurrentPassword] = useState("");
@@ -234,14 +235,78 @@ export default function SettingsClient({
                 />
               </div>
               <div className="space-y-2 md:col-span-2">
-                <label className="text-sm font-medium text-slate-700">Avatar Image URL</label>
-                <input
-                  type="url"
-                  value={imageUrl}
-                  onChange={(e) => setImageUrl(e.target.value)}
-                  placeholder="https://example.com/avatar.jpg"
-                  className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-sm"
-                />
+                <label className="text-sm font-medium text-slate-700">Profile Picture</label>
+                
+                {imageUrl && (
+                  <div className="flex items-center justify-between p-3 border border-slate-200 rounded-xl bg-white shadow-sm mb-2">
+                    <span className="text-sm font-medium text-slate-700 flex items-center gap-2">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                      Current picture uploaded
+                    </span>
+                    <button 
+                      type="button" 
+                      onClick={() => setImageUrl("")} 
+                      className="text-xs text-red-600 font-bold hover:bg-red-50 px-3 py-1.5 rounded-lg transition-colors"
+                    >
+                      Remove Picture
+                    </button>
+                  </div>
+                )}
+
+                <div className="relative">
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      
+                      setUploadingImage(true);
+                      try {
+                        const res = await fetch("/api/upload/presign", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ 
+                            filename: file.name, 
+                            contentType: file.type || "image/jpeg",
+                            folder: "profile-pics" 
+                          }),
+                        });
+                        if (!res.ok) throw new Error("Failed to get presigned URL");
+                        const { signedUrl, publicUrl } = await res.json();
+                        
+                        const uploadRes = await fetch(signedUrl, {
+                          method: "PUT",
+                          body: file,
+                          headers: { "Content-Type": file.type || "image/jpeg" }
+                        });
+                        if (!uploadRes.ok) throw new Error("Upload failed");
+                        
+                        setImageUrl(publicUrl);
+                        toast.success("Profile picture uploaded successfully! Remember to save.");
+                      } catch (err: any) {
+                        toast.error(err.message || "Failed to upload image");
+                      } finally {
+                        setUploadingImage(false);
+                      }
+                      e.target.value = '';
+                    }}
+                    disabled={uploadingImage}
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10 disabled:cursor-not-allowed"
+                    title={imageUrl ? "Change Profile Picture" : "Upload Profile Picture"}
+                  />
+                  <div className="w-full flex flex-col items-center justify-center gap-2 text-sm p-6 rounded-xl border border-dashed border-slate-300 bg-slate-50 text-slate-600 hover:bg-slate-100 hover:border-slate-400 transition-colors">
+                    {uploadingImage ? (
+                      <Loader2 className="h-6 w-6 text-emerald-600 animate-spin" />
+                    ) : (
+                      <UploadCloud className="h-6 w-6 text-slate-400" />
+                    )}
+                    <span className="font-semibold text-slate-700">
+                      {uploadingImage ? "Uploading picture to secure storage..." : (imageUrl ? "Click or drag & drop to change picture" : "Click or drag & drop to upload picture")}
+                    </span>
+                    {!uploadingImage && <span className="text-xs text-slate-400">JPG, PNG, GIF up to 5MB</span>}
+                  </div>
+                </div>
               </div>
             </div>
 

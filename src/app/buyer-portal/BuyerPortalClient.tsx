@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useTransition, useMemo } from "react";
+import { useState, useEffect, useTransition, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { saveBuyerProfileAction } from "@/app/actions/buyer";
@@ -29,9 +29,20 @@ import {
   ArrowRight,
   ExternalLink,
   SlidersHorizontal,
+  Check,
 } from "lucide-react";
 import { relativeTime } from "@/lib/relativeTime";
 import { recordBuyerView } from "@/app/actions/recordBuyerView";
+
+const FILTER_OPTIONS = [
+  { id: "all", label: "All Statuses & Deadlines", icon: Filter, color: "text-zinc-500" },
+  { id: "due-7", label: "Due in 7 Days", icon: Clock, color: "text-amber-500", badge: "Urgent" },
+  { id: "due-14", label: "Due in 14 Days", icon: Clock, color: "text-amber-400" },
+  { id: "due-1month", label: "Due in 1 Month (30 Days)", icon: Clock, color: "text-emerald-500" },
+  { id: "due-2month", label: "Due in 2 Months (60 Days)", icon: Clock, color: "text-emerald-600" },
+  { id: "completed", label: "Completed (100%)", icon: CheckCircle2, color: "text-emerald-500" },
+  { id: "overdue", label: "Overdue", icon: Clock, color: "text-red-500", badge: "Overdue" },
+];
 
 interface Props {
   groupedByOrg: any;
@@ -67,6 +78,26 @@ export default function BuyerPortalClient({
   const [filterTimeframe, setFilterTimeframe] = useState<
     "all" | "completed" | "due-7" | "due-14" | "due-1month" | "due-2month" | "overdue"
   >("all");
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const filterDropdownRef = useRef<HTMLDivElement>(null);
+
+  // User Profile Dropdown state
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const profileDropdownRef = useRef<HTMLDivElement>(null);
+
+  // Close dropdowns on outside click
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (filterDropdownRef.current && !filterDropdownRef.current.contains(event.target as Node)) {
+        setIsFilterOpen(false);
+      }
+      if (profileDropdownRef.current && !profileDropdownRef.current.contains(event.target as Node)) {
+        setIsProfileOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   // Edit Profile Modal state
   const [showEditModal, setShowEditModal] = useState(false);
@@ -229,30 +260,65 @@ export default function BuyerPortalClient({
             </span>
           </div>
 
-          {/* User Profile & Actions */}
-          <div className="flex items-center gap-3 ml-auto">
-            <div className="text-right hidden sm:block">
-              <p className="text-sm font-bold text-zinc-950">
-                {buyerProfile.firstName || buyerProfile.lastName ? `${buyerProfile.firstName} ${buyerProfile.lastName}`.trim() : buyerProfile.email}
-              </p>
-              <p className="text-xs text-emerald-700 font-semibold">{buyerProfile.companyName}</p>
-            </div>
-
+          {/* User Profile Dropdown */}
+          <div className="flex items-center gap-3 ml-auto relative" ref={profileDropdownRef}>
             <button
-              onClick={() => setShowEditModal(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-zinc-200/90 text-xs font-bold text-zinc-800 bg-white hover:bg-zinc-50 hover:border-emerald-300 transition-all shadow-2xs cursor-pointer"
+              onClick={() => setIsProfileOpen(!isProfileOpen)}
+              className={`flex items-center gap-3 pl-2 pr-4 py-1.5 rounded-full border transition-all shadow-sm cursor-pointer ${
+                isProfileOpen
+                  ? "bg-emerald-50 border-emerald-200 ring-2 ring-emerald-500/20"
+                  : "bg-white border-zinc-200/90 hover:bg-zinc-50 hover:border-emerald-300"
+              }`}
             >
-              <Edit3 className="h-3.5 w-3.5 text-emerald-600" />
-              <span>Edit Profile</span>
+              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-emerald-600 to-teal-500 text-white flex items-center justify-center font-bold text-xs shadow-inner">
+                {buyerProfile.firstName ? buyerProfile.firstName.charAt(0).toUpperCase() : buyerProfile.email.charAt(0).toUpperCase()}
+              </div>
+              <div className="text-left hidden sm:block max-w-[120px]">
+                <p className="text-xs font-bold text-zinc-950 truncate">
+                  {buyerProfile.firstName || buyerProfile.lastName ? `${buyerProfile.firstName} ${buyerProfile.lastName}`.trim() : buyerProfile.email}
+                </p>
+                <p className="text-[10px] text-emerald-700 font-semibold truncate uppercase tracking-wider">{buyerProfile.companyName}</p>
+              </div>
+              <ChevronDown className={`w-4 h-4 text-zinc-400 transition-transform duration-200 ${isProfileOpen ? "rotate-180 text-emerald-600" : ""}`} />
             </button>
 
-            <button
-              onClick={() => signOut({ callbackUrl: "/sign-in" })}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-zinc-200/90 text-xs font-semibold text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 transition-colors cursor-pointer"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span>Sign Out</span>
-            </button>
+            {/* Profile Dropdown Menu */}
+            {isProfileOpen && (
+              <div className="absolute top-full right-0 mt-2 w-64 bg-white border border-zinc-200/90 rounded-2xl shadow-xl z-50 overflow-hidden transform origin-top-right transition-all animate-in fade-in zoom-in-95 duration-200">
+                <div className="p-4 border-b border-zinc-100 bg-zinc-50/50">
+                  <p className="text-sm font-bold text-zinc-950 truncate">
+                    {buyerProfile.firstName || buyerProfile.lastName ? `${buyerProfile.firstName} ${buyerProfile.lastName}`.trim() : buyerProfile.email}
+                  </p>
+                  <p className="text-xs text-zinc-500 truncate mt-0.5">{buyerProfile.email}</p>
+                  <div className="mt-2 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-100/50 border border-emerald-200/50 text-emerald-700 text-[10px] font-bold uppercase tracking-wider">
+                    {buyerProfile.companyName}
+                  </div>
+                </div>
+                
+                <div className="p-1.5 space-y-0.5">
+                  <button
+                    onClick={() => {
+                      setIsProfileOpen(false);
+                      setShowEditModal(true);
+                    }}
+                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-zinc-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors cursor-pointer"
+                  >
+                    <Edit3 className="h-4 w-4" />
+                    <span>Edit Profile Settings</span>
+                  </button>
+                  
+                  <div className="h-px bg-zinc-100 my-1 mx-2" />
+                  
+                  <button
+                    onClick={() => signOut({ callbackUrl: "/sign-in" })}
+                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                  >
+                    <LogOut className="h-4 w-4" />
+                    <span>Sign Out</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </header>
@@ -299,53 +365,81 @@ export default function BuyerPortalClient({
               )}
             </div>
 
-            {/* Timeframe & Status Filter Selector */}
+            {/* Custom Timeframe & Status Filter Selector */}
             <div className="md:col-span-5 flex items-center gap-2">
-              <div className="relative w-full">
-                <select
-                  value={filterTimeframe}
-                  onChange={(e) => setFilterTimeframe(e.target.value as any)}
-                  className="w-full pl-10 pr-8 py-3 bg-[#FAFAFA] border border-zinc-300 rounded-2xl text-sm text-zinc-900 focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 transition-all font-bold appearance-none cursor-pointer"
+              <div className="relative w-full" ref={filterDropdownRef}>
+                <button
+                  type="button"
+                  onClick={() => setIsFilterOpen(!isFilterOpen)}
+                  className={`w-full flex items-center justify-between gap-3 px-4 py-3 bg-[#FAFAFA] hover:bg-zinc-50 border rounded-2xl text-sm font-semibold transition-all shadow-2xs cursor-pointer ${
+                    isFilterOpen
+                      ? "border-emerald-600 ring-2 ring-emerald-600/20 shadow-md bg-white"
+                      : "border-zinc-300 hover:border-zinc-400 text-zinc-900"
+                  }`}
                 >
-                  <option value="all">All Statuses &amp; Deadlines</option>
-                  <option value="due-7">Due in 7 Days</option>
-                  <option value="due-14">Due in 14 Days</option>
-                  <option value="due-1month">Due in 1 Month (30 Days)</option>
-                  <option value="due-2month">Due in 2 Months (60 Days)</option>
-                  <option value="completed">Completed (100%)</option>
-                  <option value="overdue">Overdue</option>
-                </select>
-                <SlidersHorizontal className="absolute left-3.5 top-3.5 h-4 w-4 text-emerald-600 pointer-events-none" />
-                <ChevronDown className="absolute right-3.5 top-3.5 h-4 w-4 text-zinc-400 pointer-events-none" />
+                  <div className="flex items-center gap-2.5 truncate">
+                    <SlidersHorizontal className="h-4 w-4 text-emerald-600 shrink-0" />
+                    <span className="truncate text-zinc-900 font-bold">
+                      {FILTER_OPTIONS.find((o) => o.id === filterTimeframe)?.label || "Select Filter"}
+                    </span>
+                  </div>
+                  <ChevronDown
+                    className={`h-4 w-4 text-zinc-400 shrink-0 transition-transform duration-200 ${
+                      isFilterOpen ? "rotate-180 text-emerald-600" : ""
+                    }`}
+                  />
+                </button>
+
+                {isFilterOpen && (
+                  <div className="absolute top-full left-0 right-0 mt-2 bg-white border border-zinc-200/90 rounded-2xl shadow-xl z-50 p-1.5 space-y-1 overflow-hidden transform origin-top transition-all animate-in fade-in zoom-in-95 duration-200">
+                    <div className="px-3 py-2.5 text-[10px] font-mono font-bold text-zinc-400 uppercase tracking-wider border-b border-zinc-100 flex items-center justify-between bg-zinc-50/50 rounded-t-xl mb-1">
+                      <span>Filter Orders</span>
+                      <span className="text-emerald-700 bg-emerald-100/50 px-2 py-0.5 rounded border border-emerald-200/50 font-mono font-bold">
+                        {filterTimeframe === 'all' ? 'All Shown' : 'Active Filter'}
+                      </span>
+                    </div>
+                    <div className="max-h-[300px] overflow-y-auto space-y-0.5 p-1 custom-scrollbar">
+                      {FILTER_OPTIONS.map((opt) => {
+                        const isSelected = filterTimeframe === opt.id;
+                        const Icon = opt.icon;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              setFilterTimeframe(opt.id as any);
+                              setIsFilterOpen(false);
+                            }}
+                            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm transition-all cursor-pointer group ${
+                              isSelected
+                                ? "bg-emerald-50 text-emerald-900 font-bold shadow-2xs ring-1 ring-inset ring-emerald-200/80"
+                                : "hover:bg-zinc-50 text-zinc-600 hover:text-zinc-950 font-medium"
+                            }`}
+                          >
+                            <div className="flex items-center gap-3 truncate">
+                              <div className={`p-1.5 rounded-lg transition-colors ${isSelected ? "bg-emerald-100" : "bg-white border border-zinc-200 group-hover:border-zinc-300"}`}>
+                                <Icon className={`h-4 w-4 shrink-0 ${isSelected ? "text-emerald-700" : opt.color}`} />
+                              </div>
+                              <span className="truncate">{opt.label}</span>
+                            </div>
+                            {isSelected ? (
+                              <Check className="h-4 w-4 text-emerald-600 shrink-0" />
+                            ) : opt.badge ? (
+                              <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md ${
+                                opt.id === 'overdue' ? 'bg-red-50 text-red-600 ring-1 ring-inset ring-red-200' : 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200'
+                              }`}>
+                                {opt.badge}
+                              </span>
+                            ) : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
-          </div>
-
-          {/* Quick Filter Pill Badges */}
-          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-zinc-100 text-xs font-semibold">
-            <span className="text-zinc-500 font-mono text-[11px] uppercase tracking-wider mr-1">Quick Filters:</span>
-            {[
-              { id: "all", label: "All Orders" },
-              { id: "due-7", label: "Due 7 Days" },
-              { id: "due-14", label: "Due 14 Days" },
-              { id: "due-1month", label: "Due 1 Month" },
-              { id: "due-2month", label: "Due 2 Months" },
-              { id: "completed", label: "Completed" },
-              { id: "overdue", label: "Overdue" },
-            ].map((pill) => (
-              <button
-                key={pill.id}
-                onClick={() => setFilterTimeframe(pill.id as any)}
-                className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                  filterTimeframe === pill.id
-                    ? "bg-emerald-600 text-white shadow-xs"
-                    : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200/80 border border-zinc-200/60"
-                }`}
-              >
-                {pill.label}
-              </button>
-            ))}
           </div>
         </div>
 
@@ -438,15 +532,15 @@ export default function BuyerPortalClient({
                                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
                                   <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
                                 </span>
-                                <span className="font-mono text-[10px] text-emerald-600 font-extrabold uppercase tracking-wider">LIVE TELEMETRY</span>
+                                <span className="font-mono text-xs text-emerald-600 font-extrabold uppercase tracking-wider">LIVE TELEMETRY</span>
                               </div>
                               
                               <Link
                                 href={`/buyer-portal/orders/${order.id}`}
-                                className="font-extrabold text-zinc-950 text-xl tracking-tight hover:text-emerald-600 transition-colors inline-flex items-center gap-2 group-hover:text-emerald-600"
+                                className="font-extrabold text-zinc-900 text-xl tracking-tight hover:text-emerald-600 transition-colors inline-flex items-center gap-2 group-hover:text-emerald-600"
                               >
                                 <span>{order.buyerName}</span>
-                                <ExternalLink className="h-4 w-4 text-zinc-400 group-hover:text-emerald-600 transition-colors shrink-0" />
+                                <ArrowRight className="h-4 w-4 text-zinc-400 group-hover:text-emerald-600 transition-colors shrink-0" />
                               </Link>
                             </div>
 
@@ -475,8 +569,8 @@ export default function BuyerPortalClient({
                           {/* Progress Bar */}
                           <div className="space-y-2">
                             <div className="flex justify-between text-xs font-semibold">
-                              <span className="text-zinc-700">Overall Production Progress</span>
-                              <span className="font-mono text-emerald-600 font-bold">
+                              <span className="text-zinc-600">Overall Production Progress</span>
+                              <span className={`font-mono font-bold ${percentComplete > 0 ? 'text-emerald-600' : 'text-zinc-500'}`}>
                                 {percentComplete}% — {completedUnits.toLocaleString()} / {totalUnits.toLocaleString()} units complete
                               </span>
                             </div>
@@ -507,37 +601,39 @@ export default function BuyerPortalClient({
                           </div>
 
                           {/* Expand Toggle Button */}
-                          <button
-                            onClick={() => toggleExpand(order.id)}
-                            className="w-full pt-3 flex items-center justify-center gap-1.5 text-xs font-mono font-bold text-emerald-700 hover:text-emerald-800 border-t border-zinc-100 transition-colors cursor-pointer"
-                          >
-                            {isExpanded ? "HIDE QUICK BREAKDOWN" : "QUICK STAGE BREAKDOWN BY STYLE"}
-                            {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-                          </button>
+                          <div className="pt-3 border-t border-zinc-100 flex justify-center">
+                            <button
+                              onClick={() => toggleExpand(order.id)}
+                              className="inline-flex items-center justify-center gap-1.5 px-4 py-1.5 text-xs font-mono font-bold text-emerald-700 hover:text-emerald-800 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
+                            >
+                              {isExpanded ? "Hide quick breakdown" : "Quick stage breakdown by style"}
+                              {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                            </button>
+                          </div>
                         </div>
 
                         {/* Expandable Stage Breakdown */}
                         {isExpanded && (
-                          <div className="bg-zinc-950 p-6 sm:p-8 border-t border-zinc-800 text-zinc-100 space-y-6">
+                          <div className="bg-zinc-100 p-6 sm:p-8 border-t border-zinc-200 text-zinc-900 space-y-6">
                             <div className="flex items-center justify-between">
-                              <h4 className="font-bold text-white text-sm">Stage Progress Breakdown</h4>
+                              <h3 className="font-bold text-zinc-900 text-sm">Stage Progress Breakdown</h3>
                               <Link
                                 href={`/buyer-portal/orders/${order.id}`}
-                                className="text-xs font-mono text-emerald-400 font-bold hover:underline flex items-center gap-1"
+                                className="text-xs font-mono text-emerald-600 font-bold hover:underline flex items-center gap-1"
                               >
                                 Open Full Telemetry View &rarr;
                               </Link>
                             </div>
                             <div className="space-y-4">
                               {order.lineItems.map((item: any) => (
-                                <div key={item.id} className="bg-zinc-900 p-5 rounded-2xl border border-zinc-800 space-y-4">
+                                <div key={item.id} className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm space-y-4">
                                   <div className="flex justify-between items-center flex-wrap gap-2">
                                     <div>
-                                      <span className="font-extrabold text-white text-base">{item.styleName}</span>
-                                      <span className="text-xs font-mono text-zinc-400 ml-2">Code: {item.itemCode}</span>
+                                      <span className="font-extrabold text-zinc-900 text-base">{item.styleName}</span>
+                                      <span className="text-xs font-mono text-zinc-500 ml-2">Code: {item.itemCode}</span>
                                     </div>
-                                    <span className="text-xs font-mono font-bold px-3 py-1 bg-zinc-800 text-emerald-400 rounded-lg border border-zinc-700">
-                                      TOTAL: {item.totalQty.toLocaleString()} PCS
+                                    <span className="text-xs font-mono font-bold px-3 py-1 bg-emerald-50 text-emerald-700 rounded-lg border border-emerald-200">
+                                      Total: {item.totalQty.toLocaleString()} pcs
                                     </span>
                                   </div>
 
@@ -548,24 +644,26 @@ export default function BuyerPortalClient({
                                       const stageDone = logs.reduce((sum: number, l: any) => sum + l.quantity, 0);
                                       const stagePercent = Math.min(100, Math.round((stageDone / item.totalQty) * 100));
 
+                                      const barColor = stagePercent === 100 ? "#10B981" : stagePercent > 0 ? (stage.color || "#10B981") : "#d4d4d8";
+
                                       return (
                                         <div
                                           key={stage.id}
-                                          className="p-3.5 bg-zinc-950 rounded-xl border border-zinc-800/90 space-y-2"
+                                          className="p-3.5 bg-zinc-50 rounded-xl border border-zinc-200 space-y-2"
                                         >
                                           <div className="flex justify-between text-xs font-mono font-bold">
-                                            <span className="text-zinc-200">{stage.name}</span>
-                                            <span className="text-emerald-400">{stagePercent}%</span>
+                                            <span className="text-zinc-700">{stage.name}</span>
+                                            <span className={stagePercent > 0 ? 'text-emerald-600' : 'text-zinc-400'}>{stagePercent}%</span>
                                           </div>
-                                          <p className="text-[11px] font-mono text-zinc-400">
+                                          <p className="text-xs font-mono text-zinc-500">
                                             {stageDone.toLocaleString()} / {item.totalQty.toLocaleString()} pcs
                                           </p>
-                                          <div className="w-full bg-zinc-800 rounded-full h-1.5 overflow-hidden">
+                                          <div className="w-full bg-zinc-200 rounded-full h-2 overflow-hidden">
                                             <div
-                                              className="h-1.5 rounded-full transition-all duration-300"
+                                              className="h-2 rounded-full transition-all duration-300"
                                               style={{
                                                 width: `${stagePercent}%`,
-                                                backgroundColor: stage.color || "#10B981",
+                                                backgroundColor: barColor,
                                               }}
                                             />
                                           </div>

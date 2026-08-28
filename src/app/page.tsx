@@ -212,11 +212,11 @@ export default function LandingPage() {
             {/* Logo */}
             <div className="flex items-center gap-2.5">
               <img src="/favicon.jpeg" alt="Threadline" className="w-6 h-6 rounded-md object-contain" />
-              <span className={`text-[15px] font-bold tracking-tight transition-colors ${isScrolled ? "text-white" : "text-zinc-900"}`}>Threadline</span>
+              <span className={`text-base font-bold tracking-tight transition-colors ${isScrolled ? "text-white" : "text-zinc-900"}`}>Threadline</span>
             </div>
 
             {/* Links */}
-            <div className={`hidden md:flex items-center gap-7 text-[13px] font-medium transition-colors ${isScrolled ? "text-zinc-400" : "text-zinc-500"}`}>
+            <div className={`hidden md:flex items-center gap-7 text-sm font-medium transition-colors ${isScrolled ? "text-zinc-400" : "text-zinc-500"}`}>
               {["Features", "How It Works", "Pricing", "For Buyers"].map((l) => (
                 <a
                   key={l}
@@ -230,17 +230,28 @@ export default function LandingPage() {
 
             {/* CTA */}
             <div className="flex items-center gap-3">
-              <Link href="/sign-in" className={`hidden sm:block text-[13px] font-medium transition-colors ${isScrolled ? "text-zinc-400 hover:text-white" : "text-zinc-500 hover:text-zinc-900"}`}>
+              <Link href="/sign-in" className={`hidden sm:block text-sm font-medium transition-colors ${isScrolled ? "text-zinc-400 hover:text-white" : "text-zinc-500 hover:text-zinc-900"}`}>
                 Sign in
               </Link>
-              <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }} transition={spring}>
-                <Link
-                  href="/sign-up"
-                  className="bg-emerald-500 text-zinc-950 text-[13px] font-bold px-4 py-2 rounded-lg hover:bg-emerald-400 transition-colors shadow-sm"
-                >
-                  Start Free Trial
-                </Link>
-              </motion.div>
+              <AnimatePresence>
+                {isScrolled && (
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.9 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.9 }}
+                    whileHover={{ scale: 1.03 }}
+                    whileTap={{ scale: 0.97 }}
+                    transition={spring}
+                  >
+                    <Link
+                      href="/sign-up"
+                      className="bg-emerald-600 text-white text-sm font-semibold px-5 py-2.5 rounded-lg hover:bg-emerald-500 transition-colors shadow-sm"
+                    >
+                      Start Free Trial
+                    </Link>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </div>
         </motion.nav>
@@ -262,10 +273,10 @@ export default function LandingPage() {
               initial={{ opacity: 0, y: -12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={spring}
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-zinc-200 bg-white text-[11px] font-mono font-medium text-zinc-500 mb-6 shadow-sm"
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-zinc-200 bg-white text-xs font-mono font-medium text-zinc-500 mb-6 shadow-sm"
             >
               <LiveDot />
-              <span>SYSTEM LIVE — REAL-TIME PRODUCTION AUDIT</span>
+              <span>System Live — Real-time Production Audit</span>
             </motion.div>
 
             {/* Headline */}
@@ -273,7 +284,7 @@ export default function LandingPage() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ ...spring, delay: 0.06 }}
-              className="text-[42px] sm:text-[56px] md:text-[68px] font-bold leading-[1.05] tracking-tight text-zinc-950 mb-5"
+              className="text-4xl sm:text-5xl md:text-6xl font-bold leading-[1.05] tracking-tight text-zinc-950 mb-5"
             >
               Production tracking<br />
               <span className="text-emerald-600">that actually works.</span>
@@ -299,7 +310,7 @@ export default function LandingPage() {
               <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }} transition={spring}>
                 <Link
                   href="/sign-up"
-                  className="flex items-center gap-2 bg-emerald-600 text-white px-6 h-11 rounded-lg text-sm font-bold hover:bg-emerald-700 transition-colors shadow-md"
+                  className="flex items-center gap-2 bg-emerald-600 text-white px-5 py-2.5 rounded-lg text-sm font-semibold hover:bg-emerald-500 transition-colors shadow-sm"
                 >
                   Start Free Trial — 14 days free
                   <ArrowRight className="w-4 h-4 text-white" />
@@ -308,7 +319,7 @@ export default function LandingPage() {
               <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }} transition={spring}>
                 <a
                   href="#how-it-works"
-                  className="flex items-center gap-2 bg-white border border-zinc-200 text-zinc-700 px-6 h-11 rounded-lg text-sm font-medium hover:bg-zinc-50 hover:border-zinc-300 transition-all"
+                  className="flex items-center gap-2 bg-white border border-zinc-200 text-zinc-700 px-5 py-2.5 rounded-lg text-sm font-medium hover:bg-zinc-50 hover:border-zinc-300 transition-all"
                 >
                   <Play className="w-3.5 h-3.5 fill-zinc-400 text-zinc-400" />
                   See a live demo
@@ -338,7 +349,7 @@ export default function LandingPage() {
                 </div>
                 <div className="text-right">
                   <div className="font-mono text-2xl font-bold text-white">65%</div>
-                  <div className="text-zinc-500 text-[10px]">COMPLETED</div>
+                  <div className="text-zinc-400 text-xs">COMPLETED</div>
                 </div>
               </div>
 
@@ -365,14 +376,14 @@ export default function LandingPage() {
                         : "bg-zinc-800 text-zinc-600"
                     }`}
                   >
-                    <div className="text-[8px] font-mono leading-none">{s.id}</div>
+                    <div className="text-xs font-mono leading-none">{s.id}</div>
                   </div>
                 ))}
               </div>
 
-              <div className="mt-3 flex items-center justify-between text-[11px]">
+              <div className="mt-3 flex items-center justify-between text-xs">
                 <span className="text-zinc-500 font-mono">Stitching: <span className="text-zinc-300"><LiveCounter base={975} delta={2} /></span> completed</span>
-                <span className="text-zinc-600 font-mono">of 1,500 units</span>
+                <span className="text-zinc-400 font-mono">of 1,500 units</span>
               </div>
             </motion.div>
           </div>
@@ -390,7 +401,7 @@ export default function LandingPage() {
               viewport={{ once: true, amount: 0.3 }}
               className="text-center mb-14"
             >
-              <p className="font-mono text-[11px] text-zinc-400 uppercase tracking-widest mb-3">The old way</p>
+              <p className="font-mono text-xs text-zinc-400 uppercase tracking-widest mb-3">The old way</p>
               <h2 className="text-3xl sm:text-4xl font-bold text-zinc-950 tracking-tight">You know this problem.</h2>
             </motion.div>
 
@@ -425,7 +436,7 @@ export default function LandingPage() {
                       className="flex items-center gap-2"
                     >
                       <div className="w-5 h-5 rounded-full bg-zinc-300 shrink-0" />
-                      <span className="text-[10px] text-zinc-600 bg-white border border-zinc-200 rounded-full px-2.5 py-1">
+                      <span className="text-xs text-zinc-600 bg-white border border-zinc-200 rounded-full px-2.5 py-1">
                         {m.text}
                       </span>
                     </motion.div>
@@ -452,7 +463,7 @@ export default function LandingPage() {
                   By the time you compile the report and email it, the numbers have already changed on the floor.
                 </p>
                 {/* Stale spreadsheet mockup */}
-                <div className="rounded-lg border border-zinc-200 overflow-hidden text-[10px] font-mono">
+                <div className="rounded-lg border border-zinc-200 overflow-hidden text-xs font-mono">
                   <div className="bg-zinc-100 px-2 py-1.5 text-zinc-400 border-b border-zinc-200 flex items-center gap-1.5">
                     <span className="w-2 h-2 rounded-full bg-amber-400" />
                     production_report_v7_FINAL_REAL.xlsx
@@ -502,7 +513,7 @@ export default function LandingPage() {
                       <div className="h-5 flex-1 rounded bg-zinc-100 border border-dashed border-zinc-300" />
                     </div>
                   ))}
-                  <p className="text-[10px] text-red-400 font-mono mt-1">AUDIT_TRAIL: EMPTY</p>
+                  <p className="text-xs text-red-400 font-mono mt-1">Audit trail: Empty</p>
                 </div>
               </motion.div>
             </div>
@@ -518,7 +529,7 @@ export default function LandingPage() {
               viewport={{ once: true, amount: 0.3 }}
               className="text-center mb-14"
             >
-              <p className="font-mono text-[11px] text-zinc-400 uppercase tracking-widest mb-3">Setup</p>
+              <p className="font-mono text-xs text-zinc-400 uppercase tracking-widest mb-3">Setup</p>
               <h2 className="text-3xl sm:text-4xl font-bold text-zinc-950 tracking-tight">Three steps. No IT team needed.</h2>
             </motion.div>
 
@@ -562,14 +573,14 @@ export default function LandingPage() {
               viewport={{ once: true, amount: 0.3 }}
               className="text-center mb-14"
             >
-              <p className="font-mono text-[11px] text-zinc-400 uppercase tracking-widest mb-3">Capabilities</p>
+              <p className="font-mono text-xs text-zinc-400 uppercase tracking-widest mb-3">Capabilities</p>
               <h2 className="text-3xl sm:text-4xl font-bold text-zinc-950 tracking-tight">Everything your factory needs.</h2>
             </motion.div>
 
             <div className="grid md:grid-cols-3 gap-4">
               <FeatureCard icon={Activity} title="Live Production Tracking" desc="Concurrent unit tracking per stage — cut 500, stitch 300, QC 100 simultaneously." delay={0} />
               <FeatureCard icon={Eye} title="Buyer Portal" desc="Read-only live view. No login required. Just a secure private link." delay={0.05} />
-              <FeatureCard icon={Upload} title="Excel PO Import" desc="Parses buyer PO files automatically. Styles, sizes, quantities — all pre-filled." delay={0.10} accent />
+              <FeatureCard icon={Upload} title="Excel PO Import" desc="Parses buyer PO files automatically. Styles, sizes, quantities — all pre-filled." delay={0.10} />
               <FeatureCard icon={Mail} title="Email Notifications" desc="Buyers notified automatically on stage completions and deadline changes." delay={0.15} />
               <FeatureCard icon={FileText} title="Invoice Generator" desc="Professional invoices with factory branding. Export PDF in one click." delay={0.20} />
               <FeatureCard icon={BarChart3} title="Costing Software" desc="FOB to DDP price waterfall calculation with fabric, CMT, logistics layers." delay={0.25} />
@@ -586,15 +597,15 @@ export default function LandingPage() {
             <div className="bg-zinc-950 rounded-2xl border border-zinc-800 overflow-hidden shadow-xl">
               <div className="flex flex-col lg:flex-row">
                 {/* Left: copy */}
-                <div className="lg:w-1/2 p-10 lg:p-14 flex flex-col justify-center">
-                  <span className="inline-flex items-center gap-2 font-mono text-[11px] text-emerald-400 uppercase tracking-widest mb-5">
+                <div className="lg:w-1/2 p-10 lg:p-14 flex flex-col justify-center gap-4">
+                  <span className="inline-flex items-center gap-2 font-mono text-xs text-emerald-400 uppercase tracking-widest">
                     <LiveDot />
                     For Buyers
                   </span>
-                  <h2 className="text-2xl sm:text-3xl font-bold text-white leading-tight mb-4">
+                  <h2 className="text-2xl sm:text-3xl font-bold text-white leading-tight">
                     Your supplier's factory floor.<br />In your browser.
                   </h2>
-                  <p className="text-zinc-400 text-sm leading-relaxed mb-8">
+                  <p className="text-zinc-400 text-sm leading-relaxed">
                     Ask factories across Asia to use Threadline. You get live tracking free.
                     Stop chasing suppliers for updates.
                   </p>
@@ -602,7 +613,7 @@ export default function LandingPage() {
                     whileHover={{ scale: 1.03 }}
                     whileTap={{ scale: 0.97 }}
                     transition={spring}
-                    className="self-start border border-zinc-700 text-zinc-300 text-sm font-medium px-5 py-2.5 rounded-lg hover:bg-zinc-800 hover:text-white transition-colors"
+                    className="self-start border border-zinc-700 text-zinc-300 text-sm font-medium px-5 py-2.5 rounded-lg hover:bg-zinc-800 hover:text-white transition-colors mt-2"
                   >
                     Recommend to Supplier
                   </motion.button>
@@ -615,9 +626,9 @@ export default function LandingPage() {
                     <div className="bg-zinc-900 border-b border-zinc-800 px-4 py-3 flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <LiveDot />
-                        <span className="text-emerald-400 font-mono text-[9px] uppercase tracking-wider">Live</span>
+                        <span className="text-emerald-400 font-mono text-xs uppercase tracking-wider">Live</span>
                       </div>
-                      <span className="font-mono text-[9px] text-zinc-500">PO#3262</span>
+                      <span className="font-mono text-xs text-zinc-400">PO#3262</span>
                     </div>
 
                     <div className="p-3 space-y-2">
@@ -628,13 +639,13 @@ export default function LandingPage() {
                       ].map((item, i) => (
                         <div key={i} className={`rounded-lg p-2.5 border ${item.active ? "border-emerald-500/30 bg-emerald-500/5" : "border-zinc-800 bg-zinc-900"}`}>
                           <div className="flex justify-between items-center mb-1.5">
-                            <span className="text-[10px] font-medium text-zinc-200">{item.name}</span>
-                            <span className={`font-mono text-[10px] font-bold ${item.pct === 100 ? "text-emerald-400" : item.pct < 50 ? "text-amber-400" : "text-emerald-400"}`}>{item.pct}%</span>
+                            <span className="text-xs font-medium text-zinc-200">{item.name}</span>
+                            <span className={`font-mono text-xs font-bold ${item.pct === 100 ? "text-emerald-400" : item.pct < 50 ? "text-amber-400" : "text-emerald-400"}`}>{item.pct}%</span>
                           </div>
                           <div className="h-1 bg-zinc-800 rounded-full overflow-hidden mb-1.5">
                             <div className={`h-full ${item.color} rounded-full`} style={{ width: `${item.pct}%` }} />
                           </div>
-                          <span className="text-[9px] text-zinc-500 font-mono">{item.status}</span>
+                          <span className="text-xs text-zinc-400 font-mono">{item.status}</span>
                         </div>
                       ))}
                     </div>
@@ -657,7 +668,7 @@ export default function LandingPage() {
               viewport={{ once: true, amount: 0.3 }}
               className="text-center mb-14"
             >
-              <p className="font-mono text-[11px] text-zinc-400 uppercase tracking-widest mb-3">Pricing</p>
+              <p className="font-mono text-xs text-zinc-400 uppercase tracking-widest mb-3">Pricing</p>
               <h2 className="text-3xl sm:text-4xl font-bold text-zinc-950 tracking-tight">Simple. One plan. Everything included.</h2>
             </motion.div>
 
@@ -677,7 +688,7 @@ export default function LandingPage() {
                     <h3 className="font-bold text-white text-sm uppercase tracking-widest font-mono">Threadline Pro</h3>
                     <div className="flex items-center gap-2 mt-1">
                       <LiveDot />
-                      <span className="text-emerald-400 text-[10px] font-mono">14-day free trial</span>
+                      <span className="text-emerald-400 text-xs font-mono">14-day free trial</span>
                     </div>
                   </div>
                 </div>
@@ -727,7 +738,7 @@ export default function LandingPage() {
               viewport={{ once: true, amount: 0.3 }}
               className="text-center mb-12"
             >
-              <p className="font-mono text-[11px] text-zinc-400 uppercase tracking-widest mb-3">FAQ</p>
+              <p className="font-mono text-xs text-zinc-400 uppercase tracking-widest mb-3">FAQ</p>
               <h2 className="text-3xl font-bold text-zinc-950 tracking-tight">Frequently asked questions.</h2>
             </motion.div>
 
@@ -757,7 +768,7 @@ export default function LandingPage() {
             >
               <div className="flex items-center justify-center gap-2 mb-6">
                 <LiveDot size="md" />
-                <span className="font-mono text-[11px] text-emerald-400 uppercase tracking-widest">System Live</span>
+                <span className="font-mono text-xs text-emerald-400 uppercase tracking-widest">System Live</span>
               </div>
               <h2 className="text-3xl sm:text-4xl font-bold text-white tracking-tight mb-4">
                 Start tracking your production today.
@@ -765,13 +776,14 @@ export default function LandingPage() {
               <p className="text-zinc-400 text-base mb-10">14-day free trial. No credit card. Up in 10 minutes.</p>
               <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
                 <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }} transition={spring}>
-                  <Link href="/sign-up" className="flex items-center gap-2 bg-emerald-500 text-zinc-950 px-7 py-3 rounded-lg font-bold text-sm hover:bg-emerald-400 transition-colors">
+                  <Link href="/sign-up" className="flex items-center gap-2 bg-emerald-500 text-zinc-950 px-6 py-2.5 rounded-lg font-bold text-sm hover:bg-emerald-400 transition-colors">
                     Start Free Trial <ArrowRight className="w-4 h-4 text-zinc-950" />
                   </Link>
                 </motion.div>
                 <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }} transition={spring}>
-                  <a href="#how-it-works" className="flex items-center gap-2 border border-zinc-700 text-zinc-300 px-7 py-3 rounded-lg font-medium text-sm hover:bg-zinc-900 transition-colors">
-                    See Demo
+                  <a href="#how-it-works" className="flex items-center gap-2 border border-zinc-700 text-zinc-300 px-6 py-2.5 rounded-lg font-medium text-sm hover:bg-zinc-900 transition-colors">
+                    <Play className="w-3.5 h-3.5 fill-zinc-400 text-zinc-400" />
+                    See a live demo
                   </a>
                 </motion.div>
               </div>
