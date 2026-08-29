@@ -16,8 +16,14 @@ export default async function BuyerPortalPage() {
     redirect("/buyer/onboarding");
   }
 
+  const email = session.user.email?.toLowerCase();
   const accessList = await prisma.orderBuyerAccess.findMany({
-    where: { buyerUserId: session.user.id },
+    where: {
+      OR: [
+        { buyerUserId: session.user.id },
+        ...(email ? [{ buyerEmail: email }] : []),
+      ],
+    },
     include: {
       organization: true,
       order: {
@@ -39,9 +45,11 @@ export default async function BuyerPortalPage() {
   });
 
   const validAccessList = accessList.filter((a) => a.order && !a.order.deletedAt);
+  const pendingOrders = validAccessList.filter((a) => a.status === "PENDING");
+  const acceptedOrders = validAccessList.filter((a) => a.status === "ACCEPTED" || !a.status);
 
-  const groupedByOrg: { [orgId: string]: { org: any; items: typeof validAccessList } } = {};
-  for (const item of validAccessList) {
+  const groupedByOrg: { [orgId: string]: { org: any; items: typeof acceptedOrders } } = {};
+  for (const item of acceptedOrders) {
     const orgId = item.organization.id;
     if (!groupedByOrg[orgId]) {
       groupedByOrg[orgId] = { org: item.organization, items: [] };
@@ -49,7 +57,7 @@ export default async function BuyerPortalPage() {
     groupedByOrg[orgId].items.push(item);
   }
 
-  const totalOrders = validAccessList.length;
+  const totalOrders = acceptedOrders.length;
   const totalSuppliers = Object.keys(groupedByOrg).length;
 
   const serializedProfile = {
@@ -72,6 +80,7 @@ export default async function BuyerPortalPage() {
         buyerProfile={serializedProfile}
         totalOrders={totalOrders}
         totalSuppliers={totalSuppliers}
+        pendingOrders={pendingOrders}
       />
     </div>
   );

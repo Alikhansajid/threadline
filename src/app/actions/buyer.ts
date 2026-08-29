@@ -35,9 +35,26 @@ export async function inviteBuyerToOrder(data: {
 
   const emailClean = data.email.trim().toLowerCase();
 
-  const existingProfile = await prisma.buyerProfile.findFirst({
+  let existingProfile = await prisma.buyerProfile.findFirst({
     where: { email: emailClean },
   });
+
+  if (!existingProfile) {
+    const userWithEmail = await prisma.user.findUnique({
+      where: { email: emailClean },
+    });
+    if (userWithEmail) {
+      existingProfile = await prisma.buyerProfile.create({
+        data: {
+          userId: userWithEmail.id,
+          email: emailClean,
+          firstName: userWithEmail.firstName,
+          lastName: userWithEmail.lastName,
+          companyName: "Partner Buyer",
+        },
+      });
+    }
+  }
 
   if (existingProfile) {
     await prisma.orderBuyerAccess.upsert({
@@ -53,9 +70,11 @@ export async function inviteBuyerToOrder(data: {
         buyerUserId: existingProfile.userId,
         buyerEmail: emailClean,
         grantedByUserId: userId,
+        status: "PENDING",
       },
       update: {
         grantedByUserId: userId,
+        status: "PENDING",
       },
     });
 
@@ -63,14 +82,14 @@ export async function inviteBuyerToOrder(data: {
     try {
       await sendEmail({
         to: emailClean,
-        subject: `${organization.name} granted you access to PO #${order.poNumber || order.buyerName}`,
+        subject: `${organization.name} shared PO #${order.poNumber || order.buyerName} with you`,
         html: `
           <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px;">
-            <h2 style="color: #0f172a;">New Order Access Granted</h2>
+            <h2 style="color: #0f172a;">New Order Shared With You</h2>
             <p>Hi ${existingProfile.firstName || "there"},</p>
-            <p><strong>${organization.name}</strong> has granted you live production access for order <strong>PO #${order.poNumber || order.buyerName}</strong>.</p>
-            <p>You can view this order immediately in your Threadline Buyer Portal.</p>
-            <a href="${appUrl}/buyer-portal" style="display: inline-block; background-color: #2563eb; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold; margin-top: 16px;">Go to Buyer Portal &rarr;</a>
+            <p><strong>${organization.name}</strong> has shared production order <strong>PO #${order.poNumber || order.buyerName}</strong> with your account.</p>
+            <p>Review the order details and click <strong>Accept Order</strong> in your Buyer Portal dashboard to begin tracking production milestones and documentation.</p>
+            <a href="${appUrl}/dashboard/buyer-mode" style="display: inline-block; background-color: #8BC53D; color: #011207; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold; margin-top: 16px;">Open Buyer Portal to Accept &rarr;</a>
           </div>
         `,
         organizationId: organization.id,
@@ -400,5 +419,237 @@ export async function getBuyerProfileAction() {
   return await prisma.buyerProfile.findUnique({
     where: { userId: session.user.id },
   });
+}
+
+/**
+ * Fetch all orders shared by other Threadline factories to the current buyer.
+ * Divides into 'pending' (awaiting buyer acceptance) and 'accepted' (active tracking).
+ */
+export async function getSharedOrdersForBuyer() {
+  const session = await auth();
+  if (!session?.user?.id || !session?.user?.email) {
+    return { pending: [], accepted: [] };
+  }
+
+  const userId = session.user.id;
+  const email = session.user.email.toLowerCase();
+
+  // Re-link any access granted to this email address to this userId
+  await prisma.orderBuyerAccess.updateMany({
+    where: { buyerEmail: email, buyerUserId: { not: userId } },
+    data: { buyerUserId: userId },
+  });
+
+  const accesses = await prisma.orderBuyerAccess.findMany({
+    where: {
+      OR: [{ buyerUserId: userId }, { buyerEmail: email }],
+      order: { deletedAt: null },
+    },
+    include: {
+      organization: {
+        select: {
+          id: true,
+          name: true,
+          location: true,
+          productType: true,
+        },
+      },
+      order: {
+        include: {
+          stages: { orderBy: { sequence: "asc" } },
+          lineItems: {
+            where: { deletedAt: null },
+            include: {
+              stageProgress: {
+                include: { orderStage: true },
+                orderBy: { loggedAt: "asc" },
+              },
+            },
+          },
+          documents: { orderBy: { createdAt: "desc" } },
+        },
+      },
+    },
+    orderBy: { grantedAt: "desc" },
+  });
+
+  const pending = accesses.filter((a) => a.status === "PENDING");
+  const accepted = accesses.filter((a) => a.status === "ACCEPTED" || !a.status);
+
+  return { pending, accepted };
+}
+
+/**
+ * Accept an incoming shared order from another factory.
+ */
+export async function acceptSharedOrder(accessId: string) {
+  const session = await auth();
+  if (!session?.user?.id || !session?.user?.email) {
+    return { error: "Unauthorized" };
+  }
+
+  const access = await prisma.orderBuyerAccess.findUnique({
+    where: { id: accessId },
+    include: { order: true, organization: true },
+  });
+
+  if (!access) {
+    return { error: "Shared order access not found" };
+  }
+
+  const userEmail = session.user.email.toLowerCase();
+  if (access.buyerUserId !== session.user.id && access.buyerEmail.toLowerCase() !== userEmail) {
+    return { error: "You are not authorized to accept this order" };
+  }
+
+  // Ensure buyer profile exists for user
+  await prisma.buyerProfile.upsert({
+    where: { userId: session.user.id },
+    create: {
+      userId: session.user.id,
+      email: userEmail,
+      firstName: session.user.firstName || session.user.name?.split(" ")[0] || "Buyer",
+      lastName: session.user.lastName || session.user.name?.split(" ").slice(1).join(" ") || "",
+      companyName: session.user.orgName || "Sourcing Buyer",
+    },
+    update: {},
+  });
+
+  const updated = await prisma.orderBuyerAccess.update({
+    where: { id: accessId },
+    data: {
+      status: "ACCEPTED",
+      acceptedAt: new Date(),
+      buyerUserId: session.user.id,
+    },
+    include: {
+      organization: true,
+      order: {
+        include: {
+          stages: { orderBy: { sequence: "asc" } },
+          lineItems: {
+            include: { stageProgress: { include: { orderStage: true } } },
+          },
+          documents: true,
+        },
+      },
+    },
+  });
+
+  revalidatePath("/dashboard/buyer-mode");
+  revalidatePath("/buyer-portal");
+  revalidatePath(`/buyer-portal/orders/${access.orderId}`);
+
+  return { success: true, data: updated };
+}
+
+/**
+ * Decline an incoming shared order from another factory.
+ */
+export async function declineSharedOrder(accessId: string) {
+  const session = await auth();
+  if (!session?.user?.id || !session?.user?.email) {
+    return { error: "Unauthorized" };
+  }
+
+  const access = await prisma.orderBuyerAccess.findUnique({
+    where: { id: accessId },
+  });
+
+  if (!access) {
+    return { error: "Shared order access not found" };
+  }
+
+  const userEmail = session.user.email.toLowerCase();
+  if (access.buyerUserId !== session.user.id && access.buyerEmail.toLowerCase() !== userEmail) {
+    return { error: "You are not authorized to decline this order" };
+  }
+
+  await prisma.orderBuyerAccess.update({
+    where: { id: accessId },
+    data: {
+      status: "DECLINED",
+      declinedAt: new Date(),
+    },
+  });
+
+  revalidatePath("/dashboard/buyer-mode");
+  revalidatePath("/buyer-portal");
+
+  return { success: true };
+}
+
+/**
+ * Retrieve complete documentation (Invoices, Order Documents, Packing Lists, Export Packages)
+ * for an order that the buyer has accepted.
+ */
+export async function getOrderInvoicesAndDocs(orderId: string) {
+  const session = await auth();
+  if (!session?.user?.id || !session?.user?.email) {
+    return { error: "Unauthorized" };
+  }
+
+  const userId = session.user.id;
+  const userEmail = session.user.email.toLowerCase();
+
+  const [order, buyerAccess] = await Promise.all([
+    prisma.order.findUnique({
+      where: { id: orderId },
+      include: {
+        organization: true,
+        documents: { orderBy: { createdAt: "desc" } },
+        packingLists: {
+          include: { cartons: true },
+          orderBy: { createdAt: "desc" },
+        },
+        exportPackages: { orderBy: { createdAt: "desc" } },
+      },
+    }),
+    prisma.orderBuyerAccess.findFirst({
+      where: {
+        orderId,
+        OR: [{ buyerUserId: userId }, { buyerEmail: userEmail }],
+        status: "ACCEPTED",
+      },
+    }),
+  ]);
+
+  if (!order) {
+    return { error: "Order not found" };
+  }
+
+  const isOwner = session.user.organizationId === order.organizationId;
+  if (!isOwner && !buyerAccess) {
+    return { error: "Access denied to this order's documentation" };
+  }
+
+  // Fetch invoices linked to this order
+  const invoices = await prisma.invoiceRecord.findMany({
+    where: {
+      organizationId: order.organizationId,
+      OR: [
+        { orderId: order.id },
+        ...(order.poNumber ? [{ poNumber: order.poNumber }] : []),
+      ],
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
+  return {
+    success: true,
+    data: {
+      order: {
+        id: order.id,
+        buyerName: order.buyerName,
+        poNumber: order.poNumber,
+        deadline: order.deadline,
+        organizationName: order.organization.name,
+      },
+      invoices,
+      documents: order.documents,
+      packingLists: order.packingLists,
+      exportPackages: order.exportPackages,
+    },
+  };
 }
 

@@ -30,6 +30,7 @@ export default function SettingsClient({
   const [firstName, setFirstName] = useState(currentUser.firstName || "");
   const [lastName, setLastName] = useState(currentUser.lastName || "");
   const [imageUrl, setImageUrl] = useState(currentUser.imageUrl || "");
+  const [avatarError, setAvatarError] = useState(false);
   const [savingUserProfile, setSavingUserProfile] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
 
@@ -197,8 +198,13 @@ export default function SettingsClient({
         <div className="p-6">
           <form onSubmit={handleSaveUserProfile} className="space-y-6 max-w-2xl">
             <div className="flex items-center gap-4">
-              {imageUrl ? (
-                <img src={imageUrl} alt="Avatar" className="w-16 h-16 rounded-full object-cover border border-slate-200 shadow-sm" />
+              {imageUrl && !avatarError ? (
+                <img
+                  src={imageUrl}
+                  alt="Avatar"
+                  onError={() => setAvatarError(true)}
+                  className="w-16 h-16 rounded-full object-cover border border-slate-200 shadow-sm"
+                />
               ) : (
                 <div className="w-16 h-16 rounded-full bg-emerald-600 text-white font-bold text-xl flex items-center justify-center shadow-sm">
                   {initials}

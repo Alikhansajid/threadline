@@ -3,8 +3,9 @@
 import { useState, useEffect, useTransition, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { saveBuyerProfileAction } from "@/app/actions/buyer";
+import { saveBuyerProfileAction, acceptSharedOrder, declineSharedOrder } from "@/app/actions/buyer";
 import { signOut } from "next-auth/react";
+import { toast } from "react-hot-toast";
 import {
   Building2,
   MapPin,
@@ -30,6 +31,7 @@ import {
   ExternalLink,
   SlidersHorizontal,
   Check,
+  ShieldCheck,
 } from "lucide-react";
 import { relativeTime } from "@/lib/relativeTime";
 import { recordBuyerView } from "@/app/actions/recordBuyerView";
@@ -60,6 +62,7 @@ interface Props {
   };
   totalOrders: number;
   totalSuppliers: number;
+  pendingOrders?: any[];
 }
 
 export default function BuyerPortalClient({
@@ -67,8 +70,42 @@ export default function BuyerPortalClient({
   buyerProfile,
   totalOrders,
   totalSuppliers,
+  pendingOrders = [],
 }: Props) {
   const router = useRouter();
+  const [pendingShares, setPendingShares] = useState<any[]>(pendingOrders);
+  const [respondingAccessId, setRespondingAccessId] = useState<string | null>(null);
+
+  const handleAcceptSharedOrder = async (accessId: string) => {
+    setRespondingAccessId(accessId);
+    try {
+      const res = await acceptSharedOrder(accessId);
+      if (res.error) throw new Error(res.error);
+      toast.success("Order accepted! Refreshing pipeline...");
+      setPendingShares((prev) => prev.filter((p) => p.id !== accessId));
+      router.refresh();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to accept order");
+    } finally {
+      setRespondingAccessId(null);
+    }
+  };
+
+  const handleDeclineSharedOrder = async (accessId: string) => {
+    if (!confirm("Are you sure you want to decline this shared order?")) return;
+    setRespondingAccessId(accessId);
+    try {
+      const res = await declineSharedOrder(accessId);
+      if (res.error) throw new Error(res.error);
+      toast.success("Shared order declined.");
+      setPendingShares((prev) => prev.filter((p) => p.id !== accessId));
+    } catch (err: any) {
+      toast.error(err.message || "Failed to decline order");
+    } finally {
+      setRespondingAccessId(null);
+    }
+  };
+
   const [expandedOrders, setExpandedOrders] = useState<{ [orderId: string]: boolean }>({});
   const [, setTick] = useState(0);
 
@@ -340,6 +377,100 @@ export default function BuyerPortalClient({
             </p>
           </div>
         </div>
+
+        {/* ─── INCOMING SHARED ORDERS (PENDING ACCEPTANCE) ─── */}
+        {pendingShares.length > 0 && (
+          <div className="bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent border-2 border-amber-400/80 rounded-3xl p-6 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="relative flex h-3 w-3">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-3 w-3 bg-amber-500" />
+                </span>
+                <h2 className="font-extrabold text-zinc-950 text-base tracking-tight flex items-center gap-2">
+                  <span>Incoming Order Invitations</span>
+                  <span className="bg-amber-100 text-amber-900 text-xs font-mono font-bold px-2.5 py-0.5 rounded-full border border-amber-200">
+                    {pendingShares.length} Awaiting Acceptance
+                  </span>
+                </h2>
+              </div>
+              <p className="text-xs text-amber-900/80 font-medium">
+                Review and accept orders to activate live tracking and unlock invoices & documentation
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {pendingShares.map((share) => {
+                const totalPcs = share.order?.lineItems?.reduce((sum: number, li: any) => sum + li.totalQty, 0) || 0;
+                const styles = share.order?.lineItems?.map((li: any) => li.styleName).filter(Boolean).join(", ") || "Garment Order";
+
+                return (
+                  <div
+                    key={share.id}
+                    className="bg-white rounded-2xl p-4 border border-amber-200/90 shadow-sm flex flex-col justify-between gap-3"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono font-bold text-xs text-zinc-950 truncate">
+                          {share.order?.poNumber ? `PO #${share.order.poNumber}` : share.order?.buyerName || "Order"}
+                        </span>
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                          Threadline Verified
+                        </span>
+                      </div>
+
+                      <div className="text-xs space-y-1">
+                        <div className="flex items-center gap-1.5 font-bold text-zinc-950">
+                          <Building2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          <span className="truncate">{share.organization?.name}</span>
+                          {share.organization?.location && (
+                            <span className="text-zinc-400 font-normal">({share.organization.location})</span>
+                          )}
+                        </div>
+                        <div className="text-zinc-600 truncate">
+                          Style: <span className="font-semibold text-zinc-800">{styles}</span>
+                        </div>
+                        <div className="flex items-center justify-between text-xs font-mono pt-1 text-zinc-500">
+                          <span>Quantity: <strong className="text-zinc-950">{totalPcs.toLocaleString()} pcs</strong></span>
+                          {share.order?.deadline && (
+                            <span>Due: {new Date(share.order.deadline).toLocaleDateString()}</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="pt-3 border-t border-zinc-100 flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        disabled={respondingAccessId === share.id}
+                        onClick={() => handleDeclineSharedOrder(share.id)}
+                        className="px-3 py-1.5 rounded-xl border border-zinc-200 text-zinc-600 hover:bg-zinc-50 text-xs font-semibold disabled:opacity-50 transition-colors cursor-pointer"
+                      >
+                        Decline
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={respondingAccessId === share.id}
+                        onClick={() => handleAcceptSharedOrder(share.id)}
+                        className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 disabled:opacity-50 active:scale-95 cursor-pointer"
+                      >
+                        {respondingAccessId === share.id ? (
+                          <span>Accepting...</span>
+                        ) : (
+                          <>
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Accept Order</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Search Bar & Filter Controls */}
         <div className="bg-white border border-zinc-200/90 rounded-3xl p-5 shadow-sm space-y-4">

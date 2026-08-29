@@ -48,6 +48,9 @@ model Organization {
   materialRequisitions MaterialRequisition[]
   packingLists   PackingList[]
   exportPackages ExportDocumentPackage[]
+  externalFactories ExternalFactory[]
+  externalOrders    ExternalOrder[]
+  visibilityRules   OrderVisibilityRule[]
 }
 
 model User {
@@ -164,13 +167,16 @@ model BuyerProfile {
 }
 
 model OrderBuyerAccess {
-  id              String   @id @default(cuid())
+  id              String    @id @default(cuid())
   orderId         String
   organizationId  String
   buyerUserId     String
   buyerEmail      String
   grantedByUserId String
-  grantedAt       DateTime @default(now())
+  grantedAt       DateTime  @default(now())
+  status          String    @default("PENDING") // PENDING | ACCEPTED | DECLINED
+  acceptedAt      DateTime?
+  declinedAt      DateTime?
 
   order        Order        @relation(fields: [orderId], references: [id])
   organization Organization @relation(fields: [organizationId], references: [id])
@@ -179,8 +185,10 @@ model OrderBuyerAccess {
 
   @@unique([orderId, buyerUserId])
   @@index([buyerUserId])
+  @@index([buyerEmail])
   @@index([organizationId])
   @@index([orderId])
+  @@index([status])
 }
 
 model OrgMembership {
@@ -1085,4 +1093,90 @@ model ExportDocumentPackage {
 
   @@index([organizationId])
   @@index([packingListId])
+}
+
+// Tracks which external factories the owner sources from as a buyer
+model ExternalFactory {
+  id              String   @id @default(cuid())
+  organizationId  String   // the owner's org
+  factoryName     String   // name of the supplier factory
+  contactPerson   String?
+  contactEmail    String?
+  contactPhone    String?
+  location        String?
+  notes           String?
+  createdAt       DateTime @default(now())
+
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  placedOrders    ExternalOrder[]
+
+  @@index([organizationId])
+}
+
+// Orders the owner has PLACED with other factories (as a buyer)
+model ExternalOrder {
+  id                String    @id @default(cuid())
+  organizationId    String    // the owner's org
+  externalFactoryId String    // which factory they ordered from
+  poNumber          String?
+  styleDescription  String
+  totalQty          Int
+  unitPrice         Float?
+  currency          String    @default("USD")
+  deadline          DateTime?
+  paymentTerms      String?
+  incoterm          String?
+  portalUrl         String?   // if factory sends a buyer portal link
+  status            String    @default("PENDING")
+                              // PENDING | IN_PRODUCTION | SHIPPED | COMPLETED
+  notes             String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  organization      Organization    @relation(fields: [organizationId], references: [id])
+  externalFactory   ExternalFactory @relation(fields: [externalFactoryId], references: [id])
+  trackingEntries   ExternalOrderTracking[]
+
+  @@index([organizationId])
+}
+
+// Manual tracking log for external orders
+// (since the other factory may not use this software)
+model ExternalOrderTracking {
+  id              String   @id @default(cuid())
+  externalOrderId String
+  stageName       String   // e.g. "Cutting", "Stitching", "Shipped"
+  unitsCompleted  Int?
+  loggedAt        DateTime @default(now())
+  source          String   @default("MANUAL")  // MANUAL | PORTAL_SYNC
+  notes           String?
+
+  externalOrder   ExternalOrder @relation(fields: [externalOrderId], references: [id], onDelete: Cascade)
+
+  @@index([externalOrderId])
+}
+
+// Per-order visibility rules — what each role can see
+model OrderVisibilityRule {
+  id              String   @id @default(cuid())
+  organizationId  String
+  orderId         String
+  role            OrgRole  // PRODUCTION_DEPARTMENT or MARKETING_DEPARTMENT
+  // Field visibility
+  showBuyerName   Boolean  @default(true)
+  showUnitPrice   Boolean  @default(false)  // default: hide pricing from floor
+  showTotalValue  Boolean  @default(false)
+  showCosting     Boolean  @default(false)
+  showDeadline    Boolean  @default(true)
+  // Stage visibility (JSON array of stage IDs they can see)
+  // null means ALL stages visible
+  visibleStageIds Json?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  organization    Organization @relation(fields: [organizationId], references: [id])
+
+  @@unique([orderId, role])
+  @@index([organizationId])
+  @@index([orderId])
 }

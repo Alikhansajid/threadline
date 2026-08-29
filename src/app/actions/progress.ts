@@ -217,27 +217,54 @@ export async function logProductionProgress(data: {
 }
 
 export async function getActiveOrdersWithLineItems() {
-  const { organization } = await getOrgContext();
+  const { organization, role } = await getOrgContextWithRole();
 
-  const orders = await prisma.order.findMany({
-    where: { organizationId: organization.id, deletedAt: null },
-    include: {
-      stages: {
-        orderBy: { sequence: "asc" },
-      },
-      lineItems: {
-        where: { deletedAt: null },
-        include: {
-          stageProgress: {
-            include: {
-              orderStage: true,
+  const [orders, visibilityRules] = await Promise.all([
+    prisma.order.findMany({
+      where: { organizationId: organization.id, deletedAt: null },
+      include: {
+        stages: {
+          orderBy: { sequence: "asc" },
+        },
+        lineItems: {
+          where: { deletedAt: null },
+          include: {
+            stageProgress: {
+              include: {
+                orderStage: true,
+              },
             },
           },
         },
       },
-    },
-    orderBy: { createdAt: "desc" },
-  });
+      orderBy: { createdAt: "desc" },
+    }),
+    role !== "OWNER"
+      ? prisma.orderVisibilityRule.findMany({
+          where: {
+            organizationId: organization.id,
+            role,
+          },
+        })
+      : Promise.resolve([]),
+  ]);
+
+  if (role !== "OWNER") {
+    const rulesMap = new Map(visibilityRules.map((r: any) => [r.orderId, r]));
+    for (const order of orders) {
+      const rule = rulesMap.get(order.id);
+      if (rule) {
+        if (!rule.showBuyerName) {
+          order.buyerName = "Confidential";
+          order.buyerRepresentative = null;
+        }
+        if (rule.visibleStageIds && Array.isArray(rule.visibleStageIds)) {
+          const set = new Set(rule.visibleStageIds);
+          order.stages = order.stages.filter((s: any) => set.has(s.id));
+        }
+      }
+    }
+  }
 
   return { orders };
 }

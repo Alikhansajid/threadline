@@ -12,26 +12,36 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { relativeTime } from "@/lib/relativeTime";
+import { getOrgContextWithRole } from "@/lib/auth-helpers";
 
 export default async function OrdersPage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/sign-in");
   if (!session.user.organizationId) redirect("/onboarding");
 
-  const organization = await prisma.organization.findUnique({
-    where: { id: session.user.organizationId },
-  });
-  if (!organization) redirect("/onboarding");
+  const { organization, role } = await getOrgContextWithRole();
 
-  const orders = await prisma.order.findMany({
-    where: { organizationId: organization.id },
-    include: {
-      lineItems: {
-        include: { stageProgress: { include: { orderStage: true } } },
+  const [orders, visibilityRules] = await Promise.all([
+    prisma.order.findMany({
+      where: { organizationId: organization.id },
+      include: {
+        lineItems: {
+          include: { stageProgress: { include: { orderStage: true } } },
+        },
       },
-    },
-    orderBy: { createdAt: "desc" },
-  });
+      orderBy: { createdAt: "desc" },
+    }),
+    role !== "OWNER"
+      ? prisma.orderVisibilityRule.findMany({
+          where: {
+            organizationId: organization.id,
+            role,
+          },
+        })
+      : Promise.resolve([]),
+  ]);
+
+  const rulesMap = new Map(visibilityRules.map((r: any) => [r.orderId, r]));
 
   const isOrderShipped = (order: any) => {
     if (!order.lineItems || order.lineItems.length === 0) return false;
@@ -123,6 +133,11 @@ export default async function OrdersPage() {
                   const pct = totalOrderQty > 0 ? Math.round((totalShippedQty / totalOrderQty) * 100) : 0;
                   const styleNames = order.lineItems.map((li) => li.styleName).join(", ");
 
+                  const rule = rulesMap.get(order.id);
+                  const showBuyer = role === "OWNER" || (rule ? rule.showBuyerName : true);
+                  const showDeadline = role === "OWNER" || (rule ? rule.showDeadline : true);
+                  const displayBuyer = showBuyer ? order.buyerName : "Confidential";
+
                   return (
                     <tr
                       key={order.id}
@@ -130,8 +145,8 @@ export default async function OrdersPage() {
                     >
                       <td className="px-6 py-6">
                         <Link href={`/dashboard/orders/${order.id}`} className="block">
-                          <div className="font-bold text-slate-900">{order.buyerName}</div>
-                          {order.buyerViewCount > 0 && (
+                          <div className="font-bold text-slate-900">{displayBuyer}</div>
+                          {order.buyerViewCount > 0 && showBuyer && (
                             <div className="flex items-center gap-1 mt-1 text-[10px] text-emerald-600 font-mono">
                               <Eye className="h-3 w-3" />
                               <span>{order.buyerViewCount} buyer view{order.buyerViewCount !== 1 ? 's' : ''}</span>
@@ -178,14 +193,16 @@ export default async function OrdersPage() {
                       </td>
                       <td className="px-6 py-6">
                         <Link href={`/dashboard/orders/${order.id}`} className="block">
-                          <span className={`flex items-center space-x-1.5 ${isOverdue ? "text-red-600 font-semibold" : "text-slate-600"}`}>
-                            {isOverdue && <AlertTriangle className="h-3.5 w-3.5" />}
+                          <span className={`flex items-center space-x-1.5 ${isOverdue && showDeadline ? "text-red-600 font-semibold" : "text-slate-600"}`}>
+                            {isOverdue && showDeadline && <AlertTriangle className="h-3.5 w-3.5" />}
                             <span>
-                              {new Date(order.deadline).toLocaleDateString("en-US", {
-                                month: "short",
-                                day: "numeric",
-                                year: "numeric",
-                              })}
+                              {showDeadline
+                                ? new Date(order.deadline).toLocaleDateString("en-US", {
+                                    month: "short",
+                                    day: "numeric",
+                                    year: "numeric",
+                                  })
+                                : "—"}
                             </span>
                           </span>
                         </Link>
@@ -224,6 +241,11 @@ export default async function OrdersPage() {
               const isShipped = isOrderShipped(order);
               const isOverdue = !isShipped && new Date(order.deadline) < new Date();
               const styleNames = order.lineItems.map((li) => li.styleName).join(", ");
+              const rule = rulesMap.get(order.id);
+              const showBuyer = role === "OWNER" || (rule ? rule.showBuyerName : true);
+              const showDeadline = role === "OWNER" || (rule ? rule.showDeadline : true);
+              const displayBuyer = showBuyer ? order.buyerName : "Confidential";
+
               return (
                 <Link
                   key={order.id}
@@ -232,7 +254,7 @@ export default async function OrdersPage() {
                 >
                   <div className="flex justify-between items-start mb-2">
                     <div>
-                      <h4 className="font-bold text-slate-900 text-base">{order.buyerName}</h4>
+                      <h4 className="font-bold text-slate-900 text-base">{displayBuyer}</h4>
                       <p className="text-xs text-slate-500 font-semibold mt-0.5">
                         PO: {order.poNumber || "N/A"}
                       </p>
@@ -254,11 +276,13 @@ export default async function OrdersPage() {
                     <span className="flex items-center gap-1">
                       <Clock className="h-3 w-3" />
                       <span>
-                        Deadline: {new Date(order.deadline).toLocaleDateString("en-US", {
-                          month: "short",
-                          day: "numeric",
-                          year: "numeric",
-                        })}
+                        Deadline: {showDeadline
+                          ? new Date(order.deadline).toLocaleDateString("en-US", {
+                              month: "short",
+                              day: "numeric",
+                              year: "numeric",
+                            })
+                          : "—"}
                       </span>
                     </span>
                   </div>

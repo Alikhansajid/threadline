@@ -7,6 +7,9 @@ const globalForPrisma = globalThis as unknown as {
   prisma?: PrismaClient;
 };
 
+// Reset prisma instance when this module is reloaded by HMR
+globalForPrisma.prisma = undefined;
+
 const pool =
   globalForPrisma.pool ??
   new Pool({
@@ -22,13 +25,26 @@ if (process.env.NODE_ENV !== "production") {
 const adapter = new PrismaPg(pool);
 
 function createClient() {
+  if (typeof require !== "undefined" && require.cache) {
+    Object.keys(require.cache).forEach((key) => {
+      if (key.includes("@prisma") || key.includes(".prisma")) {
+        delete require.cache[key];
+      }
+    });
+    try {
+      const { PrismaClient: FreshClient } = require("@prisma/client");
+      return new FreshClient({ adapter });
+    } catch {
+      // fallback to static import
+    }
+  }
   return new PrismaClient({ adapter });
 }
 
-// Proxy wrapper automatically refreshes PrismaClient if new models (e.g. styleBOM, packingList) are missing in dev HMR
+// Proxy wrapper automatically refreshes PrismaClient if new models are missing in dev HMR
 export const prisma = new Proxy({} as PrismaClient, {
   get(_target, prop) {
-    if (!globalForPrisma.prisma || (typeof prop === "string" && !(prop in globalForPrisma.prisma))) {
+    if (!globalForPrisma.prisma || (typeof prop === "string" && (globalForPrisma.prisma as any)[prop] === undefined)) {
       globalForPrisma.prisma = createClient();
     }
     return (globalForPrisma.prisma as any)[prop];

@@ -21,6 +21,7 @@ import {
   AlertTriangle,
   MessageSquare,
   FileWarning,
+  ArrowLeftRight,
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { HoodiePhotoScroll, STAGES as PHOTO_STAGES } from "@/components/HoodiePhotoScroll";
@@ -577,13 +578,15 @@ export default function LandingPage() {
               <h2 className="text-3xl sm:text-4xl font-bold text-zinc-950 tracking-tight">Everything your factory needs.</h2>
             </motion.div>
 
-            <div className="grid md:grid-cols-3 gap-4">
+            <div className="grid md:grid-cols-4 sm:grid-cols-2 gap-4">
               <FeatureCard icon={Activity} title="Live Production Tracking" desc="Concurrent unit tracking per stage — cut 500, stitch 300, QC 100 simultaneously." delay={0} />
               <FeatureCard icon={Eye} title="Buyer Portal" desc="Read-only live view. No login required. Just a secure private link." delay={0.05} />
               <FeatureCard icon={Upload} title="Excel PO Import" desc="Parses buyer PO files automatically. Styles, sizes, quantities — all pre-filled." delay={0.10} />
               <FeatureCard icon={Mail} title="Email Notifications" desc="Buyers notified automatically on stage completions and deadline changes." delay={0.15} />
               <FeatureCard icon={FileText} title="Invoice Generator" desc="Professional invoices with factory branding. Export PDF in one click." delay={0.20} />
               <FeatureCard icon={BarChart3} title="Costing Software" desc="FOB to DDP price waterfall calculation with fabric, CMT, logistics layers." delay={0.25} />
+              <FeatureCard icon={ArrowLeftRight} title="Built for Buying Houses Too" desc="Switch between your factory operations and the orders you've placed with other factories — in one click. Manage your business from both sides." delay={0.30} />
+              <FeatureCard icon={Eye} title="Control What Your Team Sees" desc="Hide pricing from the production floor. Restrict stage visibility to what each department needs. Your production team sees what they need. Nothing more." delay={0.35} />
             </div>
           </div>
         </section>

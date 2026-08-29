@@ -5,7 +5,8 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { getSubscriptionAccess } from "@/lib/subscription-gate";
 import { notifyBuyersOfOrderUpdate } from "@/app/actions/buyer";
-import { getOrgContext } from "@/lib/auth-helpers";
+import { getOrgContext, getOrgContextWithRole } from "@/lib/auth-helpers";
+import { applyVisibilityFiltering } from "@/app/actions/portal";
 
 // ─── Types & Schemas ─────────────────────────────────────────────────────────
 
@@ -231,25 +232,41 @@ export async function getOrders() {
 }
 
 export async function getOrderById(orderId: string) {
-  const { organization } = await getOrgContext();
+  const { organization, role } = await getOrgContextWithRole();
 
-  const order = await prisma.order.findUnique({
-    where: { id: orderId },
-    include: {
-      lineItems: {
-        where: { deletedAt: null },
-        include: {
-          stageProgress: {
-            orderBy: { loggedAt: "desc" },
+  const [order, rule] = await Promise.all([
+    prisma.order.findUnique({
+      where: { id: orderId },
+      include: {
+        stages: {
+          orderBy: { sequence: "asc" },
+        },
+        lineItems: {
+          where: { deletedAt: null },
+          include: {
+            stageProgress: {
+              include: { orderStage: true, loggedBy: true },
+              orderBy: { loggedAt: "desc" },
+            },
           },
         },
+        documents: {
+          orderBy: { uploadedAt: "desc" },
+        },
+        buyerAccess: true,
       },
-      documents: {
-        orderBy: { uploadedAt: "desc" },
-      },
-      buyerAccess: true,
-    },
-  });
+    }),
+    role !== "OWNER"
+      ? prisma.orderVisibilityRule.findUnique({
+          where: {
+            orderId_role: {
+              orderId,
+              role,
+            },
+          },
+        })
+      : null,
+  ]);
 
   if (!order) {
     return { error: "Order not found." };
@@ -266,7 +283,8 @@ export async function getOrderById(orderId: string) {
     return { error: "Order not found." };
   }
 
-  return { order };
+  const filteredOrder = await applyVisibilityFiltering(order, rule, role);
+  return { order: filteredOrder };
 }
 
 export async function updateOrder(data: UpdateOrderPayload) {

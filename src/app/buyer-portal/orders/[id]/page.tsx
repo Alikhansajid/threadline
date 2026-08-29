@@ -21,6 +21,7 @@ import {
   Tag,
 } from "lucide-react";
 import { relativeTime } from "@/lib/relativeTime";
+import { BuyerOrderInvoices } from "@/components/BuyerOrderInvoices";
 
 export default async function BuyerOrderDetailPage({
   params,
@@ -65,6 +66,17 @@ export default async function BuyerOrderDetailPage({
 
   const order = access.order;
   const org = access.organization;
+
+  const invoices = await prisma.invoiceRecord.findMany({
+    where: {
+      organizationId: org.id,
+      OR: [
+        { orderId: order.id },
+        ...(order.poNumber ? [{ poNumber: order.poNumber }] : []),
+      ],
+    },
+    orderBy: { createdAt: "desc" },
+  });
 
   // Calculate units and progress
   const totalUnits = order.lineItems.reduce((acc, item) => acc + item.totalQty, 0);
@@ -313,6 +325,9 @@ export default async function BuyerOrderDetailPage({
               </div>
             )}
           </div>
+
+          {/* Invoices & Commercial Documents */}
+          <BuyerOrderInvoices invoices={invoices} organization={org} />
 
           {/* Shared Documents */}
           <div className="bg-white rounded-3xl border border-zinc-200/90 p-6 shadow-sm space-y-4">

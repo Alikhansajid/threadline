@@ -12,6 +12,19 @@ export default async function InviteCheckPage() {
   const userEmail = session.user.email?.toLowerCase();
   if (!userEmail) redirect("/onboarding");
 
+  // If user is already a factory owner or team member, always direct them to /dashboard!
+  const existingFactoryMembership = await prisma.orgMembership.findFirst({
+    where: {
+      userId: session.user.id,
+      deletedAt: null,
+      role: { not: "BUYER" },
+    },
+  });
+
+  if (existingFactoryMembership) {
+    redirect("/dashboard");
+  }
+
   const buyerProfile = await prisma.buyerProfile.findUnique({
     where: { userId: session.user.id },
   });

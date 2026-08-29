@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  serverExternalPackages: ["@prisma/client", ".prisma/client"],
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "*.r2.cloudflarestorage.com" },
@@ -21,7 +22,6 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-
 };
-
+// Reload trigger: prisma schema reload
 export default nextConfig;

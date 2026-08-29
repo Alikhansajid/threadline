@@ -1,4 +1,4 @@
-import { prisma } from './src/lib/prisma.ts';
+import { prisma } from './src/lib/prisma';
 
 async function main() {
   const orgs = await prisma.organization.findMany();
@@ -7,7 +7,10 @@ async function main() {
   console.log("Memberships:", memberships.length);
   const users = await prisma.user.findMany();
   console.log("Users:", users.length);
-  console.log(JSON.stringify({ orgs, memberships, users }, null, 2));
+  const factories = await prisma.externalFactory.findMany();
+  console.log("External factories:", factories.length);
+  const rules = await prisma.orderVisibilityRule.findMany();
+  console.log("Visibility rules:", rules.length);
 }
 
 main()

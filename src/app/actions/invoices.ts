@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { logActivity } from "@/lib/activity";
 import { getOrgContext } from "@/lib/auth-helpers";
+import { auth } from "@/auth";
 
 // Generate the next invoice number in sequence (e.g. INV-2026-001)
 export async function getNextInvoiceNumber(): Promise<string> {
@@ -177,4 +178,33 @@ export async function updateInvoice(id: string, data: {
   revalidatePath("/dashboard/invoices");
   revalidatePath(`/dashboard/invoices/${id}`);
   return { success: true };
+}
+
+export async function getBuyerInvoiceById(id: string) {
+  const session = await auth();
+  if (!session?.user?.id) throw new Error("Unauthorized");
+
+  const invoice = await prisma.invoiceRecord.findUnique({
+    where: { id },
+    include: { organization: true },
+  });
+
+  if (!invoice) throw new Error("Invoice not found");
+
+  const isOrgMember = session.user.organizationId === invoice.organizationId;
+  let hasAccess = isOrgMember;
+
+  if (!hasAccess && invoice.orderId) {
+    const access = await prisma.orderBuyerAccess.findFirst({
+      where: {
+        orderId: invoice.orderId,
+        buyerUserId: session.user.id,
+        status: "ACCEPTED",
+      },
+    });
+    if (access) hasAccess = true;
+  }
+
+  if (!hasAccess) throw new Error("Access denied to invoice");
+  return { invoice, organization: invoice.organization };
 }

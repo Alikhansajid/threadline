@@ -18,6 +18,7 @@ import { getBuyerAccessForOrder } from "@/app/actions/buyer";
 import { BuyerPortalSection } from "./BuyerPortalSection";
 import { OrderLineItemCard } from "@/components/OrderLineItemCard";
 import { OrderDeleteButton } from "@/components/OrderDeleteButton";
+import { VisibilitySettingsPanel } from "@/components/VisibilitySettingsPanel";
 
 export default async function OrderDetailPage({
   params,
@@ -57,7 +58,40 @@ export default async function OrderDetailPage({
 
   const buyerData = role === "OWNER" ? await getBuyerAccessForOrder(order.id) : { activeAccesses: [], pendingInvites: [] };
 
-  const stages = order.stages;
+  // Fetch visibility rules for OWNER, or active rule for non-OWNER
+  let visibilityRules: any[] = [];
+  let userRule: any = null;
+
+  if (role === "OWNER") {
+    visibilityRules = await prisma.orderVisibilityRule.findMany({
+      where: { orderId: order.id },
+    });
+  } else {
+    userRule = await prisma.orderVisibilityRule.findUnique({
+      where: {
+        orderId_role: {
+          orderId: order.id,
+          role,
+        },
+      },
+    });
+
+    // Apply visibility rules to non-owner view
+    if (userRule) {
+      if (!userRule.showBuyerName) {
+        order.buyerName = "Confidential";
+        order.buyerRepresentative = null;
+      }
+    }
+  }
+
+  const showDeadlineToUser = role === "OWNER" || (userRule ? userRule.showDeadline : true);
+
+  let stages = order.stages;
+  if (role !== "OWNER" && userRule?.visibleStageIds && Array.isArray(userRule.visibleStageIds)) {
+    const allowedSet = new Set(userRule.visibleStageIds);
+    stages = order.stages.filter((s) => allowedSet.has(s.id));
+  }
 
   let totalOrderQty = 0;
   let totalShippedQty = 0;
@@ -127,6 +161,15 @@ export default async function OrderDetailPage({
         <BuyerPortalSection orderId={order.id} buyerData={buyerData} />
       )}
 
+      {/* Team Visibility Control (OWNER only) */}
+      {role === "OWNER" && (
+        <VisibilitySettingsPanel
+          orderId={order.id}
+          stages={order.stages}
+          initialRules={visibilityRules}
+        />
+      )}
+
       {/* Bento Stats Grid */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
         {/* Completion */}
@@ -163,10 +206,10 @@ export default async function OrderDetailPage({
           <div>
             <p className="text-slate-500 text-xs font-semibold uppercase tracking-wider mb-1">Days Remaining</p>
             <h3 className="text-2xl font-bold text-slate-900">
-              {isCompleted ? "Completed" : diffDays > 0 ? `${diffDays} Days` : "Overdue"}
+              {!showDeadlineToUser ? "—" : isCompleted ? "Completed" : diffDays > 0 ? `${diffDays} Days` : "Overdue"}
             </h3>
             <p className="text-[10px] text-slate-400 mt-2 italic">
-              Target: {new Date(order.deadline).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+              Target: {!showDeadlineToUser ? "—" : new Date(order.deadline).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
             </p>
           </div>
         </div>

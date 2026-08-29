@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { LogProgressButton } from "@/components/LogProgressButton";
 import { getStageDistribution } from "@/app/actions/progress";
+import { getOrgContextWithRole } from "@/lib/auth-helpers";
 
 export default async function DashboardPage() {
   const session = await auth();
@@ -19,6 +20,8 @@ export default async function DashboardPage() {
   if (!session.user.organizationId) {
     redirect("/onboarding");
   }
+
+  const { organization: orgContext, role } = await getOrgContextWithRole();
 
   const organization = await prisma.organization.findUnique({
     where: { id: session.user.organizationId },
@@ -87,7 +90,20 @@ export default async function DashboardPage() {
 
   const lowStockAlerts = lowFabricAlerts + lowYarnAlerts;
 
-  const { stageDistribution, preProductionUnits, totalLineItemQty } = await getStageDistribution(organization.id, organization.orders);
+  const [stageDistData, visibilityRules] = await Promise.all([
+    getStageDistribution(organization.id, organization.orders),
+    role !== "OWNER"
+      ? prisma.orderVisibilityRule.findMany({
+          where: {
+            organizationId: organization.id,
+            role,
+          },
+        })
+      : Promise.resolve([]),
+  ]);
+
+  const { stageDistribution, preProductionUnits, totalLineItemQty } = stageDistData;
+  const rulesMap = new Map(visibilityRules.map((r: any) => [r.orderId, r]));
 
   const urgentDeadlines = [...activeOrders]
     .sort((a, b) => new Date(a.deadline).getTime() - new Date(b.deadline).getTime())
@@ -266,6 +282,9 @@ export default async function DashboardPage() {
                 const isOverdue = new Date(order.deadline) < new Date();
                 const diffTime = Math.abs(new Date(order.deadline).getTime() - new Date().getTime());
                 const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+                const rule = rulesMap.get(order.id);
+                const showBuyer = role === "OWNER" || (rule ? rule.showBuyerName : true);
+                const displayBuyer = showBuyer ? order.buyerName : "Confidential";
 
                 return (
                   <Link
@@ -275,7 +294,7 @@ export default async function DashboardPage() {
                   >
                     <div className="flex justify-between items-center gap-2 mb-2">
                       <span className="font-semibold text-xs text-zinc-900 truncate">
-                        {order.buyerName}
+                        {displayBuyer}
                       </span>
                       <span className={`text-xs px-2 py-0.5 rounded font-mono font-medium border shrink-0 ${
                         isOverdue
