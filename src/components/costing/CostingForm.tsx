@@ -366,6 +366,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
     
     setIsSaving(true);
     const dataToSave = {
+      inquiryId: initialData?.inquiryId || undefined,
       customerName, styleCode, styleDescription, category, fabricType,
       gsm: parseFloat(gsm) || 0, color, sizeRange, quantity: c_quantity,
       moq, embellishment, washType,

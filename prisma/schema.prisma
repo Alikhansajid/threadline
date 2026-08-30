@@ -76,6 +76,8 @@ model User {
   buyerProfile       BuyerProfile?
   invitedTeams       TeamInvite[]
   grantedBuyerAccess OrderBuyerAccess[]
+  createdInquiries   Inquiry[]                @relation("BuyerInquiries")
+  assignedInquiries  Inquiry[]                @relation("AssignedInquiries")
 }
 
 model Account {
@@ -164,6 +166,7 @@ model BuyerProfile {
 
   user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   orderAccess OrderBuyerAccess[]
+  inquiries   Inquiry[]
 }
 
 model OrderBuyerAccess {
@@ -573,8 +576,11 @@ model CostingSheet {
 
   organization Organization @relation(fields: [organizationId], references: [id])
   quotations   Quotation[]
+  inquiryId    String?
+  inquiry      Inquiry?     @relation(fields: [inquiryId], references: [id], onDelete: SetNull)
 
   @@index([organizationId])
+  @@index([inquiryId])
 }
 
 // ==========================================
@@ -787,6 +793,20 @@ model SampleRevision {
 // ------------------------------------------
 
 enum InquiryStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  ASSIGNED
+  IN_PROGRESS
+  AWAITING_APPROVAL
+  CHANGES_REQUESTED
+  APPROVED
+  SENT_TO_BUYER
+  BUYER_CHANGE_REQUESTED
+  ACCEPTED
+  REJECTED
+  CLOSED
+  CANCELLED
   OPEN
   QUOTED
   DECLINED
@@ -819,20 +839,157 @@ model Inquiry {
   inquiryNumber      String        @unique
   buyerName          String
   buyerEmail         String
-  styleCode          String
-  styleDescription   String
-  garmentCategory    String
+  styleCode          String?
+  styleDescription   String?
+  garmentCategory    String?
   targetDeliveryDate DateTime?
   notes              String?
-  status             InquiryStatus @default(OPEN)
+  status             InquiryStatus @default(DRAFT)
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt
 
-  organization       Organization  @relation(fields: [organizationId], references: [id])
+  // Enhanced RFQ Fields
+  title                  String?
+  referenceNumber        String?
+  inquiryType            String?   // "DEVELOPMENT", "REPEAT_ORDER", "NEW_INQUIRY"
+  productCategory        String?
+  targetTotalQty         Int?
+  requiredExFactoryDate  DateTime?
+  destinationCountry     String?
+  destinationPort        String?
+  currency               String    @default("USD")
+  priority               String    @default("NORMAL") // "NORMAL", "HIGH", "URGENT"
+  incoterm               Incoterm?
+  paymentTerms           String?
+  technicalSpecs         Json?
+  commercialRequirements Json?
+
+  buyerUserId            String?
+  buyerProfileId         String?
+  assignedUserId         String?
+  assignedAt             DateTime?
+  assignedByUserId       String?
+  submittedAt            DateTime?
+  ownerApprovedAt        DateTime?
+  ownerApprovedByUserId  String?
+  buyerRespondedAt       DateTime?
+  convertedOrderId       String?
+
+  organization       Organization              @relation(fields: [organizationId], references: [id])
+  buyerUser          User?                     @relation("BuyerInquiries", fields: [buyerUserId], references: [id], onDelete: SetNull)
+  assignedUser       User?                     @relation("AssignedInquiries", fields: [assignedUserId], references: [id], onDelete: SetNull)
+  buyerProfile       BuyerProfile?             @relation(fields: [buyerProfileId], references: [id], onDelete: SetNull)
   quotations         Quotation[]
   sampleRequests     SampleRequest[]
+  styles             InquiryStyle[]
+  attachments        InquiryAttachment[]
+  comments           InquiryComment[]
+  approvalSnapshots  InquiryApprovalSnapshot[]
+  activityEvents     InquiryActivityEvent[]
+  costingSheets      CostingSheet[]
 
   @@index([organizationId])
+  @@index([buyerUserId])
+  @@index([assignedUserId])
+  @@index([status])
+}
+
+model InquiryStyle {
+  id                    String   @id @default(cuid())
+  inquiryId             String
+  buyerStyleCode        String
+  productName           String
+  productCategory       String?
+  garmentDescription    String?
+  fabricComposition     String?
+  fabricType            String?
+  gsm                   Int?
+  color                 String?
+  colorReferences       String?
+  sizeRange             String?
+  quantity              Int      @default(0)
+  targetPrice           Float?
+  requestedMoq          Int?
+  sizeBreakdown         Json?
+  colorBreakdown        Json?
+  packagingRequirements String?
+  labelRequirements     String?
+  specialInstructions   String?
+  technicalSpecs        Json?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  inquiry Inquiry @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+
+  @@index([inquiryId])
+}
+
+model InquiryAttachment {
+  id               String   @id @default(cuid())
+  inquiryId        String
+  fileName         String
+  fileType         String
+  fileSize         Int
+  r2Key            String
+  uploadedByUserId String
+  visibility       String   @default("BUYER_VISIBLE") // "INTERNAL" | "BUYER_VISIBLE"
+  createdAt        DateTime @default(now())
+
+  inquiry Inquiry @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+
+  @@index([inquiryId])
+}
+
+model InquiryComment {
+  id           String   @id @default(cuid())
+  inquiryId    String
+  authorUserId String
+  authorName   String
+  authorRole   String   // "BUYER" | "OWNER" | "PRODUCTION_DEPARTMENT" | "MARKETING_DEPARTMENT"
+  message      String
+  isInternal   Boolean  @default(false) // true = factory internal note (hidden from buyer)
+  createdAt    DateTime @default(now())
+
+  inquiry Inquiry @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+
+  @@index([inquiryId])
+}
+
+model InquiryApprovalSnapshot {
+  id                    String   @id @default(cuid())
+  inquiryId             String
+  quotationId           String
+  quotationNumber       String
+  quotationVersion      Int
+  approvedPrice         Float
+  currency              String   @default("USD")
+  approvedQuantities    Json?
+  approvedDeliveryTerms String?
+  approvedDocuments     Json?
+  ownerNotes            String?
+  approvedByUserId      String
+  approvedByName        String
+  approvedAt            DateTime @default(now())
+
+  inquiry Inquiry @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+
+  @@index([inquiryId])
+}
+
+model InquiryActivityEvent {
+  id          String   @id @default(cuid())
+  inquiryId   String
+  action      String   // e.g. "INQUIRY_CREATED", "SUBMITTED", "ASSIGNED", "COSTING_LINKED", "QUOTATION_LINKED", "SUBMITTED_FOR_APPROVAL", "CHANGES_REQUESTED", "APPROVED", "BUYER_ACCEPTED", "BUYER_CHANGE_REQUESTED"
+  actorUserId String?
+  actorName   String?
+  actorRole   String?
+  details     Json?
+  createdAt   DateTime @default(now())
+
+  inquiry Inquiry @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+
+  @@index([inquiryId])
+  @@index([createdAt])
 }
 
 model Quotation {

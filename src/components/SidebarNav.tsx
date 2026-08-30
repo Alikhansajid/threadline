@@ -13,12 +13,14 @@ import {
   Settings,
   Bell,
   CalendarCheck,
+  Inbox,
 } from "lucide-react";
 
 export default function SidebarNav({ role }: { role: string }) {
   const pathname = usePathname();
   const navItems = [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+    { href: "/dashboard/inquiries", label: "Buyer Inquiries", icon: Inbox, roles: ["OWNER", "MARKETING_DEPARTMENT", "PRODUCTION_DEPARTMENT"] },
     { href: "/dashboard/progress", label: "Garment Progress", icon: Activity, roles: ["OWNER", "PRODUCTION_DEPARTMENT", "MARKETING_DEPARTMENT"] },
     { href: "/dashboard/orders", label: "Orders", icon: ShoppingCart, roles: ["OWNER", "PRODUCTION_DEPARTMENT", "MARKETING_DEPARTMENT"] },
     { href: "/dashboard/merchandising", label: "Merchandising", icon: CalendarCheck, roles: ["OWNER", "MARKETING_DEPARTMENT"] },

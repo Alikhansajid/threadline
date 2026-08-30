@@ -9,6 +9,7 @@ const globalForPrisma = globalThis as unknown as {
 
 // Reset prisma instance when this module is reloaded by HMR
 globalForPrisma.prisma = undefined;
+// Trigger fresh client reload after schema update (2026-08-30)
 
 const pool =
   globalForPrisma.pool ??

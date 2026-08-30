@@ -295,6 +295,22 @@ export default function BuyerPortalClient({
             <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">
               Buyer Portal
             </span>
+
+            {/* Navigation Tabs */}
+            <nav className="flex items-center gap-1 bg-zinc-100/90 p-1 rounded-xl border border-zinc-200/80 ml-6 hidden md:flex">
+              <Link
+                href="/buyer-portal"
+                className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-white text-zinc-900 shadow-xs border border-zinc-200/70"
+              >
+                Orders & Production
+              </Link>
+              <Link
+                href="/buyer-portal/inquiries"
+                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-zinc-600 hover:text-zinc-950 transition-colors"
+              >
+                My Inquiries / RFQs
+              </Link>
+            </nav>
           </div>
 
           {/* User Profile Dropdown */}
