@@ -37,7 +37,11 @@ export default async function BillingPage(props: {
     trialDaysRemaining = Math.max(0, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
   }
 
-  const showSuccessBanner = isActive && successParam === "true";
+  if (successParam === "true") {
+    redirect("/dashboard/billing/success");
+  }
+
+  const showSuccessBanner = false;
   const showManage = isActive || isPastDue;
 
   async function handlePortal(formData: FormData) {
@@ -171,7 +175,7 @@ export default async function BillingPage(props: {
             </div>
 
             <div className="flex items-baseline gap-1 mb-1">
-              <span className="text-5xl font-extrabold text-slate-900 tracking-tight">$99</span>
+              <span className="text-5xl font-extrabold text-slate-900 tracking-tight">$199</span>
               <span className="text-base text-slate-500 font-medium">/month</span>
             </div>
             <p className="text-xs text-slate-400 mb-6">Billed monthly · Cancel anytime</p>
@@ -198,7 +202,7 @@ export default async function BillingPage(props: {
                   await createCheckoutSession("monthly");
                 }}>
                   <button className="w-full py-2.5 px-4 rounded-xl font-bold text-white bg-slate-800 hover:bg-slate-900 active:scale-[0.98] transition-all shadow-sm text-sm">
-                    Subscribe — $99/mo
+                    Subscribe — $199/mo
                   </button>
                 </form>
               )}
@@ -220,7 +224,7 @@ export default async function BillingPage(props: {
                   await createCheckoutSession("monthly");
                 }}>
                   <button className="w-full py-2.5 px-4 rounded-xl font-bold text-white bg-slate-800 hover:bg-slate-900 active:scale-[0.98] transition-all shadow-sm text-sm">
-                    Reactivate — $99/mo
+                    Reactivate — $199/mo
                   </button>
                 </form>
               )}
@@ -230,7 +234,7 @@ export default async function BillingPage(props: {
 
         <div className="bg-white rounded-2xl border-2 border-blue-600 shadow-lg overflow-hidden flex flex-col relative">
           <div className="absolute top-0 right-0 bg-blue-600 text-white text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-bl-xl">
-            Save $189/yr
+            Save 10% ($239/yr)
           </div>
 
           <div className="p-6 flex-1 flex flex-col">
@@ -246,11 +250,11 @@ export default async function BillingPage(props: {
             </div>
 
             <div className="flex items-baseline gap-1 mb-1">
-              <span className="text-5xl font-extrabold text-slate-900 tracking-tight">$999</span>
+              <span className="text-5xl font-extrabold text-slate-900 tracking-tight">$2,149</span>
               <span className="text-base text-slate-500 font-medium">/year</span>
             </div>
             <p className="text-xs text-slate-400 mb-6">
-              That&apos;s <span className="font-bold text-blue-600">$83.25/mo</span> — 2 months free
+              That&apos;s <span className="font-bold text-blue-600">$179.08/mo</span> — 10% annual discount applied
             </p>
 
             <ul className="space-y-2.5 flex-1">
@@ -277,7 +281,7 @@ export default async function BillingPage(props: {
                   await createCheckoutSession("yearly");
                 }}>
                   <button className="w-full py-2.5 px-4 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] transition-all shadow-md text-sm font-bold">
-                    Subscribe — $999/yr
+                    Subscribe — $2,149/yr
                   </button>
                 </form>
               )}
@@ -299,7 +303,7 @@ export default async function BillingPage(props: {
                   await createCheckoutSession("yearly");
                 }}>
                   <button className="w-full py-2.5 px-4 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] transition-all shadow-md text-sm font-bold">
-                    Reactivate — $999/yr
+                    Reactivate — $2,149/yr
                   </button>
                 </form>
               )}

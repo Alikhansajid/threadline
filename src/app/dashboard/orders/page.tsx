@@ -10,14 +10,24 @@ import {
   CheckCircle2,
   Eye,
   RefreshCw,
+  Check,
+  ArrowRight,
 } from "lucide-react";
 import { relativeTime } from "@/lib/relativeTime";
 import { getOrgContextWithRole } from "@/lib/auth-helpers";
+import { OrdersTableClient } from "@/components/OrdersTableClient";
 
-export default async function OrdersPage() {
+export default async function OrdersPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ tab?: string }>;
+}) {
   const session = await auth();
   if (!session?.user?.id) redirect("/sign-in");
   if (!session.user.organizationId) redirect("/onboarding");
+
+  const resolvedParams = searchParams ? await searchParams : {};
+  const currentTab = resolvedParams?.tab || "all";
 
   const { organization, role } = await getOrgContextWithRole();
 
@@ -25,8 +35,14 @@ export default async function OrdersPage() {
     prisma.order.findMany({
       where: { organizationId: organization.id },
       include: {
+        stages: { orderBy: { sequence: "asc" } },
         lineItems: {
-          include: { stageProgress: { include: { orderStage: true } } },
+          include: {
+            stageProgress: {
+              include: { orderStage: true, loggedBy: true },
+              orderBy: { loggedAt: "desc" },
+            },
+          },
         },
       },
       orderBy: { createdAt: "desc" },
@@ -43,24 +59,134 @@ export default async function OrdersPage() {
 
   const rulesMap = new Map(visibilityRules.map((r: any) => [r.orderId, r]));
 
-  const isOrderShipped = (order: any) => {
-    if (!order.lineItems || order.lineItems.length === 0) return false;
-    for (const item of order.lineItems) {
-      let shippedQty = 0;
-      for (const log of item.stageProgress) {
-        if (log.orderStage?.isFinal) shippedQty += log.quantity;
-      }
-      if (shippedQty < item.totalQty) return false;
+  const getOrderFulfillmentInfo = (order: any) => {
+    if (!order.lineItems || order.lineItems.length === 0) {
+      return {
+        isCompleted: false,
+        startedOn: new Date(order.createdAt),
+        completedOn: null,
+        leadTimeDays: null,
+        isOnTime: true,
+        daysDiff: 0,
+        totalQty: 0,
+        shippedQty: 0,
+        completedBy: null,
+      };
     }
-    return true;
+
+    const shippedStageIds = new Set(
+      order.stages
+        .filter((s: any) => s.isFinal || s.name?.toUpperCase() === "SHIPPED")
+        .map((s: any) => s.id)
+    );
+
+    let allCompleted = true;
+    let latestLogDate: Date | null = null;
+    let completedByUser: string | null = null;
+    let totalQty = 0;
+    let shippedQty = 0;
+
+    for (const item of order.lineItems) {
+      totalQty += item.totalQty;
+      let itemShipped = 0;
+      for (const log of item.stageProgress || []) {
+        if (shippedStageIds.has(log.orderStageId)) {
+          itemShipped += log.quantity;
+          const logDate = new Date(log.loggedAt || log.createdAt);
+          if (!latestLogDate || logDate > latestLogDate) {
+            latestLogDate = logDate;
+            if (log.loggedBy) {
+              completedByUser = `${log.loggedBy.firstName || ""} ${log.loggedBy.lastName || ""}`.trim() || log.loggedBy.email;
+            }
+          }
+        }
+      }
+      shippedQty += itemShipped;
+      if (itemShipped < item.totalQty) {
+        allCompleted = false;
+      }
+    }
+
+    const isCompleted = allCompleted && totalQty > 0;
+    const startedOn = new Date(order.createdAt);
+    const completedOn = isCompleted ? (latestLogDate || new Date(order.updatedAt)) : null;
+
+    let leadTimeDays: number | null = null;
+    let isOnTime = true;
+    let daysDiff = 0;
+
+    if (isCompleted && completedOn) {
+      const diffMs = completedOn.getTime() - startedOn.getTime();
+      leadTimeDays = Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+
+      const deadlineTime = new Date(order.deadline).getTime();
+      const completionTime = completedOn.getTime();
+      const deadlineDiffDays = Math.round((completionTime - deadlineTime) / (1000 * 60 * 60 * 24));
+
+      if (deadlineDiffDays > 0) {
+        isOnTime = false;
+        daysDiff = deadlineDiffDays;
+      } else {
+        isOnTime = true;
+        daysDiff = Math.abs(deadlineDiffDays);
+      }
+    }
+
+    return {
+      isCompleted,
+      startedOn,
+      completedOn,
+      leadTimeDays,
+      isOnTime,
+      daysDiff,
+      totalQty,
+      shippedQty,
+      completedBy: completedByUser,
+    };
   };
 
-  const activeOrders = orders.filter((o) => !isOrderShipped(o));
-  const activeCount = activeOrders.length;
-  const overdueCount = activeOrders.filter(
-    (o) => new Date(o.deadline) < new Date()
+  const ordersWithInfo = orders.map((o) => ({
+    ...o,
+    fulfillment: getOrderFulfillmentInfo(o),
+  }));
+
+  const serializedPipelineOrders = ordersWithInfo.map((order) => {
+    const rule = rulesMap.get(order.id);
+    const showBuyer = role === "OWNER" || (rule ? rule.showBuyerName : true);
+    const showDeadline = role === "OWNER" || (rule ? rule.showDeadline : true);
+    const displayBuyer = showBuyer ? order.buyerName : "Confidential";
+    const f = order.fulfillment;
+    const styles = order.lineItems.map((li: any) => li.styleName).filter(Boolean).join(", ");
+
+    return {
+      id: order.id,
+      poNumber: order.poNumber || null,
+      buyerName: order.buyerName,
+      displayBuyer,
+      deadline: order.deadline.toISOString(),
+      createdAt: order.createdAt.toISOString(),
+      updatedAt: order.updatedAt.toISOString(),
+      buyerViewCount: order.buyerViewCount || 0,
+      showBuyer,
+      showDeadline,
+      styles: styles || "Garments",
+      totalQty: f.totalQty,
+      shippedQty: f.shippedQty,
+      isCompleted: f.isCompleted,
+      startedOn: f.startedOn.toISOString(),
+      completedOn: f.completedOn ? f.completedOn.toISOString() : null,
+      leadTimeDays: f.leadTimeDays,
+      isOnTime: f.isOnTime,
+      daysDiff: f.daysDiff,
+      completedBy: f.completedBy,
+    };
+  });
+
+  const activeCount = ordersWithInfo.filter((o) => !o.fulfillment.isCompleted).length;
+  const overdueCount = ordersWithInfo.filter(
+    (o) => !o.fulfillment.isCompleted && new Date(o.deadline) < new Date()
   ).length;
-  const shippedCount = orders.filter(isOrderShipped).length;
+  const shippedCount = ordersWithInfo.filter((o) => o.fulfillment.isCompleted).length;
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto w-full">
@@ -69,7 +195,7 @@ export default async function OrdersPage() {
         <div>
           <h2 className="text-3xl font-bold text-slate-900 tracking-tight">Order Pipeline</h2>
           <p className="text-slate-600 mt-1">
-            Manage active production cycles and track buyer fulfillment.
+            Manage active production cycles, track fulfillment, and search order milestones.
           </p>
         </div>
         <Link
@@ -81,217 +207,11 @@ export default async function OrdersPage() {
         </Link>
       </div>
 
-      {/* Orders Table Container */}
-      {orders.length === 0 ? (
-        <div className="bg-white border border-slate-200 p-12 rounded-2xl flex flex-col items-center justify-center text-center shadow-sm">
-          <div className="h-16 w-16 rounded-full bg-blue-50 flex items-center justify-center text-blue-600 text-2xl mb-6">
-            <Package className="h-7 w-7" />
-          </div>
-          <h2 className="text-xl font-bold text-slate-900 mb-2">No orders yet</h2>
-          <p className="text-slate-500 max-w-sm mb-6">
-            Create your first order to start tracking your production pipeline in real-time.
-          </p>
-          <Link
-            href="/dashboard/orders/new"
-            className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 transition-all shadow-sm"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Create First Order</span>
-          </Link>
-        </div>
-      ) : (
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-          {/* Desktop Table View */}
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-left border-collapse text-sm">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200">
-                  <th className="px-6 py-5 font-semibold text-slate-500 uppercase tracking-wider text-xs">Buyer</th>
-                  <th className="px-6 py-5 font-semibold text-slate-500 uppercase tracking-wider text-xs">Style / Product</th>
-                  <th className="px-6 py-5 font-semibold text-slate-500 uppercase tracking-wider text-xs">Total Qty</th>
-                  <th className="px-6 py-5 font-semibold text-slate-500 uppercase tracking-wider text-xs">Completion</th>
-                  <th className="px-6 py-5 font-semibold text-slate-500 uppercase tracking-wider text-xs">Deadline</th>
-                  <th className="px-6 py-5 font-semibold text-slate-500 uppercase tracking-wider text-xs">Last Updated</th>
-                  <th className="px-6 py-5 font-semibold text-slate-500 uppercase tracking-wider text-xs text-right">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {orders.map((order) => {
-                  let totalOrderQty = 0;
-                  let totalShippedQty = 0;
-                  for (const item of order.lineItems) {
-                    totalOrderQty += item.totalQty;
-                    for (const log of item.stageProgress) {
-                      if (log.orderStage?.isFinal) {
-                        totalShippedQty += log.quantity;
-                      }
-                    }
-                  }
-
-                  const isShipped = isOrderShipped(order);
-                  const isOverdue = !isShipped && new Date(order.deadline) < new Date();
-                  const pct = totalOrderQty > 0 ? Math.round((totalShippedQty / totalOrderQty) * 100) : 0;
-                  const styleNames = order.lineItems.map((li) => li.styleName).join(", ");
-
-                  const rule = rulesMap.get(order.id);
-                  const showBuyer = role === "OWNER" || (rule ? rule.showBuyerName : true);
-                  const showDeadline = role === "OWNER" || (rule ? rule.showDeadline : true);
-                  const displayBuyer = showBuyer ? order.buyerName : "Confidential";
-
-                  return (
-                    <tr
-                      key={order.id}
-                      className="hover:bg-slate-50 transition-colors group cursor-pointer"
-                    >
-                      <td className="px-6 py-6">
-                        <Link href={`/dashboard/orders/${order.id}`} className="block">
-                          <div className="font-bold text-slate-900">{displayBuyer}</div>
-                          {order.buyerViewCount > 0 && showBuyer && (
-                            <div className="flex items-center gap-1 mt-1 text-[10px] text-emerald-600 font-mono">
-                              <Eye className="h-3 w-3" />
-                              <span>{order.buyerViewCount} buyer view{order.buyerViewCount !== 1 ? 's' : ''}</span>
-                            </div>
-                          )}
-                        </Link>
-                      </td>
-                      <td className="px-6 py-6 text-slate-600">
-                        <Link href={`/dashboard/orders/${order.id}`} className="block truncate max-w-[200px]" title={styleNames}>
-                          {styleNames || "No styles"}
-                        </Link>
-                      </td>
-                      <td className="px-6 py-6 font-bold text-slate-900">
-                        <Link href={`/dashboard/orders/${order.id}`} className="block">
-                          {totalOrderQty.toLocaleString()} <span className="text-slate-500 font-normal text-xs">units</span>
-                        </Link>
-                      </td>
-                      <td className="px-6 py-6">
-                        <Link href={`/dashboard/orders/${order.id}`} className="block max-w-[200px]">
-                          <div className="flex items-center gap-3">
-                            <div className="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
-                              <div
-                                className={`h-full rounded-full ${
-                                  isShipped
-                                    ? "bg-emerald-500"
-                                    : isOverdue
-                                    ? "bg-red-500"
-                                    : "bg-blue-500"
-                                }`}
-                                style={{ width: `${pct}%` }}
-                              ></div>
-                            </div>
-                            <span className={`text-xs font-semibold ${
-                              isShipped
-                                ? "text-emerald-600"
-                                : isOverdue
-                                ? "text-red-600"
-                                : "text-blue-600"
-                            }`}>
-                              {pct}%
-                            </span>
-                          </div>
-                        </Link>
-                      </td>
-                      <td className="px-6 py-6">
-                        <Link href={`/dashboard/orders/${order.id}`} className="block">
-                          <span className={`flex items-center space-x-1.5 ${isOverdue && showDeadline ? "text-red-600 font-semibold" : "text-slate-600"}`}>
-                            {isOverdue && showDeadline && <AlertTriangle className="h-3.5 w-3.5" />}
-                            <span>
-                              {showDeadline
-                                ? new Date(order.deadline).toLocaleDateString("en-US", {
-                                    month: "short",
-                                    day: "numeric",
-                                    year: "numeric",
-                                  })
-                                : "—"}
-                            </span>
-                          </span>
-                        </Link>
-                      </td>
-                      <td className="px-6 py-6">
-                        <Link href={`/dashboard/orders/${order.id}`} className="block">
-                          <span className="flex items-center gap-1.5 text-xs text-slate-500">
-                            <RefreshCw className="h-3 w-3 text-emerald-500" />
-                            {relativeTime(order.updatedAt)}
-                          </span>
-                        </Link>
-                      </td>
-                      <td className="px-6 py-6 text-right">
-                        <Link href={`/dashboard/orders/${order.id}`} className="inline-block">
-                          <span className={`px-3 py-1 rounded-full text-xs font-semibold border ${
-                            isShipped
-                              ? "bg-emerald-50 text-emerald-600 border-emerald-100"
-                              : isOverdue
-                              ? "bg-red-50 text-red-600 border-red-100"
-                              : "bg-blue-50 text-blue-600 border-blue-100"
-                          }`}>
-                            {isShipped ? "Shipped" : isOverdue ? "Overdue" : "In Progress"}
-                          </span>
-                        </Link>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Mobile Card View */}
-          <div className="block md:hidden divide-y divide-slate-100">
-            {orders.map((order) => {
-              const isShipped = isOrderShipped(order);
-              const isOverdue = !isShipped && new Date(order.deadline) < new Date();
-              const styleNames = order.lineItems.map((li) => li.styleName).join(", ");
-              const rule = rulesMap.get(order.id);
-              const showBuyer = role === "OWNER" || (rule ? rule.showBuyerName : true);
-              const showDeadline = role === "OWNER" || (rule ? rule.showDeadline : true);
-              const displayBuyer = showBuyer ? order.buyerName : "Confidential";
-
-              return (
-                <Link
-                  key={order.id}
-                  href={`/dashboard/orders/${order.id}`}
-                  className="block p-4 hover:bg-slate-50 active:bg-slate-100 transition-colors"
-                >
-                  <div className="flex justify-between items-start mb-2">
-                    <div>
-                      <h4 className="font-bold text-slate-900 text-base">{displayBuyer}</h4>
-                      <p className="text-xs text-slate-500 font-semibold mt-0.5">
-                        PO: {order.poNumber || "N/A"}
-                      </p>
-                    </div>
-                    <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase border ${
-                      isShipped
-                        ? "bg-emerald-50 text-emerald-600 border-emerald-100"
-                        : isOverdue
-                        ? "bg-red-50 text-red-600 border-red-100"
-                        : "bg-blue-50 text-blue-600 border-blue-100"
-                    }`}>
-                      {isShipped ? "Shipped" : isOverdue ? "Overdue" : "In Progress"}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-600 line-clamp-1 mb-2">
-                    {styleNames || "No styles"}
-                  </p>
-                  <div className="flex justify-between items-center text-xs text-slate-500 pt-2 border-t border-slate-100/50">
-                    <span className="flex items-center gap-1">
-                      <Clock className="h-3 w-3" />
-                      <span>
-                        Deadline: {showDeadline
-                          ? new Date(order.deadline).toLocaleDateString("en-US", {
-                              month: "short",
-                              day: "numeric",
-                              year: "numeric",
-                            })
-                          : "—"}
-                      </span>
-                    </span>
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      {/* Orders Table Client (with debounced search, tabs, & Started/Completed info) */}
+      <OrdersTableClient
+        orders={serializedPipelineOrders}
+        initialTab={currentTab}
+      />
 
       {/* Bottom Metrics Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">

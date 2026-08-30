@@ -698,9 +698,12 @@ export default function LandingPage() {
 
                 <div className="mb-8">
                   <div className="flex items-baseline gap-1">
-                    <span className="text-5xl font-bold text-white">$99</span>
+                    <span className="text-5xl font-bold text-white">$199</span>
                     <span className="text-zinc-500 text-sm">/month</span>
                   </div>
+                  <p className="text-xs text-emerald-400 font-mono mt-1.5">
+                    or $2,149/year (10% annual savings)
+                  </p>
                 </div>
 
                 <ul className="space-y-3 mb-8">

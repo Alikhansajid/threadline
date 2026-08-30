@@ -8,10 +8,15 @@ import {
   AlertTriangle,
   ArrowRight,
   Sparkles,
+  CheckCircle2,
+  Check,
+  Calendar,
 } from "lucide-react";
 import { LogProgressButton } from "@/components/LogProgressButton";
 import { getStageDistribution } from "@/app/actions/progress";
 import { getOrgContextWithRole } from "@/lib/auth-helpers";
+import { relativeTime } from "@/lib/relativeTime";
+import { CompletedOrdersSection } from "@/components/CompletedOrdersSection";
 
 export default async function DashboardPage() {
   const session = await auth();
@@ -34,7 +39,12 @@ export default async function DashboardPage() {
           },
           lineItems: {
             where: { deletedAt: null },
-            include: { stageProgress: true },
+            include: {
+              stageProgress: {
+                include: { loggedBy: true },
+                orderBy: { loggedAt: "desc" },
+              },
+            },
           },
         },
       },
@@ -47,28 +57,105 @@ export default async function DashboardPage() {
 
   if (!organization) redirect("/onboarding");
 
-  const isOrderShipped = (order: any) => {
-    if (!order.lineItems || order.lineItems.length === 0) return false;
+  // Calculate comprehensive fulfillment telemetry per order
+  const getOrderFulfillmentInfo = (order: any) => {
+    if (!order.lineItems || order.lineItems.length === 0) {
+      return {
+        isCompleted: false,
+        startedOn: new Date(order.createdAt),
+        completedOn: null,
+        leadTimeDays: null,
+        isOnTime: true,
+        daysDiff: 0,
+        totalQty: 0,
+        shippedQty: 0,
+        completedBy: null,
+      };
+    }
+
     const shippedStageIds = new Set(
       order.stages
-        .filter((s: any) => s.isFinal || s.name === "SHIPPED")
+        .filter((s: any) => s.isFinal || s.name?.toUpperCase() === "SHIPPED")
         .map((s: any) => s.id)
     );
 
+    let allCompleted = true;
+    let latestLogDate: Date | null = null;
+    let completedByUser: string | null = null;
+    let totalQty = 0;
+    let shippedQty = 0;
+
     for (const item of order.lineItems) {
-      let shippedQty = 0;
-      for (const log of item.stageProgress) {
+      totalQty += item.totalQty;
+      let itemShipped = 0;
+      for (const log of item.stageProgress || []) {
         if (shippedStageIds.has(log.orderStageId)) {
-          shippedQty += log.quantity;
+          itemShipped += log.quantity;
+          const logDate = new Date(log.loggedAt || log.createdAt);
+          if (!latestLogDate || logDate > latestLogDate) {
+            latestLogDate = logDate;
+            if (log.loggedBy) {
+              completedByUser = `${log.loggedBy.firstName || ""} ${log.loggedBy.lastName || ""}`.trim() || log.loggedBy.email;
+            }
+          }
         }
       }
-      if (shippedQty < item.totalQty) return false;
+      shippedQty += itemShipped;
+      if (itemShipped < item.totalQty) {
+        allCompleted = false;
+      }
     }
-    return true;
+
+    const isCompleted = allCompleted && totalQty > 0;
+    const startedOn = new Date(order.createdAt);
+    const completedOn = isCompleted ? (latestLogDate || new Date(order.updatedAt)) : null;
+
+    let leadTimeDays: number | null = null;
+    let isOnTime = true;
+    let daysDiff = 0;
+
+    if (isCompleted && completedOn) {
+      const diffMs = completedOn.getTime() - startedOn.getTime();
+      leadTimeDays = Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+
+      const deadlineTime = new Date(order.deadline).getTime();
+      const completionTime = completedOn.getTime();
+      const deadlineDiffDays = Math.round((completionTime - deadlineTime) / (1000 * 60 * 60 * 24));
+
+      if (deadlineDiffDays > 0) {
+        isOnTime = false;
+        daysDiff = deadlineDiffDays;
+      } else {
+        isOnTime = true;
+        daysDiff = Math.abs(deadlineDiffDays);
+      }
+    }
+
+    return {
+      isCompleted,
+      startedOn,
+      completedOn,
+      leadTimeDays,
+      isOnTime,
+      daysDiff,
+      totalQty,
+      shippedQty,
+      completedBy: completedByUser,
+    };
   };
 
-  const activeOrders = organization.orders.filter((o) => !isOrderShipped(o));
+  const ordersWithInfo = organization.orders.map((o) => ({
+    ...o,
+    fulfillment: getOrderFulfillmentInfo(o),
+  }));
+
+  const activeOrders = ordersWithInfo.filter((o) => !o.fulfillment.isCompleted);
+  const completedOrders = ordersWithInfo
+    .filter((o) => o.fulfillment.isCompleted)
+    .sort((a, b) => (b.fulfillment.completedOn?.getTime() || 0) - (a.fulfillment.completedOn?.getTime() || 0));
+
   const activeOrdersCount = activeOrders.length;
+  const completedOrdersCount = completedOrders.length;
   const totalOrders = organization.orders.length;
 
   const overdueOrders = activeOrders.filter(
@@ -109,6 +196,34 @@ export default async function DashboardPage() {
     .sort((a, b) => new Date(a.deadline).getTime() - new Date(b.deadline).getTime())
     .slice(0, 5);
 
+  const serializedCompletedOrders = completedOrders.map((order) => {
+    const rule = rulesMap.get(order.id);
+    const showBuyer = role === "OWNER" || (rule ? rule.showBuyerName : true);
+    const displayBuyer = showBuyer ? order.buyerName : "Confidential";
+    const f = order.fulfillment;
+    const styles = order.lineItems.map((li: any) => li.styleName).filter(Boolean).join(", ");
+
+    return {
+      id: order.id,
+      poNumber: order.poNumber || null,
+      buyerName: order.buyerName,
+      displayBuyer,
+      incoterms: order.incoterms || null,
+      portOfLoading: order.portOfLoading || null,
+      paymentTerms: order.paymentTerms || null,
+      deadline: order.deadline.toISOString(),
+      createdAt: order.createdAt.toISOString(),
+      styles: styles || "Garments",
+      totalQty: f.totalQty,
+      startedOn: f.startedOn.toISOString(),
+      completedOn: f.completedOn ? f.completedOn.toISOString() : null,
+      leadTimeDays: f.leadTimeDays || 0,
+      isOnTime: f.isOnTime,
+      daysDiff: f.daysDiff,
+      completedBy: f.completedBy || null,
+    };
+  });
+
   return (
     <div className="space-y-8 max-w-7xl mx-auto w-full font-sans">
       {/* Page Header */}
@@ -143,7 +258,7 @@ export default async function DashboardPage() {
       </div>
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         {/* Active Orders */}
         <div className="bg-white border border-[#D4E4C1] rounded-xl p-5 shadow-xs">
           <div className="flex justify-between items-start mb-3">
@@ -156,6 +271,20 @@ export default async function DashboardPage() {
           </div>
           <h3 className="text-xs font-mono text-zinc-500 uppercase tracking-wider mb-1">Active Orders</h3>
           <p className="text-2xl md:text-3xl font-bold font-mono text-zinc-900">{activeOrdersCount}</p>
+        </div>
+
+        {/* Completed Orders */}
+        <div className="bg-white border border-[#D4E4C1] rounded-xl p-5 shadow-xs">
+          <div className="flex justify-between items-start mb-3">
+            <div className="p-2 bg-emerald-50 text-emerald-600 rounded-lg border border-emerald-100">
+              <CheckCircle2 className="h-4 w-4" />
+            </div>
+            <span className="bg-emerald-50 text-emerald-700 text-xs px-2 py-0.5 rounded font-mono font-bold border border-emerald-200">
+              SHIPPED
+            </span>
+          </div>
+          <h3 className="text-xs font-mono text-zinc-500 uppercase tracking-wider mb-1">Completed</h3>
+          <p className="text-2xl md:text-3xl font-bold font-mono text-zinc-900">{completedOrdersCount}</p>
         </div>
 
         {/* On-Time Delivery */}
@@ -319,6 +448,9 @@ export default async function DashboardPage() {
           </div>
         </div>
       </div>
+
+      {/* ─── COMPLETED & DISPATCHED ORDERS SECTION (SEARCHABLE & FILTERABLE WITH DEBOUNCING) ─── */}
+      <CompletedOrdersSection orders={serializedCompletedOrders} />
     </div>
   );
 }

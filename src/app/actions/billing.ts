@@ -28,7 +28,7 @@ export async function createCheckoutSession(plan: "monthly" | "yearly" = "monthl
       custom: { organization_id: organization.id },
     },
     productOptions: {
-      redirectUrl: `${origin}/dashboard/billing?success=true`,
+      redirectUrl: `${origin}/dashboard/billing/success?plan=${plan}`,
     },
   };
 

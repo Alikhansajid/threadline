@@ -340,3 +340,76 @@ export function teamInviteEmail(params: {
   return { subject, html: body };
 }
 
+// ─── Template 6 — Payment Success & Formalities Receipt ────────────────────────
+
+export function paymentReceiptEmail(params: {
+  userName: string;
+  factoryName: string;
+  planName: string;
+  amount: string;
+  period: string;
+  dashboardUrl: string;
+}): { subject: string; html: string } {
+  const { userName, factoryName, planName, amount, period, dashboardUrl } = params;
+
+  const subject = `Payment Confirmed: Threadline Pro Activated for ${factoryName}`;
+
+  const body = emailWrapper(`
+    ${header(factoryName)}
+    <tr>
+      <td style="background-color:#0d1635;padding:36px 36px 28px;">
+        <p style="margin:0 0 16px;font-size:15px;color:#d5c0d6;line-height:1.7;">Dear ${escapeHtml(userName)},</p>
+        <p style="margin:0 0 20px;font-size:15px;color:#d5c0d6;line-height:1.7;">
+          Thank you for your payment. Your subscription to <strong style="color:#ffffff;">${escapeHtml(planName)}</strong> (${escapeHtml(period)}) has been successfully processed and activated for <strong style="color:#ffffff;">${escapeHtml(factoryName)}</strong>.
+        </p>
+
+        <div style="background-color:#081027;border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:20px;margin:0 0 24px;">
+          <table width="100%" cellpadding="0" cellspacing="0" style="font-size:13px;color:#dbe1ff;line-height:1.8;">
+            <tr>
+              <td style="color:#7F89AC;">Plan:</td>
+              <td align="right"><strong>${escapeHtml(planName)}</strong></td>
+            </tr>
+            <tr>
+              <td style="color:#7F89AC;">Billing Cycle:</td>
+              <td align="right">${escapeHtml(period)}</td>
+            </tr>
+            <tr>
+              <td style="color:#7F89AC;">Amount Paid:</td>
+              <td align="right"><strong style="color:#10b981;font-size:15px;">${escapeHtml(amount)}</strong></td>
+            </tr>
+            <tr>
+              <td style="color:#7F89AC;">Status:</td>
+              <td align="right"><span style="background-color:#064e3b;color:#34d399;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:bold;">PAID &amp; VERIFIED</span></td>
+            </tr>
+            <tr>
+              <td style="color:#7F89AC;">Merchant:</td>
+              <td align="right">LemonSqueezy (Merchant of Record)</td>
+            </tr>
+          </table>
+        </div>
+
+        <p style="margin:0 0 12px;font-size:14px;color:#d5c0d6;line-height:1.7;">
+          All enterprise features and production formalities are now unlocked:
+        </p>
+        <ul style="margin:0 0 24px;padding-left:20px;font-size:13px;color:#dbe1ff;line-height:1.8;">
+          <li>✓ Unlimited active export orders &amp; line items</li>
+          <li>✓ Real-time buyer tracking portal links &amp; notifications</li>
+          <li>✓ Commercial Invoicing, BOM &amp; Costing engine</li>
+          <li>✓ Fabric inventory management &amp; automated stock alerts</li>
+          <li>✓ Full multi-role team permissions &amp; audit trail</li>
+        </ul>
+
+        ${ctaButton("Open Production Dashboard &rarr;", dashboardUrl)}
+
+        <p style="margin:24px 0 0;font-size:12px;color:#7F89AC;text-align:center;line-height:1.6;">
+          Your official tax invoice is available in your billing portal. You may cancel or manage your billing settings anytime from your dashboard.
+        </p>
+      </td>
+    </tr>
+    ${footer(factoryName)}
+  `);
+
+  return { subject, html: body };
+}
+
+
