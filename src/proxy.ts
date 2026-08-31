@@ -6,11 +6,12 @@ export default auth((request) => {
   const path = nextUrl.pathname;
   const isAuthenticated = !!session?.user;
 
-  // Ignore static assets, media files, and public sequence folder
+  // Ignore static assets, media files, uploads and public sequence folder
   if (
     path.startsWith("/sequence") ||
+    path.startsWith("/uploads") ||
     path.startsWith("/_next") ||
-    /\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|woff|woff2|ttf|eot)$/i.test(path)
+    /\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|woff|woff2|ttf|eot|pdf|xlsx|xls|doc|docx|csv)$/i.test(path)
   ) {
     return NextResponse.next();
   }

@@ -86,6 +86,14 @@ export default async function DashboardLayout({
 
   const subAccess = await getSubscriptionAccess(organization.id);
 
+  // Fetch count of new submitted inquiries for WhatsApp-style notification badge
+  const initialNewInquiryCount = await prisma.inquiry.count({
+    where: {
+      organizationId: organization.id,
+      status: "SUBMITTED",
+    },
+  });
+
   const firstName = dbUser?.firstName || session.user.firstName || "";
   const lastName = dbUser?.lastName || session.user.lastName || "";
   const userImage = dbUser?.imageUrl || session.user.image;
@@ -105,6 +113,7 @@ export default async function DashboardLayout({
       userImage={userImage}
       organizationLocation={organization.location}
       subAccess={subAccess}
+      initialNewInquiryCount={initialNewInquiryCount}
       signOutAction={handleSignOut}
     >
       {children}

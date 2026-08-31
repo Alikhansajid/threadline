@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { relativeTime } from "@/lib/relativeTime";
 import { recordBuyerView } from "@/app/actions/recordBuyerView";
+import { PortalToggle } from "@/components/PortalToggle";
 
 const FILTER_OPTIONS = [
   { id: "all", label: "All Statuses & Deadlines", icon: Filter, color: "text-zinc-500" },
@@ -63,6 +64,9 @@ interface Props {
   totalOrders: number;
   totalSuppliers: number;
   pendingOrders?: any[];
+  hasFactoryOrg?: boolean;
+  userRole?: string | null;
+  orgName?: string;
 }
 
 export default function BuyerPortalClient({
@@ -71,6 +75,9 @@ export default function BuyerPortalClient({
   totalOrders,
   totalSuppliers,
   pendingOrders = [],
+  hasFactoryOrg,
+  userRole,
+  orgName,
 }: Props) {
   const router = useRouter();
   const [pendingShares, setPendingShares] = useState<any[]>(pendingOrders);
@@ -313,8 +320,14 @@ export default function BuyerPortalClient({
             </nav>
           </div>
 
-          {/* User Profile Dropdown */}
+          {/* Portal Mode Toggle & User Profile Dropdown */}
           <div className="flex items-center gap-3 ml-auto relative" ref={profileDropdownRef}>
+            {hasFactoryOrg && (
+              <div className="hidden sm:block">
+                <PortalToggle role={userRole} />
+              </div>
+            )}
+
             <button
               onClick={() => setIsProfileOpen(!isProfileOpen)}
               className={`flex items-center gap-3 pl-2 pr-4 py-1.5 rounded-full border transition-all shadow-sm cursor-pointer ${
@@ -330,7 +343,9 @@ export default function BuyerPortalClient({
                 <p className="text-xs font-bold text-zinc-950 truncate">
                   {buyerProfile.firstName || buyerProfile.lastName ? `${buyerProfile.firstName} ${buyerProfile.lastName}`.trim() : buyerProfile.email}
                 </p>
-                <p className="text-[10px] text-emerald-700 font-semibold truncate uppercase tracking-wider">{buyerProfile.companyName}</p>
+                <p className="text-[10px] text-emerald-700 font-semibold truncate uppercase tracking-wider">
+                  {orgName || buyerProfile.companyName}
+                </p>
               </div>
               <ChevronDown className={`w-4 h-4 text-zinc-400 transition-transform duration-200 ${isProfileOpen ? "rotate-180 text-emerald-600" : ""}`} />
             </button>

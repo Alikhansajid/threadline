@@ -2,6 +2,7 @@ import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import NewInquiryClient from "./NewInquiryClient";
+import { getOrCreateBuyerContext } from "@/lib/buyer-context";
 
 export default async function NewInquiryPage({
   searchParams,
@@ -11,9 +12,10 @@ export default async function NewInquiryPage({
   const session = await auth();
   if (!session?.user?.id) redirect("/sign-in");
 
-  const buyerProfile = await prisma.buyerProfile.findUnique({
-    where: { userId: session.user.id },
-  });
+  const { buyerProfile, organization } = await getOrCreateBuyerContext(
+    session.user.id,
+    session.user.organizationId
+  );
 
   if (!buyerProfile || !buyerProfile.companyName) {
     redirect("/buyer/onboarding");
@@ -23,15 +25,30 @@ export default async function NewInquiryPage({
 
   // Available partner factories
   const email = session.user.email?.toLowerCase();
-  const linkedAccess = await prisma.orderBuyerAccess.findMany({
-    where: {
-      OR: [
-        { buyerUserId: session.user.id },
-        ...(email ? [{ buyerEmail: email }] : []),
-      ],
-    },
-    include: { organization: true },
-  });
+  const [linkedAccess, existingInquiries] = await Promise.all([
+    prisma.orderBuyerAccess.findMany({
+      where: {
+        OR: [
+          { buyerUserId: session.user.id },
+          ...(email ? [{ buyerEmail: email }] : []),
+        ],
+      },
+      include: { organization: true },
+    }),
+    prisma.inquiry.findMany({
+      where: {
+        OR: [
+          { buyerUserId: session.user.id },
+          ...(email ? [{ buyerEmail: email }] : []),
+        ],
+      },
+      select: {
+        organization: {
+          select: { id: true, name: true, location: true, productType: true },
+        },
+      },
+    }),
+  ]);
 
   const orgMap = new Map<string, { id: string; name: string; location: string; productType: string }>();
   for (const item of linkedAccess) {
@@ -45,9 +62,28 @@ export default async function NewInquiryPage({
     }
   }
 
-  // Fallback / all factories if buyer hasn't placed orders yet
+  for (const inq of existingInquiries) {
+    if (inq.organization) {
+      orgMap.set(inq.organization.id, {
+        id: inq.organization.id,
+        name: inq.organization.name,
+        location: inq.organization.location || "Export Factory",
+        productType: inq.organization.productType || "Apparel & Garments",
+      });
+    }
+  }
+
+  // Strictly prevent self-selection: if user belongs to an organization, delete it from partner map
+  if (session.user.organizationId) {
+    orgMap.delete(session.user.organizationId);
+  }
+
+  // Fallback / all factories if buyer hasn't placed orders or sent inquiries yet
   if (orgMap.size === 0) {
     const allOrgs = await prisma.organization.findMany({
+      where: session.user.organizationId
+        ? { id: { not: session.user.organizationId } }
+        : undefined,
       select: { id: true, name: true, location: true, productType: true },
       take: 20,
     });
@@ -86,6 +122,9 @@ export default async function NewInquiryPage({
         email: buyerProfile.email,
         country: buyerProfile.country || "",
       }}
+      hasFactoryOrg={!!session.user.organizationId}
+      userRole={session.user.role}
+      orgName={organization?.name}
     />
   );
 }

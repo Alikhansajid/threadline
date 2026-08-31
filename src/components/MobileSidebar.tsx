@@ -7,7 +7,13 @@ import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import SidebarNav from "@/components/SidebarNav";
 
-export function MobileSidebar({ role }: { role: string }) {
+export function MobileSidebar({
+  role,
+  initialNewInquiryCount,
+}: {
+  role: string;
+  initialNewInquiryCount?: number;
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const pathname = usePathname();
 
@@ -75,7 +81,7 @@ export function MobileSidebar({ role }: { role: string }) {
           </button>
         </div>
         <div className="p-6 overflow-y-auto h-[calc(100vh-4rem)]">
-          <SidebarNav role={role} />
+          <SidebarNav role={role} initialNewInquiryCount={initialNewInquiryCount} />
         </div>
       </div>
     </div>

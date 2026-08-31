@@ -3,13 +3,13 @@
 import { useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 
-export function PortalToggle({ role }: { role?: string }) {
+export function PortalToggle({ role }: { role?: string | null }) {
   const router = useRouter();
   const pathname = usePathname();
   const [mounted, setMounted] = useState(false);
 
   // Derive mode from current pathname first, fallback to state
-  const isBuyerPath = pathname.startsWith("/dashboard/buyer-mode");
+  const isBuyerPath = pathname.startsWith("/buyer-portal") || pathname.startsWith("/dashboard/buyer-mode");
   const [mode, setMode] = useState<"factory" | "buyer">(isBuyerPath ? "buyer" : "factory");
 
   useEffect(() => {
@@ -23,7 +23,7 @@ export function PortalToggle({ role }: { role?: string }) {
     }
   }, [isBuyerPath]);
 
-  // Only OWNER can see this toggle
+  // Only OWNER can see this toggle (unless role is not provided, in which case it is rendered in buyer portal if user is factory owner)
   if (role && role !== "OWNER") {
     return null;
   }
@@ -33,7 +33,7 @@ export function PortalToggle({ role }: { role?: string }) {
     setMode(newMode);
     localStorage.setItem("portalMode", newMode);
     if (newMode === "buyer") {
-      router.push("/dashboard/buyer-mode");
+      router.push("/buyer-portal");
     } else {
       router.push("/dashboard");
     }

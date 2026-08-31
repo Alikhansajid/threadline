@@ -2,14 +2,16 @@ import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import BuyerInquiriesClient from "./BuyerInquiriesClient";
+import { getOrCreateBuyerContext } from "@/lib/buyer-context";
 
 export default async function BuyerInquiriesPage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/sign-in");
 
-  const buyerProfile = await prisma.buyerProfile.findUnique({
-    where: { userId: session.user.id },
-  });
+  const { buyerProfile, organization } = await getOrCreateBuyerContext(
+    session.user.id,
+    session.user.organizationId
+  );
 
   if (!buyerProfile || !buyerProfile.companyName) {
     redirect("/buyer/onboarding");
@@ -51,6 +53,9 @@ export default async function BuyerInquiriesPage() {
         firstName: buyerProfile.firstName || "",
         lastName: buyerProfile.lastName || "",
       }}
+      hasFactoryOrg={!!session.user.organizationId}
+      userRole={session.user.role}
+      orgName={organization?.name}
     />
   );
 }

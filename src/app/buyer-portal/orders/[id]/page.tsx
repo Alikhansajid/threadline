@@ -2,6 +2,7 @@ import { auth } from "@/auth";
 import { redirect, notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
+import { PortalToggle } from "@/components/PortalToggle";
 import {
   ArrowLeft,
   Building2,
@@ -135,7 +136,12 @@ export default async function BuyerOrderDetailPage({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
+            {session.user.organizationId && (
+              <div className="hidden sm:block">
+                <PortalToggle role={session.user.role} />
+              </div>
+            )}
             <span className="font-mono text-xs font-bold text-zinc-500">
               PO #{order.poNumber || "N/A"}
             </span>

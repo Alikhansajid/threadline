@@ -29,7 +29,95 @@ const VALID_TRANSITIONS: Record<InquiryStatus, InquiryStatus[]> = {
   EXPIRED: ["CLOSED"],
 };
 
-export type ActionResponse<T = any> = { success: true; data: T } | { error: string };
+export type ActionResponse<T = any> = {
+  success?: boolean;
+  data?: T;
+  error?: string;
+};
+
+// -------------------------------------------------------------
+// FACTORY LOOKUP BY OWNER EMAIL
+// -------------------------------------------------------------
+
+export async function lookupFactoryByOwnerEmail(ownerEmail: string): Promise<
+  ActionResponse<{
+    id: string;
+    name: string;
+    location: string;
+    productType: string;
+    ownerName: string;
+    ownerEmail: string;
+  }>
+> {
+  const session = await auth();
+  if (!session?.user?.id) {
+    return { error: "Unauthorized" };
+  }
+
+  const normalized = (ownerEmail || "").trim().toLowerCase();
+  if (!normalized || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
+    return { error: "Please provide a valid email address." };
+  }
+
+  try {
+    const membership = await prisma.orgMembership.findFirst({
+      where: {
+        user: {
+          email: {
+            equals: normalized,
+            mode: "insensitive",
+          },
+        },
+        role: OrgRole.OWNER,
+        deletedAt: null,
+      },
+      include: {
+        organization: true,
+        user: {
+          select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true,
+          },
+        },
+      },
+    });
+
+    if (!membership || !membership.organization) {
+      return {
+        error: "This factory does not exist on our systems. Please verify the owner's email.",
+      };
+    }
+
+    // Prevent selecting own organization
+    if (session.user.organizationId && membership.organizationId === session.user.organizationId) {
+      return {
+        error: "You cannot select your own organization as an inquiry recipient.",
+      };
+    }
+
+    const org = membership.organization;
+    const user = membership.user;
+    const ownerName =
+      `${user.firstName || ""} ${user.lastName || ""}`.trim() || user.email;
+
+    return {
+      success: true,
+      data: {
+        id: org.id,
+        name: org.name,
+        location: org.location || "Export Factory",
+        productType: org.productType || "Apparel & Garments",
+        ownerName,
+        ownerEmail: user.email,
+      },
+    };
+  } catch (err: any) {
+    console.error("lookupFactoryByOwnerEmail error:", err);
+    return { error: "Failed to search for factory. Please try again." };
+  }
+}
 
 // Helper to generate sequential Inquiry Number (e.g. INQ-2026-0001)
 async function generateInquiryNumber(organizationId: string): Promise<string> {
@@ -108,6 +196,11 @@ export async function createOrUpdateDraftInquiry(payload: {
 
   if (!buyerUser) {
     return { error: "User profile not found." };
+  }
+
+  // Prevent submitting an inquiry to one's own factory organization
+  if (session.user.organizationId && payload.organizationId === session.user.organizationId) {
+    return { error: "You cannot create or send an inquiry to your own organization." };
   }
 
   const buyerName = buyerUser.buyerProfile?.companyName ||
@@ -326,6 +419,9 @@ export async function submitInquiry(inquiryId: string): Promise<ActionResponse<{
     if (!inquiry) return { error: "Inquiry not found." };
     if (inquiry.buyerUserId !== session.user.id) {
       return { error: "You can only submit your own inquiries." };
+    }
+    if (session.user.organizationId && inquiry.organizationId === session.user.organizationId) {
+      return { error: "You cannot submit an inquiry to your own organization." };
     }
     if (inquiry.status !== "DRAFT" && inquiry.status !== "BUYER_CHANGE_REQUESTED") {
       return { error: `Inquiry is already in ${inquiry.status} status.` };

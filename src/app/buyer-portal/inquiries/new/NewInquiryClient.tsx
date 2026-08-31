@@ -20,21 +20,34 @@ import {
   Layers,
   Sparkles,
   Info,
+  Mail,
+  Search,
+  Check,
+  RotateCcw,
 } from "lucide-react";
 import { toast } from "react-hot-toast";
-import { createOrUpdateDraftInquiry, submitInquiry } from "@/app/actions/inquiry";
+import {
+  createOrUpdateDraftInquiry,
+  submitInquiry,
+  lookupFactoryByOwnerEmail,
+} from "@/app/actions/inquiry";
+import { PortalToggle } from "@/components/PortalToggle";
 
 interface Props {
   availableFactories: Array<{ id: string; name: string; location: string; productType: string }>;
   draftInquiry?: any;
   buyerProfile: {
     id: string;
+    userId?: string;
+    email: string;
     companyName: string;
     firstName: string;
     lastName: string;
-    email: string;
-    country: string;
+    country?: string;
   };
+  hasFactoryOrg?: boolean;
+  userRole?: string | null;
+  orgName?: string;
 }
 
 interface StyleLineItem {
@@ -45,7 +58,7 @@ interface StyleLineItem {
   garmentDescription: string;
   fabricComposition: string;
   fabricType: string;
-  gsm: number | "";
+  gsm: string;
   color: string;
   colorReferences: string;
   sizeRange: string;
@@ -59,17 +72,39 @@ interface StyleLineItem {
 }
 
 export default function NewInquiryClient({
-  availableFactories,
+  availableFactories: initialAvailableFactories,
   draftInquiry,
   buyerProfile,
+  hasFactoryOrg,
+  userRole,
+  orgName,
 }: Props) {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSavingDraft, setIsSavingDraft] = useState(false);
 
+  // Factory Selection & Email Lookup State
+  const [factories, setFactories] = useState<
+    Array<{ id: string; name: string; location: string; productType: string }>
+  >(initialAvailableFactories);
+  const [factorySelectMode, setFactorySelectMode] = useState<"SELECT" | "BY_EMAIL">(
+    initialAvailableFactories.length > 0 ? "SELECT" : "BY_EMAIL"
+  );
+  const [ownerEmailInput, setOwnerEmailInput] = useState("");
+  const [isSearchingFactory, setIsSearchingFactory] = useState(false);
+  const [factoryLookupError, setFactoryLookupError] = useState<string | null>(null);
+  const [connectedFactoryInfo, setConnectedFactoryInfo] = useState<{
+    id: string;
+    name: string;
+    location: string;
+    productType: string;
+    ownerName: string;
+    ownerEmail: string;
+  } | null>(null);
+
   // Section A: Basic Info
   const [organizationId, setOrganizationId] = useState<string>(
-    draftInquiry?.organizationId || availableFactories[0]?.id || ""
+    draftInquiry?.organizationId || initialAvailableFactories[0]?.id || ""
   );
   const [title, setTitle] = useState<string>(draftInquiry?.title || "");
   const [referenceNumber, setReferenceNumber] = useState<string>(draftInquiry?.referenceNumber || "");
@@ -175,6 +210,58 @@ export default function NewInquiryClient({
   const [attachments, setAttachments] = useState<any[]>(draftInquiry?.attachments || []);
   const [isUploading, setIsUploading] = useState(false);
 
+  // Handle searching factory by owner email
+  const handleLookupFactoryByEmail = async () => {
+    const trimmed = ownerEmailInput.trim();
+    if (!trimmed) {
+      setFactoryLookupError("Please enter the factory owner's email address.");
+      return;
+    }
+    setFactoryLookupError(null);
+    setIsSearchingFactory(true);
+
+    try {
+      const res = await lookupFactoryByOwnerEmail(trimmed);
+      if (res.error || !res.data) {
+        setFactoryLookupError(res.error || "This factory does not exist on our systems.");
+        setConnectedFactoryInfo(null);
+        return;
+      }
+
+      const foundOrg = res.data;
+      setConnectedFactoryInfo(foundOrg);
+      setOrganizationId(foundOrg.id);
+
+      // Add to factories list if not already present
+      setFactories((prev) => {
+        if (!prev.some((f) => f.id === foundOrg.id)) {
+          return [
+            {
+              id: foundOrg.id,
+              name: foundOrg.name,
+              location: foundOrg.location,
+              productType: foundOrg.productType,
+            },
+            ...prev,
+          ];
+        }
+        return prev;
+      });
+
+      toast.success(`Factory "${foundOrg.name}" verified and connected!`);
+    } catch (err: any) {
+      setFactoryLookupError(err.message || "Failed to lookup factory.");
+    } finally {
+      setIsSearchingFactory(false);
+    }
+  };
+
+  const handleClearEmailLookup = () => {
+    setOwnerEmailInput("");
+    setConnectedFactoryInfo(null);
+    setFactoryLookupError(null);
+  };
+
   // Computed total quantity
   const computedTotalQty = styles.reduce((acc, s) => acc + (Number(s.quantity) || 0), 0);
 
@@ -232,7 +319,7 @@ export default function NewInquiryClient({
     setStyles(updated);
   };
 
-  // Mock File Upload (Uses Presign in production or local dummy)
+  // File Upload (Uses /api/upload)
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
@@ -240,24 +327,39 @@ export default function NewInquiryClient({
 
     try {
       for (const file of Array.from(files)) {
-        // Upload logic
-        const r2Key = `inquiries/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, "_")}`;
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("folder", "inquiries");
+
+        const res = await fetch("/api/upload", {
+          method: "POST",
+          body: formData,
+        });
+
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.error || "Failed to upload file");
+        }
+
+        const data = await res.json();
         setAttachments((prev) => [
           ...prev,
           {
-            fileName: file.name,
-            fileType: file.type || "application/octet-stream",
-            fileSize: file.size,
-            r2Key,
+            fileName: data.fileName || file.name,
+            fileType: data.fileType || file.type || "application/octet-stream",
+            fileSize: data.fileSize || file.size,
+            r2Key: data.r2Key,
             visibility: "BUYER_VISIBLE",
           },
         ]);
       }
       toast.success("Document attached successfully");
-    } catch {
-      toast.error("Failed to attach document");
+    } catch (err: any) {
+      console.error(err);
+      toast.error(err.message || "Failed to attach document");
     } finally {
       setIsUploading(false);
+      e.target.value = "";
     }
   };
 
@@ -338,11 +440,11 @@ export default function NewInquiryClient({
     try {
       // 1. Save Draft
       const saveRes = await createOrUpdateDraftInquiry(buildPayload());
-      if (saveRes.error) throw new Error(saveRes.error);
+      if (saveRes.error || !saveRes.data) throw new Error(saveRes.error || "Failed to save draft inquiry.");
 
       // 2. Submit Inquiry
       const submitRes = await submitInquiry(saveRes.data.id);
-      if (submitRes.error) throw new Error(submitRes.error);
+      if (submitRes.error || !submitRes.data) throw new Error(submitRes.error || "Failed to submit inquiry.");
 
       toast.success(`Inquiry #${submitRes.data.inquiryNumber} submitted successfully!`);
       router.push("/buyer-portal/inquiries");
@@ -376,6 +478,11 @@ export default function NewInquiryClient({
           </div>
 
           <div className="flex items-center gap-3">
+            {hasFactoryOrg && (
+              <div className="hidden sm:block">
+                <PortalToggle role={userRole} />
+              </div>
+            )}
             <button
               onClick={handleSaveDraft}
               disabled={isSavingDraft || isSubmitting}
@@ -415,22 +522,174 @@ export default function NewInquiryClient({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
-            {/* Target Factory */}
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-bold text-zinc-700 mb-1.5">
-                Target Manufacturing Organization <span className="text-red-500">*</span>
-              </label>
-              <select
-                value={organizationId}
-                onChange={(e) => setOrganizationId(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl text-xs bg-zinc-50 border border-zinc-200 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 font-medium"
-              >
-                {availableFactories.map((factory) => (
-                  <option key={factory.id} value={factory.id}>
-                    {factory.name} — {factory.location} ({factory.productType})
-                  </option>
-                ))}
-              </select>
+            {/* Target Factory Selection & Connect */}
+            <div className="sm:col-span-2 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-bold text-zinc-700">
+                  Target Manufacturing Organization <span className="text-red-500">*</span>
+                </label>
+                <div className="inline-flex rounded-lg bg-zinc-100 p-0.5 text-[11px] font-semibold text-zinc-600">
+                  <button
+                    type="button"
+                    onClick={() => setFactorySelectMode("SELECT")}
+                    className={`px-2.5 py-1 rounded-md transition-all ${
+                      factorySelectMode === "SELECT"
+                        ? "bg-white text-zinc-900 shadow-xs"
+                        : "text-zinc-500 hover:text-zinc-900"
+                    }`}
+                  >
+                    Select Partner
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFactorySelectMode("BY_EMAIL")}
+                    className={`px-2.5 py-1 rounded-md transition-all flex items-center gap-1 ${
+                      factorySelectMode === "BY_EMAIL"
+                        ? "bg-white text-emerald-700 shadow-xs"
+                        : "text-zinc-500 hover:text-emerald-700"
+                    }`}
+                  >
+                    <Plus className="w-3 h-3" /> Connect by Owner Email
+                  </button>
+                </div>
+              </div>
+
+              {factorySelectMode === "SELECT" ? (
+                <div>
+                  <select
+                    value={organizationId}
+                    onChange={(e) => setOrganizationId(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl text-xs bg-zinc-50 border border-zinc-200 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 font-medium text-zinc-900"
+                  >
+                    {factories.map((factory) => (
+                      <option key={factory.id} value={factory.id}>
+                        {factory.name} — {factory.location} ({factory.productType})
+                      </option>
+                    ))}
+                  </select>
+                  <div className="flex items-center justify-between mt-1.5 px-0.5">
+                    <p className="text-[11px] text-zinc-400">
+                      Select from your verified factory partners or{" "}
+                      <button
+                        type="button"
+                        onClick={() => setFactorySelectMode("BY_EMAIL")}
+                        className="text-emerald-600 font-semibold hover:underline"
+                      >
+                        add a new factory using the owner&apos;s email
+                      </button>
+                      .
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                /* Connect by Owner Email Mode */
+                <div className="space-y-3">
+                  {!connectedFactoryInfo ? (
+                    <div className="space-y-2">
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <div className="relative flex-1">
+                          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-zinc-400">
+                            <Mail className="w-4 h-4" />
+                          </div>
+                          <input
+                            type="email"
+                            value={ownerEmailInput}
+                            onChange={(e) => {
+                              setOwnerEmailInput(e.target.value);
+                              if (factoryLookupError) setFactoryLookupError(null);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                handleLookupFactoryByEmail();
+                              }
+                            }}
+                            placeholder="Enter factory owner's registered email (e.g. owner@factory.com)..."
+                            className={`w-full pl-9 pr-3.5 py-2.5 rounded-xl text-xs bg-zinc-50 border font-medium focus:outline-hidden focus:ring-2 transition-all ${
+                              factoryLookupError
+                                ? "border-red-300 focus:ring-red-500/20 focus:border-red-500 text-red-900"
+                                : "border-zinc-200 focus:ring-emerald-500/20 focus:border-emerald-500 text-zinc-900"
+                            }`}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleLookupFactoryByEmail}
+                          disabled={isSearchingFactory || !ownerEmailInput.trim()}
+                          className="px-4 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shadow-xs active:scale-95 shrink-0"
+                        >
+                          {isSearchingFactory ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              <span>Searching...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Search className="w-3.5 h-3.5" />
+                              <span>Find & Connect</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+
+                      {/* Error Message */}
+                      {factoryLookupError && (
+                        <div className="flex items-start gap-2 p-3 rounded-xl bg-red-50 border border-red-200/80 text-red-800 text-xs">
+                          <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                          <div>
+                            <p className="font-semibold">{factoryLookupError}</p>
+                            <p className="text-[11px] text-red-600 mt-0.5">
+                              Please double check the email address with your supplier or invite them to register an account on the platform.
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    /* Verified & Connected Factory Card */
+                    <div className="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200/90 text-xs space-y-3">
+                      <div className="flex items-start justify-between">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-xs">
+                            <Building2 className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="font-black text-sm text-zinc-900">
+                                {connectedFactoryInfo.name}
+                              </span>
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                <Check className="w-3 h-3" /> Connected
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-zinc-600 mt-0.5">
+                              {connectedFactoryInfo.location} • {connectedFactoryInfo.productType}
+                            </p>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={handleClearEmailLookup}
+                          className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-zinc-600 hover:text-zinc-900 hover:bg-emerald-100/60 transition-colors flex items-center gap-1"
+                          title="Change Factory"
+                        >
+                          <RotateCcw className="w-3 h-3" /> Change
+                        </button>
+                      </div>
+
+                      <div className="pt-2 border-t border-emerald-200/60 flex items-center justify-between text-[11px] text-zinc-600">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-zinc-500">Owner Contact:</span>
+                          <span className="font-semibold text-zinc-800">{connectedFactoryInfo.ownerName}</span>
+                          <span className="text-zinc-400">({connectedFactoryInfo.ownerEmail})</span>
+                        </div>
+                        <span className="text-emerald-700 font-semibold">Direct Inquiry Routing Active</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Priority */}

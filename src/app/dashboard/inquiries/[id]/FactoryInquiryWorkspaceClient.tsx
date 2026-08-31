@@ -10,6 +10,8 @@ import {
   CheckCircle2,
   AlertCircle,
   FileText,
+  Download,
+  Eye,
   MessageSquare,
   Send,
   Loader2,
@@ -56,6 +58,9 @@ export default function FactoryInquiryWorkspaceClient({
 }: Props) {
   const router = useRouter();
   const [inquiry, setInquiry] = useState(initialInquiry);
+
+  // File Preview Modal state
+  const [previewFile, setPreviewFile] = useState<{ url: string; name: string; type?: string } | null>(null);
 
   // Assignment state
   const [assignedUserId, setAssignedUserId] = useState<string>(inquiry.assignedUserId || "");
@@ -182,7 +187,7 @@ export default function FactoryInquiryWorkspaceClient({
     setIsConverting(true);
     try {
       const res = await convertInquiryToOrder(inquiry.id);
-      if (res.error) throw new Error(res.error);
+      if (res.error || !res.data) throw new Error(res.error || "Failed to convert inquiry to order.");
       toast.success("Successfully converted to Production Order!");
       router.push(`/dashboard/orders/${res.data.orderId}`);
     } catch (err: any) {
@@ -451,18 +456,56 @@ export default function FactoryInquiryWorkspaceClient({
                 Buyer Attachments & Tech Packs
               </h3>
               <div className="space-y-2">
-                {inquiry.attachments.map((att: any) => (
-                  <div
-                    key={att.id}
-                    className="flex items-center justify-between p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-xs"
-                  >
-                    <div className="flex items-center gap-2">
-                      <FileText className="w-4 h-4 text-emerald-600" />
-                      <span className="font-bold text-zinc-900">{att.fileName}</span>
+                {inquiry.attachments.map((att: any) => {
+                  const fileUrl = att.r2Key?.startsWith("http")
+                    ? att.r2Key
+                    : `/uploads/${att.r2Key}`;
+
+                  return (
+                    <div
+                      key={att.id}
+                      className="flex items-center justify-between p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-xs hover:border-[#8BC53D]/50 transition-colors"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0 pr-2">
+                        <div className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0">
+                          <FileText className="w-4 h-4 text-emerald-600" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-bold text-zinc-900 truncate" title={att.fileName}>
+                            {att.fileName}
+                          </p>
+                          <p className="text-[10px] text-zinc-400 font-mono">
+                            {(att.fileSize / 1024).toFixed(0)} KB • {att.fileType?.split("/")[1]?.toUpperCase() || "FILE"}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Action buttons: Preview & Download */}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewFile({ url: fileUrl, name: att.fileName, type: att.fileType })}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-zinc-200 hover:border-zinc-300 hover:bg-zinc-100 font-semibold text-zinc-700 text-[11px] transition-colors shadow-2xs cursor-pointer"
+                          title="Preview Document"
+                        >
+                          <Eye className="w-3.5 h-3.5 text-zinc-600" />
+                          <span>Preview</span>
+                        </button>
+                        <a
+                          href={fileUrl}
+                          download={att.fileName}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#8BC53D] hover:bg-[#7cb434] font-bold text-[#011207] text-[11px] transition-colors shadow-2xs cursor-pointer"
+                          title="Download Document"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>Download</span>
+                        </a>
+                      </div>
                     </div>
-                    <span className="text-[10px] text-zinc-400">{(att.fileSize / 1024).toFixed(0)} KB</span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -776,6 +819,85 @@ export default function FactoryInquiryWorkspaceClient({
               >
                 {isRejecting ? "Submitting..." : "Send Revision Request"}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Attachment Preview Modal */}
+      {previewFile && (
+        <div className="fixed inset-0 z-50 bg-[#011207]/75 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-200">
+          <div className="bg-white w-full max-w-5xl h-[85vh] rounded-2xl shadow-2xl border border-zinc-200 flex flex-col overflow-hidden">
+            {/* Header */}
+            <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-100 bg-[#F8FBF4]">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
+                  <FileText className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-black text-zinc-950 truncate" title={previewFile.name}>
+                    {previewFile.name}
+                  </h3>
+                  <p className="text-[11px] text-zinc-500 font-mono">Attachment Preview</p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <a
+                  href={previewFile.url}
+                  download={previewFile.name}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#8BC53D] hover:bg-[#7cb434] text-[#011207] font-bold text-xs transition-colors shadow-xs"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download</span>
+                </a>
+                <button
+                  onClick={() => setPreviewFile(null)}
+                  className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 transition-colors cursor-pointer"
+                  title="Close Preview"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Content Area */}
+            <div className="flex-1 bg-zinc-100 p-2 sm:p-4 overflow-hidden flex items-center justify-center">
+              {previewFile.name.toLowerCase().endsWith(".pdf") || previewFile.type?.includes("pdf") ? (
+                <iframe
+                  src={`${previewFile.url}#toolbar=1`}
+                  className="w-full h-full rounded-xl bg-white shadow-sm border border-zinc-200"
+                  title={previewFile.name}
+                />
+              ) : previewFile.name.toLowerCase().match(/\.(jpg|jpeg|png|webp|gif|svg)$/i) || previewFile.type?.startsWith("image/") ? (
+                <div className="w-full h-full flex items-center justify-center p-4 overflow-auto bg-white rounded-xl border border-zinc-200">
+                  <img
+                    src={previewFile.url}
+                    alt={previewFile.name}
+                    className="max-w-full max-h-full object-contain rounded-lg shadow-sm"
+                  />
+                </div>
+              ) : (
+                <div className="text-center p-8 bg-white rounded-2xl border border-zinc-200 max-w-md shadow-sm">
+                  <FileText className="w-12 h-12 text-zinc-400 mx-auto mb-3" />
+                  <h4 className="font-bold text-sm text-zinc-900 mb-1">{previewFile.name}</h4>
+                  <p className="text-xs text-zinc-500 mb-4">
+                    In-browser inline preview is not available for this file type. You can download the file to view it locally.
+                  </p>
+                  <a
+                    href={previewFile.url}
+                    download={previewFile.name}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#8BC53D] hover:bg-[#7cb434] text-[#011207] font-bold text-xs shadow-xs"
+                  >
+                    <Download className="w-4 h-4" />
+                    Download File
+                  </a>
+                </div>
+              )}
             </div>
           </div>
         </div>

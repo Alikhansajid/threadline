@@ -18,5 +18,12 @@ export default async function BuyerInquiryDetailPage({
     notFound();
   }
 
-  return <BuyerInquiryDetailClient inquiry={res.data} currentUserId={session.user.id} />;
+  return (
+    <BuyerInquiryDetailClient
+      inquiry={res.data}
+      currentUserId={session.user.id}
+      hasFactoryOrg={!!session.user.organizationId}
+      userRole={session.user.role}
+    />
+  );
 }

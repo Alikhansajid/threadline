@@ -18,6 +18,8 @@ import {
   Edit3,
 } from "lucide-react";
 
+import { PortalToggle } from "@/components/PortalToggle";
+
 interface Props {
   initialInquiries: any[];
   buyerProfile: {
@@ -28,11 +30,17 @@ interface Props {
     firstName: string;
     lastName: string;
   };
+  hasFactoryOrg?: boolean;
+  userRole?: string | null;
+  orgName?: string;
 }
 
 export default function BuyerInquiriesClient({
   initialInquiries,
   buyerProfile,
+  hasFactoryOrg,
+  userRole,
+  orgName,
 }: Props) {
   const [inquiries, setInquiries] = useState<any[]>(initialInquiries);
   const [activeTab, setActiveTab] = useState<string>("ALL");
@@ -193,6 +201,11 @@ export default function BuyerInquiriesClient({
           </div>
 
           <div className="flex items-center gap-3">
+            {hasFactoryOrg && (
+              <div className="hidden sm:block">
+                <PortalToggle role={userRole} />
+              </div>
+            )}
             <Link
               href="/buyer-portal/inquiries/new"
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 transition-all shadow-sm shadow-emerald-600/20 active:scale-95"

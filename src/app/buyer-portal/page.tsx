@@ -4,13 +4,16 @@ import { prisma } from "@/lib/prisma";
 import { ShoppingBag, LogOut, Package } from "lucide-react";
 import BuyerPortalClient from "./BuyerPortalClient";
 
+import { getOrCreateBuyerContext } from "@/lib/buyer-context";
+
 export default async function BuyerPortalPage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/sign-in");
 
-  const buyerProfile = await prisma.buyerProfile.findUnique({
-    where: { userId: session.user.id },
-  });
+  const { buyerProfile, organization } = await getOrCreateBuyerContext(
+    session.user.id,
+    session.user.organizationId
+  );
 
   if (!buyerProfile || !buyerProfile.companyName) {
     redirect("/buyer/onboarding");
@@ -81,6 +84,9 @@ export default async function BuyerPortalPage() {
         totalOrders={totalOrders}
         totalSuppliers={totalSuppliers}
         pendingOrders={pendingOrders}
+        hasFactoryOrg={!!session.user.organizationId}
+        userRole={session.user.role}
+        orgName={organization?.name}
       />
     </div>
   );
