@@ -2131,10 +2131,11 @@ export function BuyerModeClient({
                         ) : (
                           <div className="space-y-2">
                             {sharedOrderDocs.documents.map((doc: any) => {
-                              const r2PublicDomain = "https://pub-630fa07433ad449e9f4ca48ca01480c7.r2.dev";
-                              const downloadUrl = doc.r2Key?.startsWith("http")
+                              const downloadUrl = doc.id
+                                ? `/api/documents/${doc.id}`
+                                : doc.r2Key?.startsWith("http")
                                 ? doc.r2Key
-                                : `${r2PublicDomain}/${doc.r2Key}`;
+                                : `/uploads/${doc.r2Key}`;
 
                               return (
                                 <div

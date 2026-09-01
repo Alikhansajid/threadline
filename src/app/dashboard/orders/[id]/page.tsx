@@ -19,6 +19,7 @@ import { BuyerPortalSection } from "./BuyerPortalSection";
 import { OrderLineItemCard } from "@/components/OrderLineItemCard";
 import { OrderDeleteButton } from "@/components/OrderDeleteButton";
 import { VisibilitySettingsPanel } from "@/components/VisibilitySettingsPanel";
+import { OrderDocumentsSection } from "./OrderDocumentsSection";
 
 export default async function OrderDetailPage({
   params,
@@ -37,6 +38,9 @@ export default async function OrderDetailPage({
     include: {
       stages: {
         orderBy: { sequence: "asc" },
+      },
+      documents: {
+        orderBy: { uploadedAt: "desc" },
       },
       lineItems: {
         include: {
@@ -261,6 +265,13 @@ export default async function OrderDetailPage({
           ))}
         </div>
       </div>
+
+      {/* Order Documents & Tech Packs (Cloudflare R2) */}
+      <OrderDocumentsSection
+        orderId={order.id}
+        initialDocuments={order.documents}
+        canManage={role !== "BUYER"}
+      />
 
       {/* Stage History */}
       <div className="bg-white border border-slate-200 shadow-sm p-6 rounded-2xl">

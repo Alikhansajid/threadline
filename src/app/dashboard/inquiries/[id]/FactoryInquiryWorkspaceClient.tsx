@@ -457,7 +457,9 @@ export default function FactoryInquiryWorkspaceClient({
               </h3>
               <div className="space-y-2">
                 {inquiry.attachments.map((att: any) => {
-                  const fileUrl = att.r2Key?.startsWith("http")
+                  const fileUrl = att.id
+                    ? `/api/documents/inquiries/${att.id}`
+                    : att.r2Key?.startsWith("http")
                     ? att.r2Key
                     : `/uploads/${att.r2Key}`;
 
