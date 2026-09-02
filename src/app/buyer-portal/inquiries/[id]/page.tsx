@@ -1,6 +1,6 @@
 import { auth } from "@/auth";
 import { redirect, notFound } from "next/navigation";
-import { getInquiryById } from "@/app/actions/inquiry";
+import { getBuyerInquiryById } from "@/app/actions/inquiry";
 import BuyerInquiryDetailClient from "./BuyerInquiryDetailClient";
 
 export default async function BuyerInquiryDetailPage({
@@ -12,7 +12,7 @@ export default async function BuyerInquiryDetailPage({
   if (!session?.user?.id) redirect("/sign-in");
 
   const { id } = await params;
-  const res = await getInquiryById(id);
+  const res = await getBuyerInquiryById(id);
 
   if (res.error || !res.data) {
     notFound();

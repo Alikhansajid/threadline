@@ -1,33 +1,15 @@
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { getOrgContext } from "@/lib/auth-helpers";
+import { getFactoryInquiries } from "@/app/actions/inquiry";
 import { prisma } from "@/lib/prisma";
 import FactoryInquiriesClient from "./FactoryInquiriesClient";
 
 export default async function FactoryInquiriesPage() {
   const { organization, role } = await getOrgContext();
 
-  const [inquiries, teamMembers] = await Promise.all([
-    prisma.inquiry.findMany({
-      where: {
-        organizationId: organization.id,
-      },
-      include: {
-        assignedUser: {
-          select: { id: true, firstName: true, lastName: true, email: true },
-        },
-        styles: true,
-        approvalSnapshots: {
-          orderBy: { approvedAt: "desc" },
-          take: 1,
-        },
-        quotations: {
-          select: { id: true, quotationNumber: true, status: true },
-          take: 1,
-        },
-      },
-      orderBy: { createdAt: "desc" },
-    }),
+  const [inquiriesRes, teamMembers] = await Promise.all([
+    getFactoryInquiries(),
     prisma.orgMembership.findMany({
       where: {
         organizationId: organization.id,
@@ -48,11 +30,11 @@ export default async function FactoryInquiriesPage() {
     role: m.role,
   }));
 
-  const activeInquiries = inquiries.filter((inq) => inq.status !== "DRAFT");
+  const initialInquiries = inquiriesRes.data || [];
 
   return (
     <FactoryInquiriesClient
-      initialInquiries={activeInquiries}
+      initialInquiries={initialInquiries}
       teamMembers={mappedTeam}
       userRole={role}
     />

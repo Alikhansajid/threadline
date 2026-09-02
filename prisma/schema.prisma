@@ -43,6 +43,7 @@ model Organization {
   orderTaSchedules OrderTaSchedule[]
   sampleRequests SampleRequest[]
   inquiries      Inquiry[]
+  inquiryRecipients InquiryRecipient[]
   quotations     Quotation[]
   styleBoms      StyleBOM[]
   materialRequisitions MaterialRequisition[]
@@ -78,6 +79,8 @@ model User {
   grantedBuyerAccess OrderBuyerAccess[]
   createdInquiries   Inquiry[]                @relation("BuyerInquiries")
   assignedInquiries  Inquiry[]                @relation("AssignedInquiries")
+  assignedInquiryRecipients InquiryRecipient[]
+  merchandisedOrders Order[]                  @relation("MerchandiserOrders")
 }
 
 model Account {
@@ -269,8 +272,23 @@ model Order {
   buyerViewCount      Int       @default(0)
   lastBuyerViewAt     DateTime?
 
+  // Merchandising Suite Attributes
+  brand               String?
+  department          String?
+  season              String?
+  productCategory     String?
+  orderStatus         String    @default("CONFIRMED") // CONFIRMED, IN_SAMPLING, MATERIAL_PLANNING, IN_PRODUCTION, PACKING, READY_FOR_SHIPMENT, COMPLETED, ON_HOLD
+  holdReason          String?
+  priority            String    @default("NORMAL")    // NORMAL, HIGH, URGENT, CRITICAL
+  merchandiserUserId  String?
+  productionReadinessPct Float? @default(0)
+  totalCbm            Float?    @default(0)
+  cartonsCount        Int?      @default(0)
+  shipmentReadinessPct Float?   @default(0)
+
   organization Organization       @relation(fields: [organizationId], references: [id])
   createdBy    User?              @relation(fields: [createdByUserId], references: [id])
+  merchandiser User?              @relation("MerchandiserOrders", fields: [merchandiserUserId], references: [id], onDelete: SetNull)
   lineItems    OrderLineItem[]
   stages       OrderStage[]
   documents    OrderDocument[]
@@ -283,6 +301,9 @@ model Order {
   exportPackages ExportDocumentPackage[]
 
   @@index([organizationId])
+  @@index([merchandiserUserId])
+  @@index([orderStatus])
+  @@index([priority])
 }
 
 model OrderLineItem {
@@ -615,16 +636,25 @@ model AuditLog {
 enum TaMilestoneType {
   YARN_BOOKING
   FABRIC_KNITTING_WEAVING
+  FABRIC_BOOKING
+  FABRIC_IN_HOUSE
   LAB_DIP_SUBMISSION
   PROTO_SAMPLE
   TRIM_SOURCING
+  TRIMS_IN_HOUSE
   FIT_SAMPLE
   SIZE_SET
   PP_MEETING
+  PP_APPROVAL
   PLANNED_CUTTING_DATE
   BULK_SEWING
+  SEWING_START
+  WASH_APPROVAL
+  FINISHING_START
+  PACKING_START
   TOP_SAMPLE
   FINAL_INSPECTION
+  SHIPMENT_BOOKING
   EX_FACTORY_DATE
   CUSTOM
 }
@@ -661,6 +691,8 @@ model TaTemplateMilestone {
   prerequisiteType     TaMilestoneType?
   leadTimeDays         Int             @default(0)
   isMandatory          Boolean         @default(true)
+  responsibleRole      String?
+  isCriticalPath       Boolean         @default(false)
 
   template             TaTemplate      @relation(fields: [templateId], references: [id], onDelete: Cascade)
 
@@ -675,6 +707,7 @@ model OrderTaSchedule {
   targetExFactoryDate DateTime
   targetPcd           DateTime?
   overallStatus       TaStatus             @default(ON_TRACK)
+  workingDaysConfig   Json?                @default("{\"workDays\":[1,2,3,4,5,6],\"holiday\":0}")
   lastRecalculatedAt  DateTime             @default(now())
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
@@ -688,23 +721,31 @@ model OrderTaSchedule {
 }
 
 model MilestoneExecution {
-  id                String          @id @default(cuid())
-  scheduleId        String
-  organizationId    String
-  milestoneType     TaMilestoneType
-  name              String
-  plannedDate       DateTime
-  revisedDate       DateTime?
-  actualDate        DateTime?
-  daysOffset        Int
-  prerequisiteType  TaMilestoneType?
-  varianceDays      Int             @default(0)
-  status            TaStatus        @default(ON_TRACK)
-  notes             String?
-  completedByUserId String?
-  updatedAt         DateTime        @updatedAt
+  id                  String          @id @default(cuid())
+  scheduleId          String
+  organizationId      String
+  milestoneType       TaMilestoneType
+  name                String
+  plannedDate         DateTime
+  revisedDate         DateTime?
+  actualDate          DateTime?
+  daysOffset          Int
+  prerequisiteType    TaMilestoneType?
+  varianceDays        Int             @default(0)
+  status              TaStatus        @default(ON_TRACK)
+  notes               String?
+  completedByUserId   String?
+  responsibleUserId   String?
+  responsibleDepartment String?
+  blockerReason       String?
+  isBlocked           Boolean         @default(false)
+  isCriticalPath      Boolean         @default(false)
+  dependencyExecutionId String?
+  historyLogs         Json?           @default("[]")
+  workingDaysOffset   Int?
+  updatedAt           DateTime        @updatedAt
 
-  schedule          OrderTaSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  schedule            OrderTaSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
 
   @@index([scheduleId])
   @@index([organizationId])
@@ -715,46 +756,92 @@ model MilestoneExecution {
 // ------------------------------------------
 
 enum SampleType {
+  DEVELOPMENT_SAMPLE
   PROTO
   FIT
   SIZE_SET
   PP_SAMPLE
   TOP
   SHIPPING_SAMPLE
+  SALESMAN
+  PHOTO
+  WASH_SAMPLE
+  LAB_DIP
+  STRIKE_OFF
+  TRIM_APPROVAL
+  CUSTOM
 }
 
 enum SampleStatus {
+  DRAFT
   REQUESTED
   IN_DEVELOPMENT
+  INTERNAL_REVIEW
+  REVISION_INTERNAL
+  READY_FOR_DISPATCH
   DISPATCHED
+  IN_TRANSIT
+  DELIVERED
   UNDER_BUYER_REVIEW
+  BUYER_REVIEW
   APPROVED
   APPROVED_WITH_COMMENTS
+  REJECTED
   REJECTED_RESUBMIT
+  REVISION_REQUIRED
+  CANCELLED
+  SUPERSEDED
+  PRODUCTION_RELEASED
+  ON_HOLD
 }
 
 model SampleRequest {
-  id              String           @id @default(cuid())
-  organizationId  String
-  orderId         String?
-  inquiryId       String?
-  styleCode       String
-  styleName       String
-  sampleType      SampleType
-  currentRevision Int              @default(1)
-  status          SampleStatus     @default(REQUESTED)
-  targetDate      DateTime?
-  assignedUserId  String?
-  buyerName       String?
-  buyerEmail      String?
-  notes           String?
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+  id                    String           @id @default(cuid())
+  organizationId        String
+  orderId               String?
+  inquiryId             String?
+  sampleNumber          String?
+  styleCode             String
+  styleName             String
+  sampleType            SampleType
+  customType            String?
+  currentRevision       Int              @default(1)
+  status                SampleStatus     @default(REQUESTED)
+  priority              String           @default("NORMAL") // NORMAL, HIGH, URGENT, CRITICAL
+  isHold                Boolean          @default(false)
+  holdReason            String?
+  isProductionGate      Boolean          @default(false)
+  isProductionReleased  Boolean          @default(false)
+  productionReleasedAt  DateTime?
+  productionReleasedByUserId String?
+  sampleCostUSD         Float?           @default(0)
+  targetDate            DateTime?
+  dispatchDeadline      DateTime?
+  approvalDeadline      DateTime?
+  assignedUserId        String?
+  responsibleDepartment String?          @default("Sampling")
+  buyerName             String?
+  buyerEmail            String?
+  season                String?
+  colorway              String?
+  size                  String?
+  notes                 String?
+  buyerFeedback         String?
+  merchandiserNotes     String?
+  measurementSpecs      Json?            @default("[]")
+  measurementVersion    String?          @default("V1")
+  sampleImages          Json?            @default("[]")
+  internalReviewChecklist Json?          @default("{}")
+  buyerChangeRequests   Json?            @default("[]")
+  requestsTasks         Json?            @default("[]")
+  commentsThread        Json?            @default("[]")
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
 
-  organization    Organization     @relation(fields: [organizationId], references: [id])
-  order           Order?           @relation(fields: [orderId], references: [id], onDelete: SetNull)
-  inquiry         Inquiry?         @relation(fields: [inquiryId], references: [id], onDelete: SetNull)
-  revisions       SampleRevision[]
+  organization          Organization     @relation(fields: [organizationId], references: [id])
+  order                 Order?           @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  inquiry               Inquiry?         @relation(fields: [inquiryId], references: [id], onDelete: SetNull)
+  revisions             SampleRevision[]
 
   @@index([organizationId])
   @@index([orderId])
@@ -762,27 +849,40 @@ model SampleRequest {
 }
 
 model SampleRevision {
-  id               String        @id @default(cuid())
-  sampleRequestId String
-  organizationId   String
-  revisionNumber   Int
-  status           SampleStatus  @default(REQUESTED)
-  techPackUrl      String?
-  specDetails      Json?
-  courierCarrier   String?
-  courierAwb       String?
-  dispatchedAt     DateTime?
-  deliveredAt      DateTime?
-  feedbackComments String?
-  rejectionReasons Json?
-  rejectionTags    String[]
-  rejectionAttachments String[]
-  reviewedAt       DateTime?
-  reviewedByEmail  String?
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
+  id                    String        @id @default(cuid())
+  sampleRequestId       String
+  organizationId        String
+  revisionNumber        Int
+  status                SampleStatus  @default(REQUESTED)
+  techPackUrl           String?
+  specDetails           Json?
+  revisionReasonCategory String?
+  revisionReasonText    String?
+  requestedChangesSummary String?
+  developmentNotes      String?
+  internalReviewChecklist Json?       @default("{}")
+  measurementSpecs      Json?         @default("[]")
+  sampleImages          Json?         @default("[]")
+  sampleAttachments     Json?         @default("[]")
+  internalCost          Float?        @default(0)
+  courierCarrier        String?
+  courierAwb            String?
+  trackingStatus        String?       @default("NOT_DISPATCHED")
+  dispatchedAt          DateTime?
+  expectedDeliveryAt    DateTime?
+  deliveredAt           DateTime?
+  deliveryRecipient     String?
+  proofOfDeliveryUrl    String?
+  feedbackComments      String?
+  rejectionReasons      Json?
+  rejectionTags         String[]
+  rejectionAttachments  String[]
+  reviewedAt            DateTime?
+  reviewedByEmail       String?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
 
-  sampleRequest    SampleRequest @relation(fields: [sampleRequestId], references: [id], onDelete: Cascade)
+  sampleRequest         SampleRequest @relation(fields: [sampleRequestId], references: [id], onDelete: Cascade)
 
   @@index([sampleRequestId])
   @@index([organizationId])
@@ -879,6 +979,7 @@ model Inquiry {
   buyerUser          User?                     @relation("BuyerInquiries", fields: [buyerUserId], references: [id], onDelete: SetNull)
   assignedUser       User?                     @relation("AssignedInquiries", fields: [assignedUserId], references: [id], onDelete: SetNull)
   buyerProfile       BuyerProfile?             @relation(fields: [buyerProfileId], references: [id], onDelete: SetNull)
+  recipients         InquiryRecipient[]
   quotations         Quotation[]
   sampleRequests     SampleRequest[]
   styles             InquiryStyle[]
@@ -891,6 +992,72 @@ model Inquiry {
   @@index([organizationId])
   @@index([buyerUserId])
   @@index([assignedUserId])
+  @@index([status])
+}
+
+model InquiryRecipient {
+  id                    String                    @id @default(cuid())
+  inquiryId             String
+  supplierOrgId         String
+  assignedUserId        String?
+  assignedAt            DateTime?
+  assignedByUserId      String?
+  status                String                    @default("PENDING") // PENDING, VIEWED, IN_PROGRESS, AWAITING_APPROVAL, CHANGES_REQUESTED, SUBMITTED, ACCEPTED, REJECTED, DECLINED
+  declineReason         String?
+  declineNotes          String?
+  viewedAt              DateTime?
+  submittedAt           DateTime?
+  ownerApprovedAt       DateTime?
+  ownerApprovedByUserId String?
+  internalNotes         String?
+  createdAt             DateTime                  @default(now())
+  updatedAt             DateTime                  @updatedAt
+
+  inquiry               Inquiry                   @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+  supplierOrg           Organization              @relation(fields: [supplierOrgId], references: [id])
+  assignedUser          User?                     @relation(fields: [assignedUserId], references: [id], onDelete: SetNull)
+  responses             InquirySupplierResponse[]
+  comments              InquiryComment[]
+
+  @@unique([inquiryId, supplierOrgId])
+  @@index([inquiryId])
+  @@index([supplierOrgId])
+  @@index([assignedUserId])
+  @@index([status])
+}
+
+model InquirySupplierResponse {
+  id                 String           @id @default(cuid())
+  recipientId        String
+  inquiryId          String
+  supplierOrgId      String
+  version            Int              @default(1)
+  status             String           @default("DRAFT") // DRAFT, SUBMITTED, CHANGES_REQUESTED, ACCEPTED, REJECTED, SUPERSEDED
+  quotedPrice        Float?
+  currency           String           @default("USD")
+  moq                Int?
+  leadTimeDays       Int?
+  sampleLeadTimeDays Int?
+  paymentTerms       String?
+  deliveryTerms      String?
+  validityDays       Int?             @default(30)
+  validUntil         DateTime?
+  supplierNotes      String?
+  changeRequestNotes String?
+  styleQuotes        Json?            // Array of per-style quotation objects
+  internalCosting    Json?            // Private supplier internal costing (strictly filtered on server)
+  attachments        Json?
+  submittedAt        DateTime?
+  approvedAt         DateTime?
+  approvedByUserId   String?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  recipient          InquiryRecipient @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([recipientId])
+  @@index([inquiryId])
+  @@index([supplierOrgId])
   @@index([status])
 }
 
@@ -941,18 +1108,21 @@ model InquiryAttachment {
 }
 
 model InquiryComment {
-  id           String   @id @default(cuid())
+  id           String            @id @default(cuid())
   inquiryId    String
+  recipientId  String?
   authorUserId String
   authorName   String
-  authorRole   String   // "BUYER" | "OWNER" | "PRODUCTION_DEPARTMENT" | "MARKETING_DEPARTMENT"
+  authorRole   String            // "BUYER" | "OWNER" | "PRODUCTION_DEPARTMENT" | "MARKETING_DEPARTMENT"
   message      String
-  isInternal   Boolean  @default(false) // true = factory internal note (hidden from buyer)
-  createdAt    DateTime @default(now())
+  isInternal   Boolean           @default(false) // true = factory internal note (hidden from buyer)
+  createdAt    DateTime          @default(now())
 
-  inquiry Inquiry @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+  inquiry   Inquiry           @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+  recipient InquiryRecipient? @relation(fields: [recipientId], references: [id], onDelete: Cascade)
 
   @@index([inquiryId])
+  @@index([recipientId])
 }
 
 model InquiryApprovalSnapshot {
@@ -979,7 +1149,8 @@ model InquiryApprovalSnapshot {
 model InquiryActivityEvent {
   id          String   @id @default(cuid())
   inquiryId   String
-  action      String   // e.g. "INQUIRY_CREATED", "SUBMITTED", "ASSIGNED", "COSTING_LINKED", "QUOTATION_LINKED", "SUBMITTED_FOR_APPROVAL", "CHANGES_REQUESTED", "APPROVED", "BUYER_ACCEPTED", "BUYER_CHANGE_REQUESTED"
+  recipientId String?
+  action      String   // e.g. "INQUIRY_CREATED", "SUBMITTED", "ASSIGNED", "COSTING_LINKED", "QUOTATION_LINKED", "SUBMITTED_FOR_APPROVAL", "CHANGES_REQUESTED", "APPROVED", "BUYER_ACCEPTED", "BUYER_CHANGE_REQUESTED", "DECLINED"
   actorUserId String?
   actorName   String?
   actorRole   String?
@@ -989,6 +1160,7 @@ model InquiryActivityEvent {
   inquiry Inquiry @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
 
   @@index([inquiryId])
+  @@index([recipientId])
   @@index([createdAt])
 }
 
@@ -1117,6 +1289,12 @@ model BOMItem {
   wastageAllowancePct      Float            @default(0.05)
   calculatedRequirementQty Float
   supplierName             String?
+  availableStockQty        Float?           @default(0)
+  reservedStockQty         Float?           @default(0)
+  shortageQty              Float?           @default(0)
+  readinessStatus          String           @default("REQUIRED") // REQUIRED, INDENTED, ORDERED, PARTIALLY_RECEIVED, RECEIVED, SHORT
+  unitPrice                Float?
+  totalCost                Float?
 
   bom                      StyleBOM         @relation(fields: [bomId], references: [id], onDelete: Cascade)
 
@@ -1134,6 +1312,7 @@ model MaterialRequisition {
   requestedByUserId String?
   targetDeliveryDate DateTime?
   notes             String?
+  productionReadinessImpact Float?      @default(0)
   createdAt         DateTime            @default(now())
   updatedAt         DateTime            @updatedAt
 
@@ -1156,6 +1335,7 @@ model RequisitionItem {
   orderedQty    Float               @default(0)
   receivedQty   Float               @default(0)
   unitPrice     Float?
+  notes         String?
 
   requisition   MaterialRequisition @relation(fields: [requisitionId], references: [id], onDelete: Cascade)
 
@@ -1192,6 +1372,7 @@ model PackingList {
   totalGrossWeightKg Float                   @default(0)
   totalNetWeightKg   Float                   @default(0)
   totalCbm           Float                   @default(0)
+  orderedVsPackedVariance Int                @default(0)
   isValidated        Boolean                 @default(false)
   validatedAt        DateTime?
   createdAt          DateTime                @default(now())
@@ -1223,6 +1404,9 @@ model CartonItem {
   widthCm                Float
   heightCm               Float
   calculatedCbm          Float
+  cbmPerCarton           Float?
+  packedPcs              Int?
+  ratioDetails           Json?
 
   packingList            PackingList @relation(fields: [packingListId], references: [id], onDelete: Cascade)
 

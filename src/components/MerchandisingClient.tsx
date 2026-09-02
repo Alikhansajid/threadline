@@ -36,8 +36,11 @@ import { createSampleRequest, updateSampleStatus, linkSampleToOrder, dispatchSam
 import { createInquiry, createQuotation, acceptQuotationAndConvertToOrder } from "@/app/actions/quotation";
 import { generateStyleBOM, generateMaterialRequisitions, updateRequisitionStatus } from "@/app/actions/bom";
 import { createPackingList, addCartonSlabs, validatePackingList, generateExportPackage } from "@/app/actions/export-packing";
+import { Order360Modal } from "@/components/merchandising/Order360Modal";
+import { CommandCenterAlerts } from "@/components/merchandising/CommandCenterAlerts";
+import { SampleLifecycleHub } from "@/components/merchandising/SampleLifecycleHub";
 
-type TabType = "ta" | "sample" | "quote" | "bom" | "packing" | "audit";
+type TabType = "orders" | "ta" | "sample" | "quote" | "bom" | "packing" | "audit";
 
 interface MerchandisingClientProps {
   initialOrders: any[];
@@ -104,6 +107,11 @@ export default function MerchandisingClient({
   const [expandedScheduleId, setExpandedScheduleId] = useState<string | null>(
     initialTaSchedules[0]?.id || null
   );
+
+  // Order 360 Hub & Filter States
+  const [selectedOrder360Id, setSelectedOrder360Id] = useState<string | null>(null);
+  const [orderSearchQuery, setOrderSearchQuery] = useState("");
+  const [orderStatusFilter, setOrderStatusFilter] = useState("ALL");
 
   // Modal Visibility States
   const [showTaModal, setShowTaModal] = useState(false);
@@ -747,8 +755,29 @@ export default function MerchandisingClient({
         </div>
       </div>
 
+      {/* Real-Time Operational Command Center */}
+      <CommandCenterAlerts
+        onOpenOrder360={(id) => setSelectedOrder360Id(id)}
+        onNavigateToTab={(tab) => handleTabChange(tab)}
+      />
+
       {/* Navigation Tabs */}
       <div className="flex items-center gap-1.5 bg-slate-100 p-1.5 rounded-2xl border border-slate-200 shadow-inner overflow-x-auto">
+        <button
+          onClick={() => handleTabChange("orders")}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all shrink-0 cursor-pointer ${
+            activeTab === "orders"
+              ? "bg-white text-slate-900 shadow-sm border border-slate-200"
+              : "text-slate-500 hover:text-slate-900"
+          }`}
+        >
+          <Layers className="h-4 w-4 text-[#8BC53D]" />
+          <span>Orders Hub (Order 360)</span>
+          <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] bg-slate-100 text-slate-600 font-mono">
+            {initialOrders.length}
+          </span>
+        </button>
+
         <button
           onClick={() => handleTabChange("ta")}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all shrink-0 cursor-pointer ${
@@ -772,7 +801,7 @@ export default function MerchandisingClient({
               : "text-slate-500 hover:text-slate-900"
           }`}
         >
-          <Layers className="h-4 w-4 text-[#8BC53D]" />
+          <Sparkles className="h-4 w-4 text-[#8BC53D]" />
           <span>2. Sample Lifecycle</span>
           <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] bg-slate-100 text-slate-600 font-mono">
             {initialSamples.length}
@@ -836,6 +865,200 @@ export default function MerchandisingClient({
           <span>Audit Stream</span>
         </button>
       </div>
+
+      {/* ===================================================== */}
+      {/* TAB 0: ORDERS HUB & ORDER 360 CONTROL CENTER          */}
+      {/* ===================================================== */}
+      {activeTab === "orders" && (
+        <div className="space-y-6 animate-in fade-in duration-300">
+          {/* Order Search & Filters */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="relative w-full sm:w-80">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={orderSearchQuery}
+                onChange={(e) => setOrderSearchQuery(e.target.value)}
+                placeholder="Search PO #, style, buyer, brand..."
+                className="w-full pl-9 pr-4 py-2 text-xs border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#8BC53D]"
+              />
+            </div>
+
+            <div className="flex items-center gap-1 overflow-x-auto w-full sm:w-auto pb-1 sm:pb-0">
+              {[
+                { id: "ALL", label: "All Orders" },
+                { id: "CONFIRMED", label: "Confirmed" },
+                { id: "IN_SAMPLING", label: "In Sampling" },
+                { id: "MATERIAL_PLANNING", label: "Material Planning" },
+                { id: "IN_PRODUCTION", label: "In Production" },
+                { id: "PACKING", label: "Packing / CBM" },
+                { id: "READY_FOR_SHIPMENT", label: "Ready to Ship" },
+                { id: "ON_HOLD", label: "On Hold" },
+              ].map((st) => (
+                <button
+                  key={st.id}
+                  onClick={() => setOrderStatusFilter(st.id)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
+                    orderStatusFilter === st.id
+                      ? "bg-slate-900 text-white shadow-sm"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
+                >
+                  {st.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Orders Grid */}
+          {(() => {
+            const filtered = initialOrders.filter((order) => {
+              const query = orderSearchQuery.toLowerCase();
+              const matchQuery =
+                !query ||
+                (order.poNumber && order.poNumber.toLowerCase().includes(query)) ||
+                (order.buyerName && order.buyerName.toLowerCase().includes(query)) ||
+                (order.brand && order.brand.toLowerCase().includes(query)) ||
+                order.lineItems?.some((l: any) =>
+                  (l.itemCode && l.itemCode.toLowerCase().includes(query)) ||
+                  (l.styleName && l.styleName.toLowerCase().includes(query))
+                );
+
+              const matchStatus =
+                orderStatusFilter === "ALL" ||
+                order.orderStatus === orderStatusFilter;
+
+              return matchQuery && matchStatus;
+            });
+
+            if (filtered.length === 0) {
+              return (
+                <div className="bg-white rounded-2xl p-12 border border-slate-200 text-center space-y-4 shadow-sm">
+                  <Layers className="h-12 w-12 text-slate-300 mx-auto" />
+                  <h3 className="text-lg font-bold text-slate-900">No Orders Found</h3>
+                  <p className="text-slate-500 text-sm max-w-md mx-auto">
+                    Try adjusting your search query or status filter to see production orders.
+                  </p>
+                </div>
+              );
+            }
+
+            return (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                {filtered.map((order) => {
+                  const totalUnits = order.lineItems?.reduce((sum: number, l: any) => sum + (l.totalQty || 0), 0) || 0;
+                  const poDisplay = order.poNumber || `PO #${order.id.slice(-6).toUpperCase()}`;
+                  const isHold = order.orderStatus === "ON_HOLD";
+                  const priority = order.priority || "NORMAL";
+
+                  return (
+                    <div
+                      key={order.id}
+                      className={`bg-white rounded-2xl border transition-all p-5 shadow-sm hover:shadow-md flex flex-col justify-between ${
+                        isHold ? "border-red-300 bg-red-50/20" : "border-slate-200"
+                      }`}
+                    >
+                      <div>
+                        {/* Card Header */}
+                        <div className="flex items-start justify-between gap-2 mb-3">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="font-extrabold text-sm text-slate-900">{poDisplay}</span>
+                              <span
+                                className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase ${
+                                  priority === "CRITICAL"
+                                    ? "bg-red-100 text-red-700 border border-red-200"
+                                    : priority === "URGENT"
+                                    ? "bg-amber-100 text-amber-700 border border-amber-200"
+                                    : priority === "HIGH"
+                                    ? "bg-orange-100 text-orange-700 border border-orange-200"
+                                    : "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                }`}
+                              >
+                                {priority}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-500 mt-0.5 font-medium">{order.buyerName}</p>
+                          </div>
+
+                          <span
+                            className={`text-[10px] font-bold px-2.5 py-1 rounded-full uppercase ${
+                              isHold
+                                ? "bg-red-600 text-white font-mono"
+                                : order.orderStatus === "READY_FOR_SHIPMENT"
+                                ? "bg-blue-100 text-blue-800"
+                                : order.orderStatus === "IN_PRODUCTION"
+                                ? "bg-amber-100 text-amber-800"
+                                : "bg-slate-100 text-slate-700"
+                            }`}
+                          >
+                            {order.orderStatus || "CONFIRMED"}
+                          </span>
+                        </div>
+
+                        {/* Order Specs */}
+                        <div className="grid grid-cols-2 gap-2 my-3 py-3 border-y border-slate-100 text-xs">
+                          <div>
+                            <span className="text-slate-400 font-mono text-[11px] block">Order Quantity</span>
+                            <span className="font-bold text-slate-900">{totalUnits.toLocaleString()} pcs</span>
+                            <span className="text-slate-400 text-[10px] ml-1">({order.lineItems?.length || 0} styles)</span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400 font-mono text-[11px] block">Target Ex-Factory</span>
+                            <span className="font-bold text-slate-900">
+                              {order.deadline ? new Date(order.deadline).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—"}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Readiness Progress Bar */}
+                        <div className="space-y-1 mb-4">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="text-slate-500 font-semibold">Production Readiness</span>
+                            <span className="font-bold text-emerald-600">{order.productionReadinessPct || 0}%</span>
+                          </div>
+                          <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                            <div
+                              className="bg-emerald-500 h-full rounded-full transition-all"
+                              style={{ width: `${order.productionReadinessPct || 0}%` }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Card Footer Actions */}
+                      <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <Link
+                          href={`/dashboard/orders/${order.id}`}
+                          className="text-xs font-bold text-slate-500 hover:text-slate-900 flex items-center gap-1"
+                        >
+                          Floor View <ChevronRight className="w-3.5 h-3.5" />
+                        </Link>
+                        <button
+                          onClick={() => setSelectedOrder360Id(order.id)}
+                          className="px-4 py-2 bg-slate-950 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition-colors flex items-center gap-1.5 shadow-sm cursor-pointer"
+                        >
+                          <Layers className="w-3.5 h-3.5 text-[#8BC53D]" />
+                          <span>Order 360 View</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
+        </div>
+      )}
+
+      {/* Order 360 Modal Viewer */}
+      {selectedOrder360Id && (
+        <Order360Modal
+          orderId={selectedOrder360Id}
+          onClose={() => setSelectedOrder360Id(null)}
+          onNavigateToTab={(tab) => handleTabChange(tab)}
+        />
+      )}
 
       {/* ===================================================== */}
       {/* TAB 1: TIME & ACTION (T&A) CRITICAL PATH              */}
@@ -1136,252 +1359,13 @@ export default function MerchandisingClient({
       {/* TAB 2: SAMPLE LIFECYCLE STATE MACHINE                 */}
       {/* ===================================================== */}
       {activeTab === "sample" && (
-        <div className="space-y-6 animate-in fade-in duration-300">
-          {/* Stale dispatched samples alert banner */}
-          {(() => {
-            const nowTime = Date.now();
-            const staleSamples = initialSamples.filter((s) => {
-              if (s.status !== "DISPATCHED") return false;
-              const latestRev = s.revisions[0];
-              if (!latestRev || !latestRev.dispatchedAt) return false;
-              const dispatchTime = new Date(latestRev.dispatchedAt).getTime();
-              return nowTime - dispatchTime > 7 * 86400000;
-            });
-
-            if (staleSamples.length > 0) {
-              return (
-                <div className="bg-amber-50 border border-amber-200 text-amber-800 p-4 rounded-xl flex items-center gap-3 text-xs">
-                  <AlertTriangle className="h-5 w-5 text-amber-500 shrink-0" />
-                  <div>
-                    <span className="font-extrabold block">Attention Required</span>
-                    <span>There are {staleSamples.length} sample requests in DISPATCHED status for over 7 days with no buyer feedback.</span>
-                  </div>
-                </div>
-              );
-            }
-            return null;
-          })()}
-
-          {initialSamples.length === 0 ? (
-            <div className="bg-white rounded-2xl p-12 border border-slate-200 text-center space-y-4 shadow-sm">
-              <Layers className="h-12 w-12 text-slate-300 mx-auto" />
-              <h3 className="text-lg font-bold text-slate-900">No Sample Requests Tracked</h3>
-              <p className="text-slate-500 text-sm max-w-md mx-auto">
-                Track PROTO, FIT, SIZE SET, and PP samples across revisions with AWB courier logs and automatic T&amp;A milestone completion.
-              </p>
-              <button
-                onClick={() => setShowSampleModal(true)}
-                className="bg-[#8BC53D] text-white px-5 py-2.5 rounded-xl font-bold text-xs hover:bg-[#547F24] transition-all cursor-pointer"
-              >
-                Request Sample
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-6">
-              {/* Group samples by Style Code */}
-              {(() => {
-                const samplesByStyle: Record<string, any[]> = {};
-                initialSamples.forEach((sample) => {
-                  const key = sample.styleCode || "Unknown Style";
-                  if (!samplesByStyle[key]) samplesByStyle[key] = [];
-                  samplesByStyle[key].push(sample);
-                });
-
-                return Object.entries(samplesByStyle).map(([styleCode, samples]) => {
-                  const styleName = samples[0]?.styleName || "Custom Garment";
-                  return (
-                    <div key={styleCode} className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                      <div className="p-4 bg-slate-50/50 border-b border-slate-100 flex items-center justify-between">
-                        <div>
-                          <span className="font-extrabold text-slate-900 text-sm">{styleCode}</span>
-                          <span className="text-xs text-slate-500 ml-2">&bull; {styleName}</span>
-                        </div>
-                        <span className="text-[10px] bg-slate-200/60 text-slate-700 px-2 py-0.5 rounded-md font-mono">
-                          {samples.length} Requests
-                        </span>
-                      </div>
-
-                      <div className="divide-y divide-slate-100">
-                        {samples.map((sample) => {
-                          const getSampleTypeColor = (type: string) => {
-                            switch (type) {
-                              case "PROTO":
-                                return "bg-[#FEF9C3] text-[#A16207] border-[#FEF08A]";
-                              case "FIT":
-                                return "bg-[#F1F6EC] text-[#547F24] border-[#E2F0CC]";
-                              case "SIZE_SET":
-                                return "bg-[#E2F0CC] text-[#547F24] border-[#8BC53D]/30";
-                              case "PP_SAMPLE":
-                                return "bg-orange-50 text-orange-800 border-orange-200";
-                              case "TOP":
-                                return "bg-emerald-50 text-emerald-800 border-emerald-200";
-                              case "SHIPPING_SAMPLE":
-                                return "bg-teal-50 text-teal-800 border-teal-200";
-                              default:
-                                return "bg-slate-100 text-slate-800 border-slate-200";
-                            }
-                          };
-
-                          const latestRev = sample.revisions[0];
-                          const hasStaleDispatched =
-                            sample.status === "DISPATCHED" &&
-                            latestRev?.dispatchedAt &&
-                            Date.now() - new Date(latestRev.dispatchedAt).getTime() > 7 * 86400000;
-
-                          return (
-                            <div key={sample.id} className="p-5 space-y-4">
-                              <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3">
-                                <div className="flex items-center gap-2">
-                                  <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${getSampleTypeColor(sample.sampleType)}`}>
-                                    {sample.sampleType}
-                                  </span>
-                                  <span className="text-xs text-slate-500 font-mono">Revision {sample.currentRevision}</span>
-                                  {hasStaleDispatched && (
-                                    <span className="text-[10px] font-bold bg-red-100 text-red-700 px-2 py-0.5 rounded border border-red-200 animate-pulse">
-                                      Stale (No Feedback)
-                                    </span>
-                                  )}
-                                </div>
-
-                                <div className="flex items-center gap-2">
-                                  <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${
-                                    sample.status === "APPROVED" || sample.status === "APPROVED_WITH_COMMENTS"
-                                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                      : sample.status === "REJECTED_RESUBMIT"
-                                      ? "bg-red-50 text-red-700 border-red-200"
-                                      : sample.status === "DISPATCHED"
-                                      ? "bg-blue-50 text-blue-700 border-blue-200"
-                                      : "bg-amber-50 text-amber-700 border-amber-200"
-                                  }`}>
-                                    {sample.status.replace(/_/g, " ")}
-                                  </span>
-                                </div>
-                              </div>
-
-                              {/* Revision Timeline Collapse */}
-                              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/80 space-y-3">
-                                <div className="flex justify-between items-center border-b border-slate-200 pb-2">
-                                  <span className="text-xs font-extrabold text-slate-700 uppercase tracking-wider">Revision History Logs</span>
-                                  <span className="text-[10px] text-slate-400 font-mono">Latest Rev #{sample.currentRevision}</span>
-                                </div>
-
-                                <div className="relative border-l border-slate-200 pl-4 ml-1.5 space-y-4">
-                                  {sample.revisions.map((rev: any) => (
-                                    <div key={rev.id} className="text-xs relative">
-                                      <span className="absolute -left-[21px] top-1 h-2 w-2 rounded-full bg-slate-300" />
-                                      <div className="flex justify-between font-bold text-slate-800">
-                                        <span>Revision {rev.revisionNumber} ({rev.status.replace(/_/g, " ")})</span>
-                                        {rev.courierAwb ? (
-                                          <span className="font-mono text-blue-600 underline">
-                                            {rev.courierCarrier}: {rev.courierAwb}
-                                          </span>
-                                        ) : (
-                                          <span className="text-slate-400 font-mono">Not Dispatched</span>
-                                        )}
-                                      </div>
-                                      
-                                      {rev.dispatchedAt && (
-                                        <p className="text-slate-400 text-[10px] font-mono mt-0.5">
-                                          Dispatched: {new Date(rev.dispatchedAt).toLocaleDateString()}
-                                          {rev.deliveredAt && ` &bull; Delivered: ${new Date(rev.deliveredAt).toLocaleDateString()}`}
-                                        </p>
-                                      )}
-
-                                      {rev.feedbackComments && (
-                                        <p className="text-slate-600 italic mt-1 font-sans bg-white p-2 rounded border border-slate-100">
-                                          &ldquo;{rev.feedbackComments}&rdquo;
-                                        </p>
-                                      )}
-
-                                      {rev.rejectionTags && rev.rejectionTags.length > 0 && (
-                                        <div className="flex flex-wrap gap-1 mt-1">
-                                          {rev.rejectionTags.map((tag: string) => (
-                                            <span key={tag} className="bg-red-50 text-red-700 text-[9px] px-1.5 py-0.5 rounded border border-red-100 font-bold">
-                                              {tag}
-                                            </span>
-                                          ))}
-                                        </div>
-                                      )}
-
-                                      {rev.rejectionAttachments && rev.rejectionAttachments.length > 0 && (
-                                        <div className="flex flex-wrap gap-2 mt-2">
-                                          {rev.rejectionAttachments.map((url: string, idx: number) => (
-                                            <a key={idx} href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-[10px] text-slate-700 hover:text-blue-700 hover:bg-blue-50 bg-white px-2 py-1 rounded border border-slate-200 transition-colors font-medium">
-                                              <FileText className="h-3 w-3 text-slate-400" />
-                                              Attachment {idx + 1}
-                                            </a>
-                                          ))}
-                                        </div>
-                                      )}
-                                    </div>
-                                  ))}
-                                </div>
-                              </div>
-
-                              {/* Workflows control buttons depending on current status */}
-                              <div className="flex flex-wrap gap-2 pt-2">
-                                {["REQUESTED", "IN_DEVELOPMENT"].includes(sample.status) && (
-                                  <button
-                                    onClick={() => setDispatchModalSample(sample)}
-                                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
-                                  >
-                                    <Truck className="h-3.5 w-3.5" />
-                                    <span>Dispatch Sample</span>
-                                  </button>
-                                )}
-
-                                {sample.status === "DISPATCHED" && (
-                                  <button
-                                    onClick={() => handleLogReceiptSubmit(sample.id)}
-                                    disabled={loadingAction === `receipt-${sample.id}`}
-                                    className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs rounded-xl transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                                  >
-                                    {loadingAction === `receipt-${sample.id}` ? (
-                                      <Loader2 className="h-3.5 w-3.5 animate-spin text-white" />
-                                    ) : (
-                                      <Clock className="h-3.5 w-3.5" />
-                                    )}
-                                    <span>Log Buyer Receipt</span>
-                                  </button>
-                                )}
-
-                                {sample.status === "UNDER_BUYER_REVIEW" && (
-                                  <>
-                                    <button
-                                      onClick={() => setApproveModalSample(sample)}
-                                      className="px-4 py-2 bg-[#8BC53D] hover:bg-[#547F24] text-white font-bold text-xs rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
-                                    >
-                                      <Check className="h-3.5 w-3.5" />
-                                      <span>Approve Sample</span>
-                                    </button>
-                                    <button
-                                      onClick={() => setRejectModalSample(sample)}
-                                      className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
-                                    >
-                                      <X className="h-3.5 w-3.5" />
-                                      <span>Reject &amp; Resubmit</span>
-                                    </button>
-                                  </>
-                                )}
-
-                                {sample.status === "APPROVED" && (
-                                  <div className="flex items-center gap-1.5 text-xs text-emerald-600 font-bold bg-emerald-50 px-3 py-1.5 rounded-lg border border-emerald-100">
-                                    <CheckCircle2 className="h-3.5 w-3.5" />
-                                    <span>Sample Approved</span>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                });
-              })()}
-            </div>
-          )}
-        </div>
+        <SampleLifecycleHub
+          initialSamples={initialSamples}
+          initialOrders={initialOrders}
+          initialInquiries={initialInquiries}
+          onRequestNewSample={() => setShowSampleModal(true)}
+          onRefreshData={() => router.refresh()}
+        />
       )}
 
       {/* ===================================================== */}
@@ -2003,14 +1987,22 @@ export default function MerchandisingClient({
                   <select
                     value={sampleType}
                     onChange={(e) => setSampleType(e.target.value as any)}
-                    className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-sm"
+                    className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-sm text-slate-900"
                   >
+                    <option value="DEVELOPMENT_SAMPLE">Development / Initial Sample</option>
                     <option value="PROTO">Proto Sample</option>
                     <option value="FIT">Fit Sample</option>
                     <option value="SIZE_SET">Size Set</option>
                     <option value="PP_SAMPLE">Pre-Production (PP) Sample</option>
                     <option value="TOP">Top of Production (TOP)</option>
                     <option value="SHIPPING_SAMPLE">Shipping Sample</option>
+                    <option value="SALESMAN">Salesman Sample (SMS)</option>
+                    <option value="PHOTO">Photo Shoot Sample</option>
+                    <option value="WASH_SAMPLE">Wash / Treatment Approval</option>
+                    <option value="LAB_DIP">Lab Dip / Shade Submission</option>
+                    <option value="STRIKE_OFF">Strike-Off / Print Approval</option>
+                    <option value="TRIM_APPROVAL">Trim &amp; Accessory Approval</option>
+                    <option value="CUSTOM">Custom Sample Type</option>
                   </select>
                 </div>
                 <div>

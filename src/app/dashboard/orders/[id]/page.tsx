@@ -147,6 +147,13 @@ export default async function OrderDetailPage({
           </div>
           <div className="flex items-center gap-3">
             <Link
+              href={`/dashboard/merchandising?tab=orders`}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-zinc-950 text-white hover:bg-zinc-800 text-sm font-semibold transition-colors shadow-sm"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
+              Merchandising Suite (360)
+            </Link>
+            <Link
               href={`/dashboard/orders/${order.id}/edit`}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 text-sm font-medium transition-colors shadow-sm"
             >

@@ -17,6 +17,7 @@ import {
   Calendar,
   Layers,
   ChevronRight,
+  XCircle,
 } from "lucide-react";
 
 interface Props {
@@ -37,20 +38,23 @@ export default function FactoryInquiriesClient({
 
   const filteredInquiries = useMemo(() => {
     return inquiries.filter((inq) => {
+      const status = inq.recipientStatus || inq.status;
+
       // Tab filter
       if (activeTab === "UNASSIGNED" && inq.assignedUserId) return false;
       if (
         activeTab === "IN_PROGRESS" &&
-        !["ASSIGNED", "IN_PROGRESS", "UNDER_REVIEW"].includes(inq.status)
+        !["ASSIGNED", "IN_PROGRESS", "UNDER_REVIEW", "PENDING", "VIEWED"].includes(status)
       )
         return false;
-      if (activeTab === "AWAITING_APPROVAL" && inq.status !== "AWAITING_APPROVAL") return false;
-      if (activeTab === "CHANGES" && inq.status !== "CHANGES_REQUESTED" && inq.status !== "BUYER_CHANGE_REQUESTED")
+      if (activeTab === "AWAITING_APPROVAL" && status !== "AWAITING_APPROVAL") return false;
+      if (activeTab === "CHANGES" && status !== "CHANGES_REQUESTED" && status !== "BUYER_CHANGE_REQUESTED")
         return false;
-      if (activeTab === "SENT" && inq.status !== "SENT_TO_BUYER" && inq.status !== "APPROVED")
+      if (activeTab === "SENT" && status !== "SUBMITTED" && status !== "SENT_TO_BUYER" && status !== "APPROVED")
         return false;
-      if (activeTab === "ACCEPTED" && inq.status !== "ACCEPTED") return false;
-      if (activeTab === "CLOSED" && inq.status !== "CLOSED") return false;
+      if (activeTab === "ACCEPTED" && status !== "ACCEPTED") return false;
+      if (activeTab === "DECLINED" && status !== "DECLINED") return false;
+      if (activeTab === "CLOSED" && status !== "CLOSED") return false;
 
       // Assignee filter
       if (assigneeFilter !== "ALL") {
@@ -75,21 +79,24 @@ export default function FactoryInquiriesClient({
   const metrics = useMemo(() => {
     return {
       total: inquiries.length,
-      unassigned: inquiries.filter((i) => !i.assignedUserId && i.status !== "CLOSED").length,
+      unassigned: inquiries.filter((i) => !i.assignedUserId && (i.recipientStatus || i.status) !== "CLOSED").length,
       inProgress: inquiries.filter((i) =>
-        ["ASSIGNED", "IN_PROGRESS", "UNDER_REVIEW"].includes(i.status)
+        ["ASSIGNED", "IN_PROGRESS", "UNDER_REVIEW", "PENDING", "VIEWED"].includes(i.recipientStatus || i.status)
       ).length,
-      awaitingApproval: inquiries.filter((i) => i.status === "AWAITING_APPROVAL").length,
-      sentToBuyer: inquiries.filter((i) => ["SENT_TO_BUYER", "APPROVED"].includes(i.status)).length,
-      accepted: inquiries.filter((i) => i.status === "ACCEPTED").length,
+      awaitingApproval: inquiries.filter((i) => (i.recipientStatus || i.status) === "AWAITING_APPROVAL").length,
+      changesRequested: inquiries.filter((i) => ["CHANGES_REQUESTED", "BUYER_CHANGE_REQUESTED"].includes(i.recipientStatus || i.status)).length,
+      sentToBuyer: inquiries.filter((i) => ["SUBMITTED", "SENT_TO_BUYER", "APPROVED"].includes(i.recipientStatus || i.status)).length,
+      accepted: inquiries.filter((i) => (i.recipientStatus || i.status) === "ACCEPTED").length,
+      declined: inquiries.filter((i) => (i.recipientStatus || i.status) === "DECLINED").length,
     };
   }, [inquiries]);
 
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case "SUBMITTED":
+  const getStatusBadge = (rawStatus: string) => {
+    switch (rawStatus) {
+      case "PENDING":
+      case "VIEWED":
         return {
-          label: "New Submission",
+          label: "New RFQ",
           classes: "bg-blue-50 text-blue-700 border-blue-200",
           dot: "bg-blue-500",
         };
@@ -97,7 +104,7 @@ export default function FactoryInquiriesClient({
       case "IN_PROGRESS":
       case "UNDER_REVIEW":
         return {
-          label: "In Progress",
+          label: "Costing in Progress",
           classes: "bg-amber-50 text-amber-700 border-amber-200",
           dot: "bg-amber-500",
         };
@@ -115,10 +122,11 @@ export default function FactoryInquiriesClient({
         };
       case "BUYER_CHANGE_REQUESTED":
         return {
-          label: "Buyer Requested Changes",
-          classes: "bg-orange-50 text-orange-700 border-orange-200",
-          dot: "bg-orange-500",
+          label: "Buyer Requested Revision",
+          classes: "bg-orange-50 text-orange-700 border-orange-200 ring-2 ring-orange-500/20 font-bold",
+          dot: "bg-orange-500 animate-pulse",
         };
+      case "SUBMITTED":
       case "SENT_TO_BUYER":
       case "APPROVED":
         return {
@@ -132,6 +140,12 @@ export default function FactoryInquiriesClient({
           classes: "bg-teal-50 text-teal-800 border-teal-300 ring-2 ring-teal-500/20 font-black",
           dot: "bg-teal-600",
         };
+      case "DECLINED":
+        return {
+          label: "Declined",
+          classes: "bg-zinc-100 text-zinc-600 border-zinc-200",
+          dot: "bg-zinc-400",
+        };
       case "CLOSED":
         return {
           label: "Converted to Order",
@@ -140,7 +154,7 @@ export default function FactoryInquiriesClient({
         };
       default:
         return {
-          label: status,
+          label: rawStatus,
           classes: "bg-zinc-100 text-zinc-700 border-zinc-200",
           dot: "bg-zinc-400",
         };
@@ -152,9 +166,9 @@ export default function FactoryInquiriesClient({
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-[#011207] tracking-tight">Buyer Inquiries & RFQs</h1>
+          <h1 className="text-2xl font-extrabold text-[#011207] tracking-tight">Buyer Sourcing RFQs &amp; Inquiries</h1>
           <p className="text-sm text-[#3D5A2B] mt-1">
-            Evaluate overseas garment RFQs, assign merchandising tasks, build costings, and issue owner-approved quotations.
+            Review incoming apparel RFQs, assign merchandising responsibilities, perform internal costings, and submit owner-approved quotations.
           </p>
         </div>
       </div>
@@ -162,7 +176,7 @@ export default function FactoryInquiriesClient({
       {/* KPI Cards Row */}
       <div className="grid grid-cols-2 sm:grid-cols-6 gap-3.5">
         <div className="bg-white p-4 rounded-2xl border border-[#D4E4C1] shadow-2xs">
-          <span className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">Total Active</span>
+          <span className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">Total RFQs</span>
           <p className="text-2xl font-black text-zinc-950 mt-1">{metrics.total}</p>
         </div>
         <div className="bg-white p-4 rounded-2xl border border-red-200 bg-red-50/20 shadow-2xs">
@@ -170,7 +184,7 @@ export default function FactoryInquiriesClient({
           <p className="text-2xl font-black text-red-600 mt-1">{metrics.unassigned}</p>
         </div>
         <div className="bg-white p-4 rounded-2xl border border-[#D4E4C1] shadow-2xs">
-          <span className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">In Progress</span>
+          <span className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">Costing</span>
           <p className="text-2xl font-black text-amber-600 mt-1">{metrics.inProgress}</p>
         </div>
         <div className="bg-white p-4 rounded-2xl border border-purple-200 bg-purple-50/30 shadow-2xs">
@@ -225,12 +239,12 @@ export default function FactoryInquiriesClient({
           {[
             { id: "ALL", label: "All Inquiries" },
             { id: "UNASSIGNED", label: `Unassigned (${metrics.unassigned})` },
-            { id: "IN_PROGRESS", label: "In Progress" },
+            { id: "IN_PROGRESS", label: "Costing in Progress" },
             { id: "AWAITING_APPROVAL", label: `Awaiting Signoff (${metrics.awaitingApproval})` },
-            { id: "CHANGES", label: "Changes Requested" },
-            { id: "SENT", label: "Quotation Sent" },
+            { id: "CHANGES", label: `Revisions (${metrics.changesRequested})` },
+            { id: "SENT", label: `Quoted (${metrics.sentToBuyer})` },
             { id: "ACCEPTED", label: `Accepted (${metrics.accepted})` },
-            { id: "CLOSED", label: "Order Converted" },
+            { id: "DECLINED", label: `Declined (${metrics.declined})` },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -257,22 +271,26 @@ export default function FactoryInquiriesClient({
           <p className="text-xs text-zinc-500 max-w-md mx-auto mt-1.5">
             {search
               ? "No inquiries matched your search filter."
-              : "When overseas buyers submit new RFQs, they will appear here in the factory inbox for assignment and costing."}
+              : "When buyers send RFQs to your factory organization, they will appear here for merchandising assignment and quotation."}
           </p>
         </div>
       ) : (
         <div className="space-y-3">
           {filteredInquiries.map((inq) => {
-            const status = getStatusBadge(inq.status);
-            const isAwaitingOwner = inq.status === "AWAITING_APPROVAL";
-            const isAccepted = inq.status === "ACCEPTED";
+            const rawStatus = inq.recipientStatus || inq.status;
+            const status = getStatusBadge(rawStatus);
+            const isAwaitingOwner = rawStatus === "AWAITING_APPROVAL";
+            const isAccepted = rawStatus === "ACCEPTED";
+            const isChanges = rawStatus === "BUYER_CHANGE_REQUESTED" || rawStatus === "CHANGES_REQUESTED";
 
             return (
               <div
-                key={inq.id}
+                key={inq.recipientId || inq.id}
                 className={`bg-white rounded-2xl border transition-all hover:shadow-md p-5 flex flex-col md:flex-row md:items-center justify-between gap-5 ${
                   isAwaitingOwner
                     ? "border-purple-300 ring-1 ring-purple-500/20 bg-purple-50/10"
+                    : isChanges
+                    ? "border-orange-300 ring-1 ring-orange-500/20 bg-orange-50/10"
                     : isAccepted
                     ? "border-teal-300 ring-1 ring-teal-500/20 bg-teal-50/10"
                     : "border-[#D4E4C1]"
@@ -309,7 +327,7 @@ export default function FactoryInquiriesClient({
                       </span>
                       <span>•</span>
                       <span>
-                        {inq.styles?.length || 1} Style{inq.styles?.length !== 1 ? "s" : ""}
+                        {inq.stylesCount || inq.styles?.length || 1} Style{(inq.stylesCount || inq.styles?.length || 1) !== 1 ? "s" : ""}
                       </span>
                       <span>•</span>
                       <span>Target: {Number(inq.targetTotalQty || 0).toLocaleString()} pcs</span>
@@ -340,16 +358,24 @@ export default function FactoryInquiriesClient({
                   </div>
 
                   <Link
-                    href={`/dashboard/inquiries/${inq.id}`}
+                    href={`/dashboard/inquiries/${inq.inquiryId || inq.id}`}
                     className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-xs ${
                       isAwaitingOwner
                         ? "bg-purple-700 text-white hover:bg-purple-800 shadow-purple-600/20"
+                        : isChanges
+                        ? "bg-orange-600 text-white hover:bg-orange-700"
                         : isAccepted
                         ? "bg-teal-700 text-white hover:bg-teal-800"
                         : "bg-[#011207] text-white hover:bg-zinc-800"
                     }`}
                   >
-                    {isAwaitingOwner ? "Review & Signoff" : isAccepted ? "Convert Order" : "Open Workspace"}
+                    {isAwaitingOwner
+                      ? "Review & Signoff"
+                      : isChanges
+                      ? "Submit Revision"
+                      : isAccepted
+                      ? "Convert Order"
+                      : "Open Workspace"}
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>

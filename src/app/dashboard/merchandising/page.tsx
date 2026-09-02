@@ -44,7 +44,9 @@ export default async function MerchandisingPage() {
     ] = await Promise.all([
       prisma.order.findMany({
         where: { organizationId: organization.id, deletedAt: null },
-        select: { id: true, poNumber: true, buyerName: true, lineItems: true, deadline: true },
+        include: {
+          lineItems: true,
+        },
         orderBy: { createdAt: "desc" },
       }),
       (prisma as any).orderTaSchedule

@@ -10,7 +10,6 @@ import {
 import {
   CheckCircle2,
   ChevronDown,
-  Play,
   ArrowRight,
   Activity,
   Eye,
@@ -29,6 +28,18 @@ import { SmoothScrollProvider } from "@/components/SmoothScrollProvider";
 import { ProcessMarquee } from "@/components/ProcessMarquee";
 import { TrustedFactoriesSlideshow } from "@/components/TrustedFactoriesSlideshow";
 import { InteractivePreloader } from "@/components/InteractivePreloader";
+
+// ─── Landing section components ───
+import { WorkflowSection } from "@/components/landing/WorkflowSection";
+import { AudienceSection } from "@/components/landing/AudienceSection";
+import { FeatureShowcase } from "@/components/landing/FeatureShowcase";
+import { BuyerInquirySection } from "@/components/landing/BuyerInquirySection";
+import { DualModeSection } from "@/components/landing/DualModeSection";
+import { PricingSection } from "@/components/landing/PricingSection";
+import { DashboardPreview } from "@/components/landing/DashboardPreview";
+import { SecuritySection } from "@/components/landing/SecuritySection";
+import { FinalCTA } from "@/components/landing/FinalCTA";
+import { LandingFooter } from "@/components/landing/LandingFooter";
 
 // ─── Spring config ───
 const spring = { type: "spring" as const, stiffness: 260, damping: 20 };
@@ -99,78 +110,6 @@ const CHAT_MSGS = [
   { from: "buyer", text: "Is stitching done yet?" },
 ];
 
-// ─── Feature card ───
-function FeatureCard({
-  icon: Icon,
-  title,
-  desc,
-  accent,
-  delay,
-}: {
-  icon: React.ElementType;
-  title: string;
-  desc: string;
-  accent?: boolean;
-  delay?: number;
-}) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 24 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.2 }}
-      transition={{ ...spring, delay: delay || 0 }}
-      whileHover={{ scale: 1.018, borderColor: "#10b981" }}
-      className={`relative p-6 rounded-xl border transition-all cursor-default ${
-        accent
-          ? "bg-zinc-950 border-zinc-800 text-white"
-          : "bg-white border-zinc-200 text-zinc-900"
-      }`}
-      style={{ boxShadow: "inset 0 1px 0 0 rgba(255,255,255,0.06), 0 1px 3px rgba(0,0,0,0.06)" }}
-    >
-      <div
-        className={`w-9 h-9 rounded-lg flex items-center justify-center mb-4 ${
-          accent ? "bg-emerald-500/15 text-emerald-400" : "bg-emerald-50 text-emerald-600"
-        }`}
-      >
-        <Icon className="w-4.5 h-4.5" size={18} />
-      </div>
-      <h3 className={`font-semibold text-sm mb-1.5 ${accent ? "text-white" : "text-zinc-900"}`}>{title}</h3>
-      <p className={`text-xs leading-relaxed ${accent ? "text-zinc-400" : "text-zinc-500"}`}>{desc}</p>
-    </motion.div>
-  );
-}
-
-// ─── Testimonial card ───
-function TestiCard({
-  quote,
-  name,
-  role,
-  delay,
-}: {
-  quote: string;
-  name: string;
-  role: string;
-  delay?: number;
-}) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 24 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.2 }}
-      transition={{ ...spring, delay: delay || 0 }}
-      className="bg-white border border-zinc-200 rounded-xl p-6 flex flex-col gap-4"
-      style={{ boxShadow: "0 1px 3px rgba(0,0,0,0.06)" }}
-    >
-      <div className="flex gap-0.5 text-amber-400 text-sm">{"★★★★★"}</div>
-      <p className="text-zinc-700 text-sm leading-relaxed italic">"{quote}"</p>
-      <div className="mt-auto pt-3 border-t border-zinc-100">
-        <p className="font-semibold text-zinc-900 text-sm">{name}</p>
-        <p className="text-xs text-zinc-400 mt-0.5">{role}</p>
-      </div>
-    </motion.div>
-  );
-}
-
 // ─── Main page ───
 export default function LandingPage() {
   const [isScrolled, setIsScrolled] = useState(false);
@@ -218,13 +157,19 @@ export default function LandingPage() {
 
             {/* Links */}
             <div className={`hidden md:flex items-center gap-7 text-sm font-medium transition-colors ${isScrolled ? "text-zinc-400" : "text-zinc-500"}`}>
-              {["Features", "How It Works", "Pricing", "For Buyers"].map((l) => (
+              {[
+                { label: "Features", href: "#features" },
+                { label: "Workflow", href: "#workflow" },
+                { label: "Pricing", href: "#pricing" },
+                { label: "Buyer Portal", href: "#buyer-portal" },
+                { label: "FAQ", href: "#faq" },
+              ].map((l) => (
                 <a
-                  key={l}
-                  href={`#${l.toLowerCase().replace(/\s+/g, "-")}`}
+                  key={l.label}
+                  href={l.href}
                   className="hover:text-emerald-400 transition-colors"
                 >
-                  {l}
+                  {l.label}
                 </a>
               ))}
             </div>
@@ -257,7 +202,9 @@ export default function LandingPage() {
           </div>
         </motion.nav>
 
-        {/* ─── HERO ─── */}
+        {/* ═══════════════════════════════════════
+            1. HERO SECTION
+        ═══════════════════════════════════════ */}
         <section className="pt-28 pb-12 px-5 relative overflow-hidden bg-white border-b border-zinc-200">
           {/* Subtle grid */}
           <div
@@ -277,7 +224,7 @@ export default function LandingPage() {
               className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-zinc-200 bg-white text-xs font-mono font-medium text-zinc-500 mb-6 shadow-sm"
             >
               <LiveDot />
-              <span>System Live — Real-time Production Audit</span>
+              <span>The Operating System for Textile & Apparel Businesses</span>
             </motion.div>
 
             {/* Headline */}
@@ -287,18 +234,29 @@ export default function LandingPage() {
               transition={{ ...spring, delay: 0.06 }}
               className="text-4xl sm:text-5xl md:text-6xl font-bold leading-[1.05] tracking-tight text-zinc-950 mb-5"
             >
-              Production tracking<br />
-              <span className="text-emerald-600">that actually works.</span>
+              Run Your Entire Textile Business<br />
+              <span className="text-emerald-600">in One Place.</span>
             </motion.h1>
 
             <motion.p
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ ...spring, delay: 0.12 }}
-              className="text-base sm:text-lg text-zinc-500 leading-relaxed max-w-2xl mx-auto mb-8"
+              className="text-base sm:text-lg text-zinc-500 leading-relaxed max-w-2xl mx-auto mb-4"
             >
-              From yarn sourcing to shipment — track every unit, every stage, every order.
-              Give your buyers live visibility without sending a single message.
+              From buyer inquiry and costing to production, shipment, invoicing, and buyer
+              collaboration — Threadline connects your entire textile and apparel operation
+              in one platform.
+            </motion.p>
+
+            {/* Trial info */}
+            <motion.p
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ ...spring, delay: 0.15 }}
+              className="text-xs text-zinc-400 font-mono mb-8"
+            >
+              14-day free trial · Unlimited team members · All features
             </motion.p>
 
             {/* CTAs */}
@@ -313,17 +271,17 @@ export default function LandingPage() {
                   href="/sign-up"
                   className="flex items-center gap-2 bg-emerald-600 text-white px-5 py-2.5 rounded-lg text-sm font-semibold hover:bg-emerald-500 transition-colors shadow-sm"
                 >
-                  Start Free Trial — 14 days free
+                  Start Free Trial
                   <ArrowRight className="w-4 h-4 text-white" />
                 </Link>
               </motion.div>
               <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }} transition={spring}>
                 <a
-                  href="#how-it-works"
+                  href="#workflow"
                   className="flex items-center gap-2 bg-white border border-zinc-200 text-zinc-700 px-5 py-2.5 rounded-lg text-sm font-medium hover:bg-zinc-50 hover:border-zinc-300 transition-all"
                 >
-                  <Play className="w-3.5 h-3.5 fill-zinc-400 text-zinc-400" />
-                  See a live demo
+                  Explore Threadline
+                  <ArrowRight className="w-3.5 h-3.5 text-zinc-400" />
                 </a>
               </motion.div>
             </motion.div>
@@ -390,10 +348,14 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* ─── HOODIE CANVAS PHOTO SCROLL ENGINE ─── */}
+        {/* ═══════════════════════════════════════
+            2. HOODIE CANVAS PHOTO SCROLL ENGINE
+        ═══════════════════════════════════════ */}
         <HoodiePhotoScroll />
 
-        {/* ─── PROBLEM SECTION ─── */}
+        {/* ═══════════════════════════════════════
+            3. PROBLEM SECTION
+        ═══════════════════════════════════════ */}
         <section className="py-24 bg-[#FAFAFA] border-t border-zinc-200">
           <div className="max-w-6xl mx-auto px-5">
             <motion.div
@@ -420,7 +382,7 @@ export default function LandingPage() {
                   <MessageSquare className="w-4.5 h-4.5 text-red-500" size={18} />
                 </div>
                 <h3 className="font-semibold text-zinc-900 text-sm mb-1.5">
-                  14 "any update?" messages. Per week. Per buyer.
+                  14 &quot;any update?&quot; messages. Per week. Per buyer.
                 </h3>
                 <p className="text-zinc-500 text-xs leading-relaxed mb-4">
                   Your buyers message you constantly asking for status. You stop production to reply.
@@ -458,7 +420,7 @@ export default function LandingPage() {
                   <FileWarning className="w-4.5 h-4.5 text-amber-500" size={18} />
                 </div>
                 <h3 className="font-semibold text-zinc-900 text-sm mb-1.5">
-                  Excel files that are wrong before they're sent.
+                  Excel files that are wrong before they&apos;re sent.
                 </h3>
                 <p className="text-zinc-500 text-xs leading-relaxed mb-4">
                   By the time you compile the report and email it, the numbers have already changed on the floor.
@@ -500,7 +462,7 @@ export default function LandingPage() {
                   No record when a dispute happens.
                 </h3>
                 <p className="text-zinc-500 text-xs leading-relaxed mb-4">
-                  A shipment is delayed and your buyer claims they weren't informed. You have no proof.
+                  A shipment is delayed and your buyer claims they weren&apos;t informed. You have no proof.
                 </p>
                 {/* Empty audit log */}
                 <div className="space-y-2">
@@ -521,81 +483,40 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* ─── HOW IT WORKS ─── */}
-        <section id="how-it-works" className="py-24 bg-white border-y border-zinc-200">
-          <div className="max-w-5xl mx-auto px-5">
-            <motion.div
-              initial={{ opacity: 0, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.3 }}
-              className="text-center mb-14"
-            >
-              <p className="font-mono text-xs text-zinc-400 uppercase tracking-widest mb-3">Setup</p>
-              <h2 className="text-3xl sm:text-4xl font-bold text-zinc-950 tracking-tight">Three steps. No IT team needed.</h2>
-            </motion.div>
+        {/* ═══════════════════════════════════════
+            4. EVERYTHING CONNECTED — WORKFLOW
+        ═══════════════════════════════════════ */}
+        <WorkflowSection />
 
-            <div className="grid md:grid-cols-3 gap-6 relative">
-              {/* Connector */}
-              <div className="hidden md:block absolute top-8 left-[calc(16.67%+16px)] right-[calc(16.67%+16px)] h-px bg-zinc-200 z-0" />
+        {/* ═══════════════════════════════════════
+            5. WHO IT'S BUILT FOR
+        ═══════════════════════════════════════ */}
+        <AudienceSection />
 
-              {[
-                { n: "01", icon: Upload, title: "Import your PO", desc: "Manual entry or direct Excel upload. We parse your buyer's PO automatically." },
-                { n: "02", icon: Activity, title: "Log progress daily", desc: "Takes 30 seconds on any phone. Your manager updates stage counts each morning." },
-                { n: "03", icon: Eye, title: "Buyer tracks live", desc: "Give them a private link. No login needed. They see live progress, not stale reports." },
-              ].map((s, i) => (
-                <motion.div
-                  key={i}
-                  initial={{ opacity: 0, y: 20 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.3 }}
-                  transition={{ ...spring, delay: i * 0.1 }}
-                  className="relative z-10 text-center"
-                >
-                  <div className="w-16 h-16 mx-auto rounded-2xl bg-zinc-950 border border-zinc-800 flex items-center justify-center mb-4 shadow-lg">
-                    <span className="font-mono text-xl font-bold text-emerald-400">{s.n}</span>
-                  </div>
-                  <div className="w-9 h-9 mx-auto rounded-lg bg-emerald-50 border border-emerald-100 flex items-center justify-center -mt-8 mb-4 relative z-10">
-                    <s.icon className="w-4 h-4 text-emerald-600" />
-                  </div>
-                  <h3 className="font-semibold text-zinc-900 text-sm mb-2">{s.title}</h3>
-                  <p className="text-zinc-500 text-xs leading-relaxed">{s.desc}</p>
-                </motion.div>
-              ))}
-            </div>
-          </div>
-        </section>
+        {/* ═══════════════════════════════════════
+            6. ONE PLATFORM, EVERY WORKFLOW — FEATURES
+        ═══════════════════════════════════════ */}
+        <FeatureShowcase />
 
-        {/* ─── FEATURES BENTO ─── */}
-        <section id="features" className="py-24 bg-[#FAFAFA]">
-          <div className="max-w-6xl mx-auto px-5">
-            <motion.div
-              initial={{ opacity: 0, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.3 }}
-              className="text-center mb-14"
-            >
-              <p className="font-mono text-xs text-zinc-400 uppercase tracking-widest mb-3">Capabilities</p>
-              <h2 className="text-3xl sm:text-4xl font-bold text-zinc-950 tracking-tight">Everything your factory needs.</h2>
-            </motion.div>
+        {/* ═══════════════════════════════════════
+            7. BUYER INQUIRIES & RFQs
+        ═══════════════════════════════════════ */}
+        <BuyerInquirySection />
 
-            <div className="grid md:grid-cols-4 sm:grid-cols-2 gap-4">
-              <FeatureCard icon={Activity} title="Live Production Tracking" desc="Concurrent unit tracking per stage — cut 500, stitch 300, QC 100 simultaneously." delay={0} />
-              <FeatureCard icon={Eye} title="Buyer Portal" desc="Read-only live view. No login required. Just a secure private link." delay={0.05} />
-              <FeatureCard icon={Upload} title="Excel PO Import" desc="Parses buyer PO files automatically. Styles, sizes, quantities — all pre-filled." delay={0.10} />
-              <FeatureCard icon={Mail} title="Email Notifications" desc="Buyers notified automatically on stage completions and deadline changes." delay={0.15} />
-              <FeatureCard icon={FileText} title="Invoice Generator" desc="Professional invoices with factory branding. Export PDF in one click." delay={0.20} />
-              <FeatureCard icon={BarChart3} title="Costing Software" desc="FOB to DDP price waterfall calculation with fabric, CMT, logistics layers." delay={0.25} />
-              <FeatureCard icon={ArrowLeftRight} title="Built for Buying Houses Too" desc="Switch between your factory operations and the orders you've placed with other factories — in one click. Manage your business from both sides." delay={0.30} />
-              <FeatureCard icon={Eye} title="Control What Your Team Sees" desc="Hide pricing from the production floor. Restrict stage visibility to what each department needs. Your production team sees what they need. Nothing more." delay={0.35} />
-            </div>
-          </div>
-        </section>
+        {/* ═══════════════════════════════════════
+            8. FACTORY MODE + BUYER MODE
+        ═══════════════════════════════════════ */}
+        <DualModeSection />
 
-        {/* ─── PROCESS MARQUEE ─── */}
+        {/* ═══════════════════════════════════════
+            9. PROCESS MARQUEE
+        ═══════════════════════════════════════ */}
         <ProcessMarquee />
 
-        {/* ─── FOR BUYERS ─── */}
-        <section id="for-buyers" className="py-24 bg-[#FAFAFA]">
+        {/* ═══════════════════════════════════════
+            10. BUYER PORTAL
+        ═══════════════════════════════════════ */}
+        <section id="buyer-portal" className="py-24 bg-[#FAFAFA]">
           <div className="max-w-6xl mx-auto px-5">
             <div className="bg-zinc-950 rounded-2xl border border-zinc-800 overflow-hidden shadow-xl">
               <div className="flex flex-col lg:flex-row">
@@ -603,23 +524,31 @@ export default function LandingPage() {
                 <div className="lg:w-1/2 p-10 lg:p-14 flex flex-col justify-center gap-4">
                   <span className="inline-flex items-center gap-2 font-mono text-xs text-emerald-400 uppercase tracking-widest">
                     <LiveDot />
-                    For Buyers
+                    Buyer Portal
                   </span>
                   <h2 className="text-2xl sm:text-3xl font-bold text-white leading-tight">
-                    Your supplier's factory floor.<br />In your browser.
+                    Give Buyers Visibility<br />Without Giving Away<br />Your Internal Data.
                   </h2>
                   <p className="text-zinc-400 text-sm leading-relaxed">
-                    Ask factories across Asia to use Threadline. You get live tracking free.
-                    Stop chasing suppliers for updates.
+                    Give overseas customers a secure view of their orders and production progress
+                    while keeping internal factory information private. Buyers see what you choose
+                    to share — not your internal costing, margins, supplier prices, or private
+                    operational information.
                   </p>
-                  <motion.button
-                    whileHover={{ scale: 1.03 }}
-                    whileTap={{ scale: 0.97 }}
-                    transition={spring}
-                    className="self-start border border-zinc-700 text-zinc-300 text-sm font-medium px-5 py-2.5 rounded-lg hover:bg-zinc-800 hover:text-white transition-colors mt-2"
-                  >
-                    Recommend to Supplier
-                  </motion.button>
+                  <ul className="space-y-2 mt-2">
+                    {[
+                      "Order progress & milestone timeline",
+                      "Completion percentage & stage logs",
+                      "Shared documents & specifications",
+                      "Buyer inquiry creation & RFQs",
+                      "Commercial invoice access",
+                    ].map((item) => (
+                      <li key={item} className="flex items-center gap-2 text-xs text-zinc-300">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                        {item}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
 
                 {/* Right: phone mockup */}
@@ -659,84 +588,32 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* ─── TRUSTED FACTORIES SLIDESHOW ─── */}
-        <TrustedFactoriesSlideshow />
+        {/* ═══════════════════════════════════════
+            11. DASHBOARD & ANALYTICS
+        ═══════════════════════════════════════ */}
+        <DashboardPreview />
 
-        {/* ─── PRICING ─── */}
-        <section id="pricing" className="py-24 bg-[#FAFAFA]">
-          <div className="max-w-5xl mx-auto px-5">
-            <motion.div
-              initial={{ opacity: 0, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.3 }}
-              className="text-center mb-14"
-            >
-              <p className="font-mono text-xs text-zinc-400 uppercase tracking-widest mb-3">Pricing</p>
-              <h2 className="text-3xl sm:text-4xl font-bold text-zinc-950 tracking-tight">Simple. One plan. Everything included.</h2>
-            </motion.div>
-
-            <motion.div
-              initial={{ opacity: 0, y: 24, scale: 0.98 }}
-              whileInView={{ opacity: 1, y: 0, scale: 1 }}
-              viewport={{ once: true, amount: 0.3 }}
-              transition={spring}
-              className="max-w-sm mx-auto bg-zinc-950 border border-zinc-800 rounded-2xl overflow-hidden shadow-2xl"
-            >
-              {/* Top stripe */}
-              <div className="h-1 bg-emerald-500" />
-
-              <div className="p-8">
-                <div className="flex items-center justify-between mb-6">
-                  <div>
-                    <h3 className="font-bold text-white text-sm uppercase tracking-widest font-mono">Threadline Pro</h3>
-                    <div className="flex items-center gap-2 mt-1">
-                      <LiveDot />
-                      <span className="text-emerald-400 text-xs font-mono">14-day free trial</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mb-8">
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-5xl font-bold text-white">$199</span>
-                    <span className="text-zinc-500 text-sm">/month</span>
-                  </div>
-                  <p className="text-xs text-emerald-400 font-mono mt-1.5">
-                    or $2,149/year (10% annual savings)
-                  </p>
-                </div>
-
-                <ul className="space-y-3 mb-8">
-                  {[
-                    "All features included",
-                    "Unlimited orders & users",
-                    "Costing & Invoicing",
-                    "Buyer portal links",
-                    "Full audit trail",
-                    "Email support",
-                  ].map((item) => (
-                    <li key={item} className="flex items-center gap-3 text-sm text-zinc-300">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                      {item}
-                    </li>
-                  ))}
-                </ul>
-
-                <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }} transition={spring}>
-                  <Link
-                    href="/sign-up"
-                    className="block w-full py-3 text-center bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold rounded-lg text-sm transition-colors"
-                  >
-                    Start Free Trial
-                  </Link>
-                </motion.div>
-              </div>
-            </motion.div>
-          </div>
+        {/* ═══════════════════════════════════════
+            12. RBAC & SECURITY
+        ═══════════════════════════════════════ */}
+        <section id="security">
+          <SecuritySection />
         </section>
 
-        {/* ─── FAQ ─── */}
-        <section className="py-24 bg-white border-t border-zinc-200">
+        {/* ═══════════════════════════════════════
+            13. TRUSTED FACTORIES SLIDESHOW
+        ═══════════════════════════════════════ */}
+        <TrustedFactoriesSlideshow />
+
+        {/* ═══════════════════════════════════════
+            14. PRICING
+        ═══════════════════════════════════════ */}
+        <PricingSection />
+
+        {/* ═══════════════════════════════════════
+            15. FAQ
+        ═══════════════════════════════════════ */}
+        <section id="faq" className="py-24 bg-white border-t border-zinc-200">
           <div className="max-w-2xl mx-auto px-5">
             <motion.div
               initial={{ opacity: 0, y: 16 }}
@@ -750,12 +627,54 @@ export default function LandingPage() {
 
             <div>
               {[
-                { q: "Is Threadline available worldwide?", a: "Yes. Threadline is built for garment factories globally. Payments processed via LemonSqueezy, billing in USD." },
-                { q: "Do buyers need an account?", a: "No. Buyers receive a private link. They click it and see live production progress — no signup, no app, no login." },
-                { q: "Can I import Excel POs?", a: "Yes. Upload your buyer's Excel PO and Threadline reads styles, sizes, quantities, and delivery terms automatically." },
-                { q: "Can I customize production stages?", a: "Yes. Add, remove, or rename stages to match your exact workflow. Choose from preset templates or build your own." },
-                { q: "Is my data secure?", a: "Yes. Hosted on Supabase with row-level security. Your data is fully isolated from other organizations." },
-                { q: "Can I cancel anytime?", a: "Yes. No long-term contracts. Cancel any time from your settings. Your data is preserved if you return." },
+                {
+                  q: "Who is Threadline for?",
+                  a: "Textile manufacturers, garment factories, apparel exporters, buying houses, merchandising teams, marketing teams, and businesses involved in textile sourcing and production.",
+                },
+                {
+                  q: "Can I add unlimited employees?",
+                  a: "Yes. The launch plan includes unlimited team members at no additional per-user cost.",
+                },
+                {
+                  q: "Does Threadline support buyers?",
+                  a: "Yes. Threadline includes a dedicated Buyer Portal and a complete buyer inquiry/RFQ workflow. Buyers can create inquiries, specify requirements, attach files, and send them to a selected factory or buying house.",
+                },
+                {
+                  q: "Can a factory also use Threadline as a buyer?",
+                  a: "Yes. Organizations can switch between Factory Mode and Buyer Mode to manage both their factory operations and their sourcing/outsourcing needs from the same account.",
+                },
+                {
+                  q: "Can buyers send inquiries to factories?",
+                  a: "Yes. Buyers can create detailed inquiries with product specifications, quantity breakdowns, fabric requirements, and file attachments, then send them directly to their chosen factory or buying house.",
+                },
+                {
+                  q: "Can the owner assign inquiries to employees?",
+                  a: "Yes. Submitted inquiries appear in the recipient organization's owner workflow, where the owner can assign them to the appropriate merchandising or marketing team member.",
+                },
+                {
+                  q: "Can buyers see internal costing?",
+                  a: "No. Internal costing, margins, supplier pricing, and private operational information remain protected by the organization's permission settings. Buyers only see what you choose to share.",
+                },
+                {
+                  q: "Does Threadline support multiple currencies?",
+                  a: "Yes. The costing workflow supports USD, EUR, GBP, PKR, BDT, and INR with real-time currency conversion.",
+                },
+                {
+                  q: "Is there a free trial?",
+                  a: "Yes. The launch plan includes a 14-day free trial with access to all features and unlimited team members.",
+                },
+                {
+                  q: "How much does Threadline cost?",
+                  a: "$199/month or $2,149/year (save $239/year with annual billing). One plan, everything included.",
+                },
+                {
+                  q: "Are there per-user charges?",
+                  a: "No. The launch plan includes unlimited team members. There are no per-seat or per-user fees.",
+                },
+                {
+                  q: "Is my data secure?",
+                  a: "Yes. Threadline uses role-based access control, organization-level data isolation, and controlled buyer visibility to protect your business information. Activity history and audit trails are maintained for accountability.",
+                },
               ].map((item) => (
                 <FAQItem key={item.q} q={item.q} a={item.a} />
               ))}
@@ -763,55 +682,15 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* ─── FINAL CTA ─── */}
-        <section className="py-24 bg-zinc-950">
-          <div className="max-w-3xl mx-auto px-5 text-center">
-            <motion.div
-              initial={{ opacity: 0, y: 24 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.4 }}
-              transition={spring}
-            >
-              <div className="flex items-center justify-center gap-2 mb-6">
-                <LiveDot size="md" />
-                <span className="font-mono text-xs text-emerald-400 uppercase tracking-widest">System Live</span>
-              </div>
-              <h2 className="text-3xl sm:text-4xl font-bold text-white tracking-tight mb-4">
-                Start tracking your production today.
-              </h2>
-              <p className="text-zinc-400 text-base mb-10">14-day free trial. No credit card. Up in 10 minutes.</p>
-              <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-                <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }} transition={spring}>
-                  <Link href="/sign-up" className="flex items-center gap-2 bg-emerald-500 text-zinc-950 px-6 py-2.5 rounded-lg font-bold text-sm hover:bg-emerald-400 transition-colors">
-                    Start Free Trial <ArrowRight className="w-4 h-4 text-zinc-950" />
-                  </Link>
-                </motion.div>
-                <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }} transition={spring}>
-                  <a href="#how-it-works" className="flex items-center gap-2 border border-zinc-700 text-zinc-300 px-6 py-2.5 rounded-lg font-medium text-sm hover:bg-zinc-900 transition-colors">
-                    <Play className="w-3.5 h-3.5 fill-zinc-400 text-zinc-400" />
-                    See a live demo
-                  </a>
-                </motion.div>
-              </div>
-            </motion.div>
-          </div>
-        </section>
+        {/* ═══════════════════════════════════════
+            16. FINAL CTA
+        ═══════════════════════════════════════ */}
+        <FinalCTA />
 
-        {/* ─── FOOTER ─── */}
-        <footer className="bg-zinc-950 border-t border-zinc-800 py-10">
-          <div className="max-w-6xl mx-auto px-5 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="flex items-center gap-2.5">
-              <svg width="18" height="18" viewBox="0 0 22 22" fill="none">
-                <circle cx="11" cy="11" r="10" stroke="#52525b" strokeWidth="1.5" />
-                <path d="M6 11 Q11 5 16 11 Q11 17 6 11Z" stroke="#10b981" strokeWidth="1.5" fill="none" strokeLinejoin="round" />
-                <circle cx="11" cy="11" r="1.5" fill="#10b981" />
-              </svg>
-              <span className="text-sm font-semibold text-zinc-400">Threadline</span>
-              <span className="text-zinc-700 text-xs">— Production tracking for global garment factories.</span>
-            </div>
-            <p className="text-zinc-600 text-xs font-mono">© 2026 Threadline. Trusted by factories worldwide.</p>
-          </div>
-        </footer>
+        {/* ═══════════════════════════════════════
+            17. FOOTER
+        ═══════════════════════════════════════ */}
+        <LandingFooter />
       </div>
     </SmoothScrollProvider>
   );

@@ -1,6 +1,6 @@
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
-import { prisma } from "@/lib/prisma";
+import { getBuyerInquiries } from "@/app/actions/inquiry";
 import BuyerInquiriesClient from "./BuyerInquiriesClient";
 import { getOrCreateBuyerContext } from "@/lib/buyer-context";
 
@@ -17,30 +17,8 @@ export default async function BuyerInquiriesPage() {
     redirect("/buyer/onboarding");
   }
 
-  const email = session.user.email?.toLowerCase();
-  const inquiries = await prisma.inquiry.findMany({
-    where: {
-      OR: [
-        { buyerUserId: session.user.id },
-        ...(email ? [{ buyerEmail: email }] : []),
-      ],
-    },
-    include: {
-      organization: {
-        select: { id: true, name: true, location: true, productType: true },
-      },
-      styles: true,
-      approvalSnapshots: {
-        orderBy: { approvedAt: "desc" },
-        take: 1,
-      },
-      activityEvents: {
-        orderBy: { createdAt: "desc" },
-        take: 1,
-      },
-    },
-    orderBy: { createdAt: "desc" },
-  });
+  const inquiriesRes = await getBuyerInquiries();
+  const inquiries = inquiriesRes.data || [];
 
   return (
     <BuyerInquiriesClient

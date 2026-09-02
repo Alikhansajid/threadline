@@ -21,12 +21,20 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Threadline | Fabric & Order Management SaaS",
-  description: "B2B Fabric & Order Management for textile factories and buying houses.",
+  title: "Threadline — Textile & Apparel Business Management Platform",
+  description:
+    "Threadline connects buyer inquiries, costing, quotations, orders, merchandising, T&A, materials, production, suppliers, invoicing, shipping, and buyer collaboration in one platform for textile and apparel businesses.",
   icons: {
     icon: "/favicon.jpeg",
     shortcut: "/favicon.jpeg",
     apple: "/favicon.jpeg",
+  },
+  openGraph: {
+    title: "Threadline — Textile & Apparel Business Management Platform",
+    description:
+      "From buyer inquiry to shipment — manage your entire textile and apparel operation in one connected platform. $199/month, unlimited team members.",
+    type: "website",
+    siteName: "Threadline",
   },
 };
 

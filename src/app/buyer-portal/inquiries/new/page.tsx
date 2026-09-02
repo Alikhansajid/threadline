@@ -103,7 +103,7 @@ export default async function NewInquiryPage({
   if (draftId) {
     draftInquiry = await prisma.inquiry.findUnique({
       where: { id: draftId },
-      include: { styles: true, attachments: true },
+      include: { styles: true, attachments: true, recipients: true },
     });
     if (draftInquiry && draftInquiry.buyerUserId !== session.user.id) {
       draftInquiry = null;

@@ -16,6 +16,10 @@ import {
   Filter,
   Eye,
   Edit3,
+  Layers,
+  DollarSign,
+  Send,
+  RotateCcw,
 } from "lucide-react";
 
 import { PortalToggle } from "@/components/PortalToggle";
@@ -51,18 +55,13 @@ export default function BuyerInquiriesClient({
       // Tab filter
       if (activeTab === "DRAFTS" && inq.status !== "DRAFT") return false;
       if (
-        activeTab === "IN_REVIEW" &&
-        !["SUBMITTED", "UNDER_REVIEW", "ASSIGNED", "IN_PROGRESS", "AWAITING_APPROVAL"].includes(inq.status)
+        activeTab === "AWAITING_QUOTES" &&
+        (inq.status === "DRAFT" || inq.respondedCount > 0 || inq.status === "ACCEPTED" || inq.status === "CLOSED")
       )
         return false;
       if (
-        activeTab === "RESPONSES" &&
-        !["APPROVED", "SENT_TO_BUYER"].includes(inq.status)
-      )
-        return false;
-      if (
-        activeTab === "CHANGES" &&
-        !["CHANGES_REQUESTED", "BUYER_CHANGE_REQUESTED"].includes(inq.status)
+        activeTab === "QUOTES_RECEIVED" &&
+        (inq.respondedCount === 0 || inq.status === "ACCEPTED" || inq.status === "CLOSED")
       )
         return false;
       if (
@@ -76,9 +75,11 @@ export default function BuyerInquiriesClient({
         const q = search.toLowerCase();
         const matchNum = inq.inquiryNumber?.toLowerCase().includes(q);
         const matchTitle = inq.title?.toLowerCase().includes(q);
-        const matchFactory = inq.organization?.name?.toLowerCase().includes(q);
         const matchCategory = inq.productCategory?.toLowerCase().includes(q);
-        if (!matchNum && !matchTitle && !matchFactory && !matchCategory) return false;
+        const matchFactory = inq.recipients?.some((r: any) =>
+          r.supplierOrg?.name?.toLowerCase().includes(q)
+        );
+        if (!matchNum && !matchTitle && !matchCategory && !matchFactory) return false;
       }
 
       return true;
@@ -89,81 +90,54 @@ export default function BuyerInquiriesClient({
     return {
       total: inquiries.length,
       drafts: inquiries.filter((i) => i.status === "DRAFT").length,
-      inReview: inquiries.filter((i) =>
-        ["SUBMITTED", "UNDER_REVIEW", "ASSIGNED", "IN_PROGRESS", "AWAITING_APPROVAL"].includes(i.status)
+      awaitingQuotes: inquiries.filter(
+        (i) => i.status !== "DRAFT" && (!i.respondedCount || i.respondedCount === 0) && !["ACCEPTED", "CLOSED"].includes(i.status)
       ).length,
-      responses: inquiries.filter((i) =>
-        ["APPROVED", "SENT_TO_BUYER"].includes(i.status)
+      quotesReceived: inquiries.filter(
+        (i) => i.respondedCount > 0 && !["ACCEPTED", "CLOSED"].includes(i.status)
       ).length,
       accepted: inquiries.filter((i) => ["ACCEPTED", "CLOSED"].includes(i.status)).length,
     };
   }, [inquiries]);
 
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case "DRAFT":
-        return {
-          label: "Draft",
-          classes: "bg-zinc-100 text-zinc-700 border-zinc-200",
-          dot: "bg-zinc-400",
-        };
-      case "SUBMITTED":
-        return {
-          label: "Submitted",
-          classes: "bg-blue-50 text-blue-700 border-blue-200",
-          dot: "bg-blue-500",
-        };
-      case "ASSIGNED":
-      case "IN_PROGRESS":
-      case "UNDER_REVIEW":
-        return {
-          label: "In Progress",
-          classes: "bg-amber-50 text-amber-700 border-amber-200",
-          dot: "bg-amber-500",
-        };
-      case "AWAITING_APPROVAL":
-        return {
-          label: "Factory Review",
-          classes: "bg-purple-50 text-purple-700 border-purple-200",
-          dot: "bg-purple-500",
-        };
-      case "APPROVED":
-      case "SENT_TO_BUYER":
-        return {
-          label: "Quotation Ready",
-          classes: "bg-emerald-50 text-emerald-800 border-emerald-300 ring-2 ring-emerald-500/20",
-          dot: "bg-emerald-500 animate-pulse",
-        };
-      case "BUYER_CHANGE_REQUESTED":
-      case "CHANGES_REQUESTED":
-        return {
-          label: "Changes Requested",
-          classes: "bg-orange-50 text-orange-700 border-orange-200",
-          dot: "bg-orange-500",
-        };
-      case "ACCEPTED":
-        return {
-          label: "Accepted",
-          classes: "bg-teal-50 text-teal-800 border-teal-200",
-          dot: "bg-teal-600",
-        };
-      case "CLOSED":
-        return {
-          label: "Order Converted",
-          classes: "bg-zinc-900 text-zinc-100 border-zinc-700",
-          dot: "bg-emerald-400",
-        };
-      default:
-        return {
-          label: status,
-          classes: "bg-zinc-100 text-zinc-700 border-zinc-200",
-          dot: "bg-zinc-400",
-        };
+  const getStatusBadge = (status: string, respondedCount: number = 0, totalCount: number = 0) => {
+    if (status === "DRAFT") {
+      return {
+        label: "Draft",
+        classes: "bg-zinc-100 text-zinc-700 border-zinc-200",
+        dot: "bg-zinc-400",
+      };
     }
+    if (status === "ACCEPTED") {
+      return {
+        label: "Quotation Accepted",
+        classes: "bg-teal-50 text-teal-800 border-teal-200",
+        dot: "bg-teal-600",
+      };
+    }
+    if (status === "CLOSED") {
+      return {
+        label: "Order Converted",
+        classes: "bg-zinc-900 text-zinc-100 border-zinc-700",
+        dot: "bg-emerald-400",
+      };
+    }
+    if (respondedCount > 0) {
+      return {
+        label: `${respondedCount}/${totalCount} Quoted`,
+        classes: "bg-emerald-50 text-emerald-800 border-emerald-300 ring-2 ring-emerald-500/20",
+        dot: "bg-emerald-500 animate-pulse",
+      };
+    }
+    return {
+      label: "Awaiting Quotes",
+      classes: "bg-blue-50 text-blue-700 border-blue-200",
+      dot: "bg-blue-500",
+    };
   };
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] text-zinc-900 font-sans relative selection:bg-emerald-500/20 selection:text-emerald-900">
+    <div className="min-h-screen bg-[#FAFAFA] text-zinc-900 font-sans relative selection:bg-emerald-500/20 selection:text-emerald-900 pb-28">
       {/* Background Grid */}
       <div className="absolute inset-0 bg-[linear-gradient(to_right,#e5e7eb0a_1px,transparent_1px),linear-gradient(to_bottom,#e5e7eb0a_1px,transparent_1px)] bg-[size:4rem_4rem] pointer-events-none" />
 
@@ -184,12 +158,12 @@ export default function BuyerInquiriesClient({
             </span>
 
             {/* Navigation Tabs */}
-            <nav className="flex items-center gap-1 bg-zinc-100/90 p-1 rounded-xl border border-zinc-200/80 ml-6">
+            <nav className="hidden sm:flex items-center gap-1 bg-zinc-100/90 p-1 rounded-xl border border-zinc-200/80 ml-6">
               <Link
                 href="/buyer-portal"
                 className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-zinc-600 hover:text-zinc-950 transition-colors"
               >
-                Orders & Production
+                Orders &amp; Production
               </Link>
               <Link
                 href="/buyer-portal/inquiries"
@@ -222,9 +196,9 @@ export default function BuyerInquiriesClient({
         {/* Title Header */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
           <div>
-            <h1 className="text-2xl font-extrabold text-zinc-950 tracking-tight">My Product Inquiries & RFQs</h1>
+            <h1 className="text-2xl font-extrabold text-zinc-950 tracking-tight">Apparel Sourcing Inquiries &amp; RFQs</h1>
             <p className="text-sm text-zinc-500 mt-1">
-              Submit style requests, receive formal factory quotations, and transition directly into bulk production.
+              Manage RFQs sent to multiple garment manufacturers, compare quotation matrices, and convert accepted quotes into production orders.
             </p>
           </div>
           <Link
@@ -246,179 +220,177 @@ export default function BuyerInquiriesClient({
             <p className="text-2xl font-black text-zinc-600 mt-1">{metrics.drafts}</p>
           </div>
           <div className="bg-white p-4 rounded-2xl border border-zinc-200/80 shadow-xs">
-            <span className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">In Review</span>
-            <p className="text-2xl font-black text-amber-600 mt-1">{metrics.inReview}</p>
-          </div>
-          <div className="bg-white p-4 rounded-2xl border border-emerald-200 bg-emerald-50/30 shadow-xs">
-            <span className="text-[11px] font-semibold text-emerald-800 uppercase tracking-wider">Quotations Ready</span>
-            <p className="text-2xl font-black text-emerald-700 mt-1">{metrics.responses}</p>
+            <span className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">Awaiting Quotes</span>
+            <p className="text-2xl font-black text-blue-600 mt-1">{metrics.awaitingQuotes}</p>
           </div>
           <div className="bg-white p-4 rounded-2xl border border-zinc-200/80 shadow-xs">
-            <span className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">Accepted</span>
+            <span className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">Quotes Received</span>
+            <p className="text-2xl font-black text-emerald-600 mt-1">{metrics.quotesReceived}</p>
+          </div>
+          <div className="bg-white p-4 rounded-2xl border border-zinc-200/80 shadow-xs">
+            <span className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">Accepted / Ordered</span>
             <p className="text-2xl font-black text-teal-700 mt-1">{metrics.accepted}</p>
           </div>
         </div>
 
-        {/* Filters & Search */}
-        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 mb-6">
-          {/* Tab Navigation */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 scrollbar-none">
+        {/* Filter Bar & Search */}
+        <div className="bg-white p-4 rounded-2xl border border-zinc-200/80 shadow-xs mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-1 overflow-x-auto pb-1 md:pb-0">
             {[
               { id: "ALL", label: "All Inquiries" },
-              { id: "DRAFTS", label: "Drafts" },
-              { id: "IN_REVIEW", label: "In Review" },
-              { id: "RESPONSES", label: "Quotations Ready" },
-              { id: "CHANGES", label: "Changes" },
-              { id: "ACCEPTED", label: "Accepted" },
-            ].map((tab) => (
+              { id: "QUOTES_RECEIVED", label: `Quotes Ready (${metrics.quotesReceived})` },
+              { id: "AWAITING_QUOTES", label: "Awaiting Quotes" },
+              { id: "DRAFTS", label: `Drafts (${metrics.drafts})` },
+              { id: "ACCEPTED", label: `Accepted (${metrics.accepted})` },
+            ].map((t) => (
               <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
+                key={t.id}
+                onClick={() => setActiveTab(t.id)}
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
-                  activeTab === tab.id
+                  activeTab === t.id
                     ? "bg-zinc-950 text-white shadow-xs"
-                    : "bg-white text-zinc-600 border border-zinc-200/80 hover:bg-zinc-50"
+                    : "text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100"
                 }`}
               >
-                {tab.label}
+                {t.label}
               </button>
             ))}
           </div>
 
-          {/* Search Input */}
           <div className="relative w-full md:w-72">
-            <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-zinc-400">
+              <Search className="w-4 h-4" />
+            </div>
             <input
               type="text"
-              placeholder="Search by INQ #, title, factory..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 rounded-xl text-xs bg-white border border-zinc-200/80 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all shadow-xs"
+              placeholder="Search by RFQ #, style, supplier..."
+              className="w-full pl-9 pr-3.5 py-2 rounded-xl text-xs bg-zinc-50 border border-zinc-200 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 font-medium text-zinc-900"
             />
           </div>
         </div>
 
-        {/* Inquiry Cards / Table */}
+        {/* Inquiries List Cards */}
         {filteredInquiries.length === 0 ? (
           <div className="bg-white rounded-3xl border border-zinc-200/80 p-12 text-center shadow-xs">
-            <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-4 border border-emerald-100">
-              <Inbox className="w-7 h-7" />
+            <div className="w-12 h-12 rounded-2xl bg-zinc-100 flex items-center justify-center mx-auto text-zinc-400 mb-3">
+              <Inbox className="w-6 h-6" />
             </div>
-            <h3 className="text-base font-bold text-zinc-950">No inquiries found</h3>
-            <p className="text-xs text-zinc-500 max-w-md mx-auto mt-1.5">
-              {search
-                ? "No inquiries matched your search criteria."
-                : "You haven't initiated any inquiries yet. Send your first garment RFQ to connect with factories."}
+            <h3 className="text-base font-bold text-zinc-900">No Inquiries Found</h3>
+            <p className="text-xs text-zinc-500 mt-1 max-w-sm mx-auto">
+              {search ? "No inquiries matched your search criteria." : "You have not submitted any inquiries in this category yet."}
             </p>
-            <div className="mt-6">
+            <div className="mt-5">
               <Link
                 href="/buyer-portal/inquiries/new"
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 transition-all shadow-sm"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm"
               >
-                <Plus className="w-4 h-4" /> Create First Inquiry
+                <Plus className="w-4 h-4" /> Create New Sourcing RFQ
               </Link>
             </div>
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-4">
             {filteredInquiries.map((inq) => {
-              const status = getStatusBadge(inq.status);
-              const latestSnapshot = inq.approvalSnapshots?.[0];
-              const isApproved = inq.status === "SENT_TO_BUYER" || inq.status === "APPROVED";
+              const badge = getStatusBadge(inq.status, inq.respondedCount, inq.totalRecipientsCount);
+              const isDraft = inq.status === "DRAFT";
 
               return (
                 <div
                   key={inq.id}
-                  className={`bg-white rounded-2xl border transition-all hover:shadow-md p-5 flex flex-col md:flex-row md:items-center justify-between gap-5 ${
-                    isApproved
-                      ? "border-emerald-300 ring-1 ring-emerald-500/20 shadow-xs"
-                      : "border-zinc-200/90 shadow-xs"
-                  }`}
+                  className="bg-white rounded-2xl border border-zinc-200/90 p-5 hover:border-emerald-500/50 hover:shadow-md transition-all shadow-xs space-y-4"
                 >
-                  <div className="flex items-start gap-4">
-                    <div className="w-11 h-11 rounded-2xl bg-zinc-50 border border-zinc-200 flex items-center justify-center text-zinc-700 shrink-0 mt-0.5">
-                      <FileText className="w-5 h-5 text-zinc-600" />
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <span className="font-mono text-xs font-black text-zinc-950 px-2.5 py-1 bg-zinc-100 rounded-lg">
+                        {inq.inquiryNumber}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${badge.classes}`}
+                      >
+                        <span className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} />
+                        {badge.label}
+                      </span>
+                      <span className="text-xs font-semibold text-zinc-400">•</span>
+                      <span className="text-xs font-medium text-zinc-500 font-mono">
+                        {new Date(inq.createdAt).toLocaleDateString()}
+                      </span>
                     </div>
-                    <div>
-                      <div className="flex items-center gap-2.5 flex-wrap">
-                        <span className="font-mono text-xs font-black text-zinc-950 tracking-wider">
-                          {inq.inquiryNumber}
-                        </span>
-                        <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${status.classes}`}
+
+                    <div className="flex items-center gap-2">
+                      {isDraft ? (
+                        <Link
+                          href={`/buyer-portal/inquiries/new?draftId=${inq.id}`}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-zinc-100 text-zinc-800 hover:bg-zinc-200 transition-colors"
                         >
-                          <span className={`w-1.5 h-1.5 rounded-full ${status.dot}`} />
-                          {status.label}
-                        </span>
-                        {inq.priority === "URGENT" && (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-red-50 text-red-700 border border-red-200">
-                            URGENT
-                          </span>
-                        )}
-                      </div>
-
-                      <h3 className="text-sm font-bold text-zinc-950 mt-1">
-                        {inq.title || "Untitled Garment Inquiry"}
-                      </h3>
-
-                      <div className="flex items-center gap-4 text-xs text-zinc-500 mt-2 flex-wrap">
-                        <span className="inline-flex items-center gap-1 text-zinc-700 font-medium">
-                          <Building2 className="w-3.5 h-3.5 text-zinc-400" />
-                          {inq.organization?.name || "Factory Organization"}
-                        </span>
-                        <span>•</span>
-                        <span>
-                          {inq.styles?.length || 1} Style{inq.styles?.length !== 1 ? "s" : ""}
-                        </span>
-                        <span>•</span>
-                        <span>
-                          Target: {Number(inq.targetTotalQty || 0).toLocaleString()} pcs
-                        </span>
-                        {inq.requiredExFactoryDate && (
-                          <>
-                            <span>•</span>
-                            <span className="inline-flex items-center gap-1 text-zinc-600">
-                              <Clock className="w-3.5 h-3.5 text-zinc-400" />
-                              Ex-Factory: {new Date(inq.requiredExFactoryDate).toLocaleDateString()}
-                            </span>
-                          </>
-                        )}
-                      </div>
+                          <Edit3 className="w-3.5 h-3.5" /> Continue Draft
+                        </Link>
+                      ) : (
+                        <Link
+                          href={`/buyer-portal/inquiries/${inq.id}`}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-zinc-950 text-white hover:bg-zinc-800 transition-all shadow-2xs"
+                        >
+                          {inq.respondedCount > 1 ? (
+                            <>Compare Quotes ({inq.respondedCount}) <ArrowRight className="w-3.5 h-3.5" /></>
+                          ) : (
+                            <>View RFQ Details <ArrowRight className="w-3.5 h-3.5" /></>
+                          )}
+                        </Link>
+                      )}
                     </div>
                   </div>
 
-                  {/* Right Side: Approved Quote or Action */}
-                  <div className="flex items-center gap-4 shrink-0 border-t md:border-t-0 pt-4 md:pt-0 border-zinc-100 justify-between md:justify-end">
-                    {latestSnapshot && (
-                      <div className="text-right mr-2">
-                        <span className="text-[10px] font-semibold text-emerald-800 uppercase tracking-wider">
-                          Factory Quotation
-                        </span>
-                        <p className="text-base font-black text-emerald-600">
-                          ${latestSnapshot.approvedPrice?.toFixed(2)}{" "}
-                          <span className="text-xs font-semibold text-zinc-500">{latestSnapshot.currency}</span>
-                        </p>
-                      </div>
-                    )}
+                  <div>
+                    <h3 className="text-base font-extrabold text-zinc-950">{inq.title}</h3>
+                    <p className="text-xs text-zinc-500 mt-0.5">
+                      Category: <span className="font-semibold text-zinc-700">{inq.productCategory || "Apparel"}</span> • Total Quantity:{" "}
+                      <span className="font-bold text-zinc-900">{inq.targetTotalQty?.toLocaleString() || 0} pcs</span> • Styles:{" "}
+                      <span className="font-semibold text-zinc-700">{inq.styles?.length || 1}</span>
+                      {inq.requiredExFactoryDate && (
+                        <> • Ex-Factory: <span className="font-semibold text-zinc-700">{new Date(inq.requiredExFactoryDate).toLocaleDateString()}</span></>
+                      )}
+                    </p>
+                  </div>
 
-                    {inq.status === "DRAFT" ? (
+                  {/* Contacted Suppliers Status Row */}
+                  <div className="p-3 rounded-xl bg-zinc-50/80 border border-zinc-200/60 flex flex-wrap items-center justify-between gap-3 text-xs">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider flex items-center gap-1">
+                        <Building2 className="w-3.5 h-3.5" /> Contacted Suppliers:
+                      </span>
+                      {inq.recipients && inq.recipients.length > 0 ? (
+                        inq.recipients.map((rec: any) => {
+                          const isQuoted = rec.status === "SUBMITTED" || rec.status === "ACCEPTED";
+                          const isDeclined = rec.status === "DECLINED";
+                          return (
+                            <span
+                              key={rec.id}
+                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-xs font-semibold border ${
+                                isQuoted
+                                  ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                                  : isDeclined
+                                  ? "bg-zinc-100 text-zinc-500 border-zinc-200 line-through"
+                                  : "bg-white text-zinc-700 border-zinc-200"
+                              }`}
+                            >
+                              {rec.supplierOrg?.name || "Factory"}
+                              {isQuoted && <span className="text-[10px] font-bold text-emerald-700">(Quoted)</span>}
+                              {isDeclined && <span className="text-[10px] text-zinc-400">(Declined)</span>}
+                            </span>
+                          );
+                        })
+                      ) : (
+                        <span className="text-zinc-500 font-medium">Pending assignment</span>
+                      )}
+                    </div>
+
+                    {inq.convertedOrderId && (
                       <Link
-                        href={`/buyer-portal/inquiries/new?draftId=${inq.id}`}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-zinc-100 hover:bg-zinc-200 text-zinc-800 transition-colors"
+                        href={`/buyer-portal/orders/${inq.convertedOrderId}`}
+                        className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:text-emerald-900"
                       >
-                        <Edit3 className="w-3.5 h-3.5" /> Edit Draft
-                      </Link>
-                    ) : (
-                      <Link
-                        href={`/buyer-portal/inquiries/${inq.id}`}
-                        className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-xs ${
-                          isApproved
-                            ? "bg-emerald-600 text-white hover:bg-emerald-700 shadow-emerald-600/20"
-                            : "bg-zinc-950 text-white hover:bg-zinc-800"
-                        }`}
-                      >
-                        {isApproved ? "Review Quotation" : "View Details"}
-                        <ArrowRight className="w-3.5 h-3.5" />
+                        Live Order Tracking →
                       </Link>
                     )}
                   </div>
