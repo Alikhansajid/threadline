@@ -117,8 +117,8 @@ export function SampleDetailModal({ sampleId, onClose, onRefreshParent }: Sample
     setLoading(true);
     const res = await getSampleDetail(sampleId);
     setLoading(false);
-    if (res.error) {
-      toast.error(res.error);
+    if (res.error || !res.data) {
+      toast.error(res.error || "Failed to load sample details");
     } else {
       setData(res.data);
       setPomList((res.data.measurementSpecs as any[]) || []);
