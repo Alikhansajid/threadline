@@ -75,6 +75,12 @@ export default async function InvoicesPage() {
                     statusClass = "bg-emerald-50 text-emerald-600 border-emerald-100";
                   }
 
+                  const lineItemsData = invoice.lineItems as any;
+                  const paymentPct =
+                    typeof lineItemsData?.paymentPercentage === "number"
+                      ? lineItemsData.paymentPercentage
+                      : 100;
+
                   return (
                     <tr
                       key={invoice.id}
@@ -88,7 +94,12 @@ export default async function InvoicesPage() {
                       <td className="py-4 px-6 font-semibold text-slate-900">{invoice.buyerName}</td>
                       <td className="py-4 px-6 text-slate-500">{invoice.poNumber || "—"}</td>
                       <td className="py-4 px-6 font-bold text-slate-900">
-                        {(invoice.total || 0).toFixed(2)} {invoice.currency}
+                        <div>{(invoice.total || 0).toFixed(2)} {invoice.currency}</div>
+                        {paymentPct < 100 && (
+                          <span className="inline-block text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 mt-1">
+                            {paymentPct}% DUE
+                          </span>
+                        )}
                       </td>
                       <td className="py-4 px-6 text-slate-600">
                         <div className="flex items-center gap-1.5">

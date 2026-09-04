@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Trash, Download, Save, ArrowLeft, Loader2, Printer } from "lucide-react";
+import { Plus, Trash, Download, Save, ArrowLeft, Loader2, Printer, Sliders, PlusCircle, MinusCircle, Percent, Volume2, Sparkles, AlertCircle } from "lucide-react";
 import dynamic from "next/dynamic";
 import { toast } from "react-hot-toast";
 import { createInvoice, updateInvoice } from "@/app/actions/invoices";
@@ -13,6 +13,13 @@ const PDFDownloadLink = dynamic(
   () => import("@react-pdf/renderer").then((mod) => mod.PDFDownloadLink),
   { ssr: false }
 );
+
+export interface InvoiceAdjustment {
+  id: string;
+  type: "ADD" | "DEDUCT";
+  description: string;
+  amount: number;
+}
 
 interface OrderLineItem {
   id: string;
@@ -122,6 +129,43 @@ export default function InvoiceForm({
   );
   const [tax, setTax] = useState<number>(initialInvoice?.tax || 0);
 
+  // Plus / Minus Adjustments & Surcharges / Deductions
+  const initialAdjustments: InvoiceAdjustment[] = Array.isArray(initialInvoice?.lineItems?.adjustments)
+    ? initialInvoice.lineItems.adjustments
+    : [];
+  const [adjustments, setAdjustments] = useState<InvoiceAdjustment[]>(initialAdjustments);
+
+  // Payment Percentage (Volume Bar: 100%, 50%, 25%, 20%...)
+  const initialPaymentPct: number =
+    typeof initialInvoice?.lineItems?.paymentPercentage === "number"
+      ? initialInvoice.lineItems.paymentPercentage
+      : 100;
+  const [paymentPercentage, setPaymentPercentage] = useState<number>(initialPaymentPct);
+
+  const addAdjustment = (type: "ADD" | "DEDUCT" = "ADD", description = "", amount = 0) => {
+    setAdjustments((prev) => [
+      ...prev,
+      {
+        id: `adj-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+        type,
+        description,
+        amount,
+      },
+    ]);
+  };
+
+  const removeAdjustment = (index: number) => {
+    setAdjustments((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const updateAdjustment = (index: number, key: keyof InvoiceAdjustment, value: any) => {
+    setAdjustments((prev) => {
+      const next = [...prev];
+      next[index] = { ...next[index], [key]: value };
+      return next;
+    });
+  };
+
   // Auto-fill form when linked order changes
   const handleOrderChange = (orderId: string) => {
     setSelectedOrderId(orderId);
@@ -166,7 +210,25 @@ export default function InvoiceForm({
   const discountLabel = discountType === "PERCENT" && discountValue > 0
     ? `DISCOUNT (${discountValue}%):`
     : "DISCOUNT:";
-  const total = Math.max(0, subtotal - discount + tax);
+
+  // Adjustments (+ / -) calculations
+  const additionsTotal = adjustments
+    .filter((a) => a.type === "ADD")
+    .reduce((sum, a) => sum + (Number(a.amount) || 0), 0);
+  const deductionsTotal = adjustments
+    .filter((a) => a.type === "DEDUCT")
+    .reduce((sum, a) => sum + (Number(a.amount) || 0), 0);
+  const netAdjustments = additionsTotal - deductionsTotal;
+
+  // Grand Total of entire order with all products, discounts, taxes and adjustments
+  const grandTotal = Math.max(0, Number((subtotal - discount + tax + netAdjustments).toFixed(2)));
+
+  // Payment percentage volume bar calculations
+  const payableAmount = Number(((grandTotal * (paymentPercentage || 100)) / 100).toFixed(2));
+  const remainingBalance = Math.max(0, Number((grandTotal - payableAmount).toFixed(2)));
+
+  // Total recorded for this invoice
+  const total = paymentPercentage < 100 ? payableAmount : grandTotal;
 
   const handleSave = async () => {
     if (!buyerName.trim()) {
@@ -190,7 +252,12 @@ export default function InvoiceForm({
             phone: factoryPhone,
             email: factoryEmail,
           },
-          items: lineItems
+          items: lineItems,
+          adjustments,
+          paymentPercentage,
+          payableAmount,
+          remainingBalance,
+          grandTotal,
         },
         subtotal,
         discount,
@@ -226,11 +293,16 @@ export default function InvoiceForm({
 
   const pdfData = {
     invoiceNumber,
-    invoiceType: "PROFORMA INVOICE", // Default to Proforma for display unless added to schema
+    invoiceType: paymentPercentage < 100 ? `PROFORMA INVOICE (${paymentPercentage}% PAYMENT)` : "PROFORMA INVOICE",
     buyerName,
     poNumber,
     currency,
     lineItems,
+    adjustments,
+    paymentPercentage,
+    payableAmount,
+    remainingBalance,
+    grandTotal,
     subtotal,
     discount,
     discountLabel,
@@ -282,31 +354,27 @@ export default function InvoiceForm({
             <span>Save Draft</span>
           </button>
 
-          {initialInvoice && (
-            <button
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl font-semibold shadow-sm transition-all text-sm"
-              type="button"
-            >
-              <Printer className="h-4 w-4" />
-              <span>Print Invoice</span>
-            </button>
-          )}
+          <button
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl font-semibold shadow-sm transition-all text-sm cursor-pointer"
+            type="button"
+          >
+            <Printer className="h-4 w-4" />
+            <span>Print Invoice</span>
+          </button>
 
-          {initialInvoice && (
-            <PDFDownloadLink
-              document={<InvoicePDF invoice={pdfData} />}
-              fileName={`${invoiceNumber}.pdf`}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold shadow-sm transition-all text-sm"
-            >
-              {({ loading }: any) => (
-                <>
-                  <Download className="h-4 w-4" />
-                  <span>{loading ? "Generating..." : "Download PDF"}</span>
-                </>
-              )}
-            </PDFDownloadLink>
-          )}
+          <PDFDownloadLink
+            document={<InvoicePDF invoice={pdfData} />}
+            fileName={`${invoiceNumber}.pdf`}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold shadow-sm transition-all text-sm cursor-pointer"
+          >
+            {({ loading }: any) => (
+              <>
+                <Download className="h-4 w-4" />
+                <span>{loading ? "Generating..." : "Download PDF"}</span>
+              </>
+            )}
+          </PDFDownloadLink>
         </div>
       </div>
 
@@ -453,6 +521,155 @@ export default function InvoiceForm({
               ))}
             </div>
 
+            {/* Cost Adjustments & Surcharges / Deductions (+ / -) */}
+            <div className="bg-slate-50/70 rounded-2xl p-4 border border-slate-200 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200/80 pb-2.5">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <PlusCircle className="h-4 w-4 text-emerald-600" />
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
+                      Cost Adjustments &amp; Surcharges / Deductions (+ / -)
+                    </h3>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Add plus charges (freight, packaging, testing) or minus deductions (advances, credits) to the total cost.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => addAdjustment("ADD", "", 0)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-lg text-xs font-bold transition-colors shadow-2xs cursor-pointer self-start sm:self-auto"
+                >
+                  <Plus className="h-3.5 w-3.5 text-blue-600" />
+                  <span>Add Adjustment</span>
+                </button>
+              </div>
+
+              {/* Quick Preset Chips */}
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="text-slate-400 font-semibold text-[10px] uppercase">Quick Presets:</span>
+                <button
+                  type="button"
+                  onClick={() => addAdjustment("ADD", "Air Freight Surcharge", 0)}
+                  className="px-2 py-0.5 rounded-md bg-white text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 border border-slate-200 transition-colors font-medium cursor-pointer"
+                >
+                  + Air Freight
+                </button>
+                <button
+                  type="button"
+                  onClick={() => addAdjustment("ADD", "Special Packaging & Hangers", 0)}
+                  className="px-2 py-0.5 rounded-md bg-white text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 border border-slate-200 transition-colors font-medium cursor-pointer"
+                >
+                  + Packaging Surcharge
+                </button>
+                <button
+                  type="button"
+                  onClick={() => addAdjustment("ADD", "Lab Testing / Inspection Fee", 0)}
+                  className="px-2 py-0.5 rounded-md bg-white text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 border border-slate-200 transition-colors font-medium cursor-pointer"
+                >
+                  + Testing Fee
+                </button>
+                <button
+                  type="button"
+                  onClick={() => addAdjustment("DEDUCT", "Advance Payment Received (TT)", 0)}
+                  className="px-2 py-0.5 rounded-md bg-white text-slate-700 hover:bg-rose-50 hover:text-rose-700 border border-slate-200 transition-colors font-medium cursor-pointer"
+                >
+                  - Advance Paid Credit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => addAdjustment("DEDUCT", "Sample Fee Reimbursement", 0)}
+                  className="px-2 py-0.5 rounded-md bg-white text-slate-700 hover:bg-rose-50 hover:text-rose-700 border border-slate-200 transition-colors font-medium cursor-pointer"
+                >
+                  - Sample Fee Credit
+                </button>
+              </div>
+
+              {/* Adjustments Rows */}
+              {adjustments.length === 0 ? (
+                <div className="p-3 bg-white border border-dashed border-slate-200 rounded-xl text-center text-xs text-slate-400">
+                  No extra cost adjustments added. Click &quot;Add Adjustment&quot; or select a quick option above.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {adjustments.map((adj, index) => (
+                    <div
+                      key={adj.id || index}
+                      className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-2.5 bg-white border border-slate-200 rounded-xl shadow-2xs"
+                    >
+                      {/* Plus or Minus Type Switcher */}
+                      <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-100 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => updateAdjustment(index, "type", "ADD")}
+                          className={`px-2.5 py-1 rounded-md font-extrabold text-xs flex items-center gap-1 transition-all cursor-pointer ${
+                            adj.type === "ADD"
+                              ? "bg-emerald-600 text-white shadow-xs"
+                              : "text-slate-500 hover:text-slate-800"
+                          }`}
+                        >
+                          <span>+</span>
+                          <span>PLUS</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateAdjustment(index, "type", "DEDUCT")}
+                          className={`px-2.5 py-1 rounded-md font-extrabold text-xs flex items-center gap-1 transition-all cursor-pointer ${
+                            adj.type === "DEDUCT"
+                              ? "bg-rose-600 text-white shadow-xs"
+                              : "text-slate-500 hover:text-slate-800"
+                          }`}
+                        >
+                          <span>-</span>
+                          <span>MINUS</span>
+                        </button>
+                      </div>
+
+                      {/* Description input */}
+                      <div className="flex-1">
+                        <input
+                          type="text"
+                          placeholder="Description (e.g. Freight surcharge, Advance credit...)"
+                          value={adj.description}
+                          onChange={(e) => updateAdjustment(index, "description", e.target.value)}
+                          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
+
+                      {/* Amount input */}
+                      <div className="w-32 shrink-0 flex items-center gap-1">
+                        <span className={`text-xs font-bold ${adj.type === "ADD" ? "text-emerald-600" : "text-rose-600"}`}>
+                          {adj.type === "ADD" ? "+" : "-"}
+                        </span>
+                        <input
+                          type="number"
+                          min={0}
+                          step={0.01}
+                          placeholder="0.00"
+                          value={adj.amount || ""}
+                          onChange={(e) => updateAdjustment(index, "amount", parseFloat(e.target.value) || 0)}
+                          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-mono font-bold text-right focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        />
+                        <span className="text-[11px] font-mono text-slate-400">{currency}</span>
+                      </div>
+
+                      {/* Delete Button */}
+                      <button
+                        type="button"
+                        onClick={() => removeAdjustment(index)}
+                        className="p-1.5 hover:bg-rose-50 text-slate-400 hover:text-rose-500 rounded-lg transition-colors cursor-pointer shrink-0"
+                        title="Remove adjustment"
+                      >
+                        <Trash className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Calculations Breakdown Card */}
             <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-3 max-w-sm ml-auto">
               <div className="flex justify-between text-xs text-slate-600">
                 <span>Subtotal:</span>
@@ -506,9 +723,173 @@ export default function InvoiceForm({
                 <span>Tax ({currency}):</span>
                 <input type="number" value={tax} min={0} step={1} onChange={(e) => setTax(parseFloat(e.target.value) || 0)} className="w-24 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-right focus:outline-none focus:ring-2 focus:ring-blue-500" />
               </div>
+
+              {/* Adjustments summary in editor */}
+              {additionsTotal > 0 && (
+                <div className="flex justify-between text-xs text-emerald-700">
+                  <span>+ Adjustments (Additions):</span>
+                  <span className="font-semibold font-mono">+{additionsTotal.toFixed(2)} {currency}</span>
+                </div>
+              )}
+              {deductionsTotal > 0 && (
+                <div className="flex justify-between text-xs text-rose-700">
+                  <span>- Adjustments (Deductions):</span>
+                  <span className="font-semibold font-mono">-{deductionsTotal.toFixed(2)} {currency}</span>
+                </div>
+              )}
+
               <div className="flex justify-between text-sm font-bold text-slate-900 border-t border-slate-200 pt-2.5">
-                <span>Total:</span>
-                <span>{total.toFixed(2)} {currency}</span>
+                <span>Grand Total (100%):</span>
+                <span>{grandTotal.toFixed(2)} {currency}</span>
+              </div>
+
+              {paymentPercentage < 100 && (
+                <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl space-y-1">
+                  <div className="flex justify-between text-xs font-bold text-emerald-800">
+                    <span>Due Now ({paymentPercentage}%):</span>
+                    <span className="font-mono">{payableAmount.toFixed(2)} {currency}</span>
+                  </div>
+                  <div className="flex justify-between text-[11px] text-slate-500 font-mono">
+                    <span>Balance ({100 - paymentPercentage}%):</span>
+                    <span>{remainingBalance.toFixed(2)} {currency}</span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Payment Percentage Option (Volume Bar) */}
+            <div className="bg-slate-900 text-white rounded-2xl p-5 shadow-sm space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Sliders className="h-4 w-4 text-emerald-400" />
+                    <h3 className="text-sm font-bold tracking-wide">Payment Percentage (Volume Bar)</h3>
+                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                      {paymentPercentage}% SELECTED
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Generate milestone invoice (e.g. 100% full, 50% advance, 25% deposit)
+                  </p>
+                </div>
+
+                {/* Direct Number Input */}
+                <div className="flex items-center gap-2 self-start sm:self-auto">
+                  <span className="text-xs text-slate-400 font-medium">Billed %:</span>
+                  <div className="flex items-center bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1">
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={paymentPercentage}
+                      onChange={(e) => {
+                        const val = Math.max(1, Math.min(100, parseInt(e.target.value) || 0));
+                        setPaymentPercentage(val);
+                      }}
+                      className="w-12 bg-transparent text-right font-mono font-bold text-sm text-emerald-400 focus:outline-none"
+                    />
+                    <span className="text-xs font-bold text-slate-400 ml-1">%</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Segmented Volume Meter */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
+                  <div className="flex items-center gap-1.5">
+                    <Volume2 className="h-3.5 w-3.5 text-emerald-400" />
+                    <span>Volume Equalizer</span>
+                  </div>
+                  <span>{paymentPercentage}% of Total ({payableAmount.toFixed(2)} {currency})</span>
+                </div>
+
+                {/* 10 Segmented Equalizer / Volume Levels */}
+                <div className="grid grid-cols-10 gap-1.5 h-8 p-1 bg-slate-950/80 rounded-xl border border-slate-800">
+                  {[10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((step) => {
+                    const isFilled = paymentPercentage >= step;
+                    const color =
+                      step <= 30
+                        ? "bg-emerald-500"
+                        : step <= 60
+                        ? "bg-teal-400"
+                        : step <= 80
+                        ? "bg-blue-500"
+                        : "bg-purple-500";
+
+                    return (
+                      <button
+                        key={step}
+                        type="button"
+                        onClick={() => setPaymentPercentage(step)}
+                        className={`h-full rounded-md transition-all duration-150 flex items-center justify-center text-[9px] font-mono font-bold cursor-pointer ${
+                          isFilled
+                            ? `${color} text-slate-950 shadow-xs shadow-${color}/50`
+                            : "bg-slate-800/60 text-slate-500 hover:bg-slate-800"
+                        }`}
+                        title={`Set to ${step}%`}
+                      >
+                        {step}%
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Range Slider Fader */}
+                <div className="pt-1">
+                  <input
+                    type="range"
+                    min={5}
+                    max={100}
+                    step={5}
+                    value={paymentPercentage}
+                    onChange={(e) => setPaymentPercentage(parseInt(e.target.value) || 100)}
+                    className="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-emerald-500"
+                  />
+                </div>
+              </div>
+
+              {/* Quick Preset Buttons */}
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Presets:</span>
+                {[
+                  { pct: 20, label: "20% Deposit" },
+                  { pct: 25, label: "25% Initial" },
+                  { pct: 30, label: "30% Advance" },
+                  { pct: 50, label: "50% Half / Split" },
+                  { pct: 75, label: "75% Progress" },
+                  { pct: 100, label: "100% Full Payment" },
+                ].map((preset) => (
+                  <button
+                    key={preset.pct}
+                    type="button"
+                    onClick={() => setPaymentPercentage(preset.pct)}
+                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      paymentPercentage === preset.pct
+                        ? "bg-emerald-500 text-slate-950 shadow-xs"
+                        : "bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white"
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Calculated Metric Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-800 text-xs">
+                <div className="bg-slate-950/60 p-3 rounded-xl border border-slate-800">
+                  <span className="text-[10px] uppercase font-mono text-slate-400 block">Grand Total (100%)</span>
+                  <span className="font-bold text-slate-200 text-sm mt-0.5 block">{grandTotal.toFixed(2)} {currency}</span>
+                </div>
+
+                <div className="bg-emerald-950/40 p-3 rounded-xl border border-emerald-500/30">
+                  <span className="text-[10px] uppercase font-mono text-emerald-400 block font-bold">Payable This Invoice ({paymentPercentage}%)</span>
+                  <span className="font-extrabold text-emerald-300 text-base mt-0.5 block">{payableAmount.toFixed(2)} {currency}</span>
+                </div>
+
+                <div className="bg-slate-950/60 p-3 rounded-xl border border-slate-800">
+                  <span className="text-[10px] uppercase font-mono text-slate-400 block">Remaining Balance ({100 - paymentPercentage}%)</span>
+                  <span className="font-bold text-amber-300 text-sm mt-0.5 block">{remainingBalance.toFixed(2)} {currency}</span>
+                </div>
               </div>
             </div>
           </div>
@@ -561,7 +942,9 @@ export default function InvoiceForm({
               <div className="w-1/2">
                 <div className="grid grid-cols-[110px_1fr] gap-x-2 gap-y-1.5 text-xs">
                   <div className="font-bold text-slate-600">INVOICE TYPE:</div>
-                  <div className="font-semibold text-slate-900 uppercase">PROFORMA INVOICE</div>
+                  <div className="font-semibold text-slate-900 uppercase">
+                    {paymentPercentage < 100 ? `PROFORMA INVOICE (${paymentPercentage}% ADVANCE)` : "PROFORMA INVOICE"}
+                  </div>
                   
                   <div className="font-bold text-slate-600">INVOICE NO:</div>
                   <div className="font-semibold text-slate-900">{invoiceNumber}</div>
@@ -625,9 +1008,9 @@ export default function InvoiceForm({
                 </tbody>
               </table>
               
-              {/* Summary Breakdown (Total Price, Discount, Tax, Net Payable Total) */}
+              {/* Summary Breakdown (Total Price, Discount, Tax, Adjustments, Grand Total, Payment Due Now) */}
               <div className="flex justify-end mt-3">
-                <div className="w-72 border border-slate-300 rounded-lg overflow-hidden bg-slate-50 text-xs shadow-xs">
+                <div className="w-80 border border-slate-300 rounded-lg overflow-hidden bg-slate-50 text-xs shadow-xs">
                   <div className="flex justify-between p-2.5 border-b border-slate-200">
                     <span className="font-bold text-slate-700">TOTAL PRICE (SUBTOTAL):</span>
                     <span className="font-semibold text-slate-900">{subtotal.toFixed(2)} {currency}</span>
@@ -644,10 +1027,53 @@ export default function InvoiceForm({
                       <span className="font-semibold">+{tax.toFixed(2)} {currency}</span>
                     </div>
                   )}
-                  <div className="flex justify-between p-2.5 bg-slate-900 text-white font-bold text-sm">
-                    <span>NET PAYABLE TOTAL:</span>
-                    <span>{total.toFixed(2)} {currency}</span>
+
+                  {/* Adjustments (+ / -) Breakdown */}
+                  {adjustments.map((adj, i) => {
+                    const val = Number(adj.amount || 0);
+                    if (val === 0 && !adj.description) return null;
+                    const isAdd = adj.type === "ADD";
+                    return (
+                      <div
+                        key={i}
+                        className={`flex justify-between p-2 border-b border-slate-200 ${
+                          isAdd ? "text-emerald-800 bg-emerald-50/40" : "text-rose-800 bg-rose-50/40"
+                        }`}
+                      >
+                        <span className="font-bold text-[11px] truncate pr-2">
+                          {isAdd ? "+ " : "- "}{adj.description || (isAdd ? "Additional Surcharge" : "Deduction / Credit")}:
+                        </span>
+                        <span className="font-mono font-bold shrink-0">
+                          {isAdd ? "+" : "-"}{val.toFixed(2)} {currency}
+                        </span>
+                      </div>
+                    );
+                  })}
+
+                  {/* Grand Total Row */}
+                  <div className="flex justify-between p-2.5 border-b border-slate-300 bg-slate-100 font-bold text-slate-900">
+                    <span>GRAND TOTAL (100%):</span>
+                    <span>{grandTotal.toFixed(2)} {currency}</span>
                   </div>
+
+                  {/* Payment Percentage Due & Balance */}
+                  {paymentPercentage < 100 ? (
+                    <>
+                      <div className="flex justify-between p-2.5 bg-emerald-700 text-white font-bold text-sm">
+                        <span>AMOUNT DUE NOW ({paymentPercentage}%):</span>
+                        <span>{payableAmount.toFixed(2)} {currency}</span>
+                      </div>
+                      <div className="flex justify-between p-2 bg-amber-50 text-amber-900 font-semibold text-[11px]">
+                        <span>REMAINING BALANCE ({100 - paymentPercentage}%):</span>
+                        <span>{remainingBalance.toFixed(2)} {currency}</span>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="flex justify-between p-2.5 bg-slate-900 text-white font-bold text-sm">
+                      <span>NET PAYABLE TOTAL:</span>
+                      <span>{grandTotal.toFixed(2)} {currency}</span>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

@@ -22,6 +22,40 @@ export function InvoiceViewerModal({
     ? invoice.lineItems
     : [];
 
+  const adjustments = Array.isArray(invoice.lineItems?.adjustments)
+    ? invoice.lineItems.adjustments
+    : Array.isArray(invoice.adjustments)
+    ? invoice.adjustments
+    : [];
+
+  const paymentPercentage =
+    typeof invoice.lineItems?.paymentPercentage === "number"
+      ? invoice.lineItems.paymentPercentage
+      : typeof invoice.paymentPercentage === "number"
+      ? invoice.paymentPercentage
+      : 100;
+
+  const grandTotal =
+    typeof invoice.lineItems?.grandTotal === "number"
+      ? invoice.lineItems.grandTotal
+      : typeof invoice.grandTotal === "number"
+      ? invoice.grandTotal
+      : Number(invoice.total || 0);
+
+  const payableAmount =
+    typeof invoice.lineItems?.payableAmount === "number"
+      ? invoice.lineItems.payableAmount
+      : typeof invoice.payableAmount === "number"
+      ? invoice.payableAmount
+      : Number(invoice.total || 0);
+
+  const remainingBalance =
+    typeof invoice.lineItems?.remainingBalance === "number"
+      ? invoice.lineItems.remainingBalance
+      : typeof invoice.remainingBalance === "number"
+      ? invoice.remainingBalance
+      : Math.max(0, grandTotal - payableAmount);
+
   const bank = invoice.lineItems?.bankDetails || organization || {};
 
   const handlePrint = () => {
@@ -243,7 +277,7 @@ export function InvoiceViewerModal({
             </div>
 
             {/* Price Calculations */}
-            <div className="w-full sm:w-64 space-y-2 text-xs font-mono">
+            <div className="w-full sm:w-80 space-y-2 text-xs font-mono">
               <div className="flex justify-between text-zinc-600">
                 <span>Subtotal:</span>
                 <span className="font-medium">${Number(invoice.subtotal || 0).toFixed(2)}</span>
@@ -260,12 +294,44 @@ export function InvoiceViewerModal({
                   <span>+${Number(invoice.tax || 0).toFixed(2)}</span>
                 </div>
               )}
-              <div className="border-t border-zinc-200 pt-2 flex justify-between text-sm font-bold text-zinc-950">
-                <span>Total Due:</span>
-                <span className="font-mono text-emerald-800">
-                  ${Number(invoice.total || 0).toFixed(2)} {invoice.currency || "USD"}
-                </span>
+
+              {/* Adjustments (+ / -) */}
+              {adjustments.map((adj: any, i: number) => {
+                const val = Number(adj.amount || 0);
+                if (val === 0 && !adj.description) return null;
+                const isAdd = adj.type === "ADD";
+                return (
+                  <div key={i} className={`flex justify-between ${isAdd ? "text-emerald-700" : "text-rose-700"}`}>
+                    <span className="truncate pr-2">{isAdd ? "+ " : "- "}{adj.description || (isAdd ? "Surcharge" : "Deduction")}:</span>
+                    <span>{isAdd ? "+" : "-"}${val.toFixed(2)}</span>
+                  </div>
+                );
+              })}
+
+              <div className="border-t border-zinc-200 pt-1.5 flex justify-between font-bold text-zinc-900">
+                <span>Grand Total (100%):</span>
+                <span>${grandTotal.toFixed(2)} {invoice.currency || "USD"}</span>
               </div>
+
+              {paymentPercentage < 100 ? (
+                <>
+                  <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl flex justify-between font-extrabold text-emerald-800 text-xs">
+                    <span>Due This Invoice ({paymentPercentage}%):</span>
+                    <span>${payableAmount.toFixed(2)} {invoice.currency || "USD"}</span>
+                  </div>
+                  <div className="flex justify-between text-amber-700 text-[11px] px-1">
+                    <span>Remaining Balance ({100 - paymentPercentage}%):</span>
+                    <span>${remainingBalance.toFixed(2)} {invoice.currency || "USD"}</span>
+                  </div>
+                </>
+              ) : (
+                <div className="border-t border-zinc-200 pt-2 flex justify-between text-sm font-bold text-zinc-950">
+                  <span>Total Due:</span>
+                  <span className="font-mono text-emerald-800">
+                    ${Number(invoice.total || 0).toFixed(2)} {invoice.currency || "USD"}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
