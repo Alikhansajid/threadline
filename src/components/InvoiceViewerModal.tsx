@@ -135,7 +135,7 @@ export function InvoiceViewerModal({
                     {invoice.createdAt ? new Date(invoice.createdAt).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }) : "—"}
                   </span>
                 </div>
-                {invoice.dueDate && (
+                {invoice.dueDate && !isNaN(new Date(invoice.dueDate).getTime()) && (
                   <div>
                     <span className="text-zinc-400">Due Date: </span>
                     <span className="font-semibold text-zinc-800">

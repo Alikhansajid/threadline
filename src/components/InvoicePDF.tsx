@@ -347,6 +347,8 @@ export function InvoicePDF({ invoice }: { invoice: any }) {
     portOfLoading,
     factoryName,
     factoryAddress,
+    factoryPhone,
+    factoryEmail,
     bankBeneficiaryName,
     bankName,
     bankAccountNo,
@@ -393,7 +395,9 @@ export function InvoicePDF({ invoice }: { invoice: any }) {
 
   const formatDate = (d: any) => {
     if (!d) return '—';
-    return new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase();
+    const parsed = new Date(d);
+    if (isNaN(parsed.getTime())) return '—';
+    return parsed.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase();
   };
 
   const invoiceTypeTitle =
@@ -409,6 +413,8 @@ export function InvoicePDF({ invoice }: { invoice: any }) {
           <View style={styles.headerLeft}>
             <Text style={styles.factoryName}>{factoryName || 'FACTORY INVOICE'}</Text>
             {factoryAddress && <Text style={styles.factoryAddress}>{factoryAddress}</Text>}
+            {factoryPhone && <Text style={styles.factoryAddress}>Tel: {factoryPhone}</Text>}
+            {factoryEmail && <Text style={styles.factoryAddress}>Email: {factoryEmail}</Text>}
           </View>
           <View style={styles.headerRight}>
             <View style={styles.metaGrid}>
@@ -462,7 +468,7 @@ export function InvoicePDF({ invoice }: { invoice: any }) {
           </View>
 
           {lineItems.map((item: any, idx: number) => (
-            <View style={styles.trRow} key={idx}>
+            <View style={styles.trRow} key={idx} wrap={false}>
               <Text style={styles.tdItem}>{item.itemCode || '—'}</Text>
               <Text style={styles.tdDesc}>{item.description || '—'}</Text>
               <Text style={styles.tdQty}>{item.quantity}</Text>
@@ -472,7 +478,7 @@ export function InvoicePDF({ invoice }: { invoice: any }) {
           ))}
 
           {/* Gross Total Row */}
-          <View style={styles.totalsRow}>
+          <View style={styles.totalsRow} wrap={false}>
             <Text style={styles.tdTotalLabel}>GROSS TOTAL PRICE</Text>
             <Text style={styles.tdTotalQty}>{totalQty}</Text>
             <Text style={styles.tdTotalEmpty}></Text>
@@ -481,7 +487,7 @@ export function InvoicePDF({ invoice }: { invoice: any }) {
         </View>
 
         {/* Summary Breakdown (Total Price, Discount, Tax, Adjustments, Grand Total, Net Payable Total) */}
-        <View style={styles.summaryBlock}>
+        <View style={styles.summaryBlock} wrap={false}>
           <View style={styles.summaryTable}>
             <View style={styles.summaryRow}>
               <Text style={styles.summaryLabel}>TOTAL PRICE (SUBTOTAL):</Text>
@@ -599,7 +605,7 @@ export function InvoicePDF({ invoice }: { invoice: any }) {
         </View>
 
         {/* Bank & Footer */}
-        <View style={styles.footer}>
+        <View style={styles.footer} wrap={false}>
           <Text style={styles.bankTitle}>BENEFICIARY AND BANK DETAILS:</Text>
           <View style={styles.bankRow}>
             <Text style={styles.bankLabel}>Beneficiary Name:</Text>

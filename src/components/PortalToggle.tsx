@@ -50,17 +50,22 @@ export function PortalToggle({ role }: { role?: string | null }) {
 
   return (
     <div
-      role="group"
-      aria-label="Portal Mode Toggle"
-      className="inline-flex items-center bg-[#F1F6EA] p-1 rounded-xl border border-[#D4E4C1] shadow-xs text-xs font-semibold transition-all"
+      role="radiogroup"
+      aria-label="Switch portal view"
+      className="inline-flex items-center gap-1 bg-[#F1F6EA] p-1 rounded-xl border border-[#D4E4C1] shadow-xs text-xs font-semibold transition-all"
     >
+      <span className="text-[11px] font-bold text-slate-500 px-1.5 uppercase tracking-wider select-none hidden sm:inline">
+        Mode:
+      </span>
       <button
         type="button"
+        role="radio"
+        aria-checked={mode === "factory"}
         onClick={() => handleSwitch("factory")}
         className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
           mode === "factory"
-            ? "bg-[#8BC53D] text-white shadow-xs font-bold"
-            : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
+            ? "bg-[#8BC53D] text-white shadow-xs font-bold ring-1 ring-[#76a834]"
+            : "text-slate-600 hover:text-slate-900 hover:bg-white/70"
         }`}
         title="Factory Mode: Manage factory operations, orders, and production"
       >
@@ -70,11 +75,13 @@ export function PortalToggle({ role }: { role?: string | null }) {
 
       <button
         type="button"
+        role="radio"
+        aria-checked={mode === "buyer"}
         onClick={() => handleSwitch("buyer")}
         className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
           mode === "buyer"
-            ? "bg-[#8BC53D] text-white shadow-xs font-bold"
-            : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
+            ? "bg-[#8BC53D] text-white shadow-xs font-bold ring-1 ring-[#76a834]"
+            : "text-slate-600 hover:text-slate-900 hover:bg-white/70"
         }`}
         title="Buyer Mode: Track orders placed with external factories"
       >

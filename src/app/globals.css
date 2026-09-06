@@ -131,18 +131,53 @@ html.lenis, html.lenis body {
   }
 }
 
-/* ─── Print Styles for Invoices & Documents ─── */
+/* ─── Print Styles for Invoices, Costing & Documents ─── */
 @media print {
   @page {
-    margin: 0;
-    size: auto;
+    size: A4 portrait;
+    margin: 6mm 8mm;
   }
 
-  html, body {
+  html,
+  body {
     margin: 0 !important;
     padding: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+    overflow-x: visible !important;
+    overflow-y: visible !important;
+    position: static !important;
     background: #ffffff !important;
     color: #000000 !important;
+  }
+
+  /* Release all containers from height/overflow traps during print */
+  body,
+  body > div,
+  main,
+  section,
+  div {
+    overflow: visible !important;
+    overflow-x: visible !important;
+    overflow-y: visible !important;
+  }
+
+  .h-screen,
+  div[class*="h-screen"],
+  .overflow-hidden,
+  div[class*="overflow-hidden"],
+  .overflow-y-auto,
+  div[class*="overflow-y-auto"],
+  .fixed,
+  div[class*="fixed"] {
+    position: static !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
   }
 
   /* Suppress browser header/footer URLs */
@@ -150,34 +185,73 @@ html.lenis, html.lenis body {
     content: "" !important;
   }
 
-  /* Hide non-printable elements */
-  body * {
+  /* Hide non-printable navigation, sidebars, headers, action bars, buttons */
+  .print\:hidden,
+  aside,
+  header,
+  nav,
+  button {
+    display: none !important;
     visibility: hidden !important;
   }
 
-  /* Show only printable invoice container and its children */
+  body * {
+    visibility: hidden;
+  }
+
+  /* Show only printable documents and their children */
   #printable-invoice,
   #printable-invoice *,
+  #printable-costing,
+  #printable-costing *,
   .printable-document,
   .printable-document * {
     visibility: visible !important;
   }
 
-  /* Style invoice container to fill print page cleanly with inner padding */
+  /* Style invoice & costing containers to fill print page cleanly */
   #printable-invoice,
+  #printable-costing,
   .printable-document {
-    position: absolute !important;
-    left: 0 !important;
-    top: 0 !important;
+    display: block !important;
+    visibility: visible !important;
+    position: static !important;
+    left: auto !important;
+    top: auto !important;
     width: 100% !important;
     max-width: 100% !important;
-    min-height: auto !important;
+    min-height: 0 !important;
+    height: auto !important;
     border: none !important;
     box-shadow: none !important;
     margin: 0 !important;
-    padding: 15mm 20mm !important;
+    padding: 0 !important;
     background: #ffffff !important;
     color: #000000 !important;
+    overflow: visible !important;
+    page-break-after: auto !important;
+  }
+
+  /* Allow tables to break across pages cleanly */
+  table {
+    page-break-inside: auto !important;
+    break-inside: auto !important;
+  }
+
+  /* Prevent awkward page slicing through individual table rows and card blocks */
+  tr,
+  .page-break-avoid,
+  .avoid-break {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  thead {
+    display: table-header-group !important;
+  }
+
+  tfoot {
+    display: table-footer-group !important;
   }
 
   /* Ensure colors and backgrounds print accurately */

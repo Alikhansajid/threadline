@@ -67,7 +67,10 @@ export async function createInvoice(data: {
   const { userId, organization } = await getOrgContext();
   const invoiceNumber = await getNextInvoiceNumber();
 
-  const parsedDueDate = data.dueDate ? new Date(data.dueDate) : null;
+  const parsedDueDate =
+    data.dueDate && !isNaN(new Date(data.dueDate).getTime())
+      ? new Date(data.dueDate)
+      : null;
 
   const payload = {
     ...data.lineItems,
@@ -138,7 +141,10 @@ export async function updateInvoice(id: string, data: {
     throw new Error("Invoice not found");
   }
 
-  const parsedDueDate = data.dueDate ? new Date(data.dueDate) : null;
+  const parsedDueDate =
+    data.dueDate && !isNaN(new Date(data.dueDate).getTime())
+      ? new Date(data.dueDate)
+      : null;
 
   const payload = {
     ...data.lineItems,
