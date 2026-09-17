@@ -428,46 +428,88 @@ export const CostingPDF: React.FC<CostingPDFProps> = ({ sheet, costingSheet, org
             </View>
           </View>
 
-          {/* Two column: Yarn Composition + Accessories */}
+          {/* Two column: Yarn Composition / Fabric Sourcing + Accessories */}
           <View style={prodStyles.twoCol} wrap={false}>
             <View style={prodStyles.colLeft}>
-              <Text style={prodStyles.sectionTitle}>Yarn Composition</Text>
-              <View style={prodStyles.table}>
-                <View style={prodStyles.thRow}>
-                  <Text style={[prodStyles.thText, { width: "45%" }]}>Count/Type</Text>
-                  <Text style={[prodStyles.thText, { width: "25%", textAlign: "right" }]}>Usage</Text>
-                  <Text style={[prodStyles.thText, { width: "30%", textAlign: "right" }]}>Bag Rate</Text>
-                </View>
-                {yarnComponents.map((y: any, idx: number) => (
-                  <View key={idx} style={prodStyles.trRow}>
-                    <Text style={[prodStyles.tdText, { width: "45%" }]}>{y.count || "Yarn"}</Text>
-                    <Text style={[prodStyles.tdText, { width: "25%", textAlign: "right" }]}>
-                      {((y.usagePercent || 0) * 100).toFixed(0)}%
-                    </Text>
-                    <Text style={[prodStyles.tdText, { width: "30%", textAlign: "right" }]}>
-                      {Number(y.bagRate || 0).toLocaleString()}
-                    </Text>
+              {costingSheet.costingMethod === "FABRIC_METER" ? (
+                <>
+                  <Text style={prodStyles.sectionTitle}>Fabric Sourcing Specifications</Text>
+                  <View style={{ marginTop: 4 }}>
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 2 }}>
+                      <Text style={{ fontSize: 6.5, color: "#475569" }}>Costing Mode:</Text>
+                      <Text style={{ fontSize: 6.5, fontWeight: "bold" }}>Direct Fabric ({costingSheet.fabricUnit || "METER"})</Text>
+                    </View>
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 2 }}>
+                      <Text style={{ fontSize: 6.5, color: "#475569" }}>Cuttable Width:</Text>
+                      <Text style={{ fontSize: 6.5 }}>{costingSheet.fabricWidthInches || 58} inches</Text>
+                    </View>
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 2 }}>
+                      <Text style={{ fontSize: 6.5, color: "#475569" }}>Fabric Rate:</Text>
+                      <Text style={{ fontSize: 6.5, fontWeight: "bold" }}>{baseCurrency} {Number(costingSheet.fabricRatePerMeter || costingSheet.fabricPerKgRate || 0).toFixed(2)} / {(costingSheet.fabricUnit || "m").toLowerCase()}</Text>
+                    </View>
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 2 }}>
+                      <Text style={{ fontSize: 6.5, color: "#475569" }}>Garment Consumption:</Text>
+                      <Text style={{ fontSize: 6.5, fontWeight: "bold" }}>{Number(costingSheet.garmentConsumptionMeters || 0).toFixed(3)} {(costingSheet.fabricUnit || "m").toLowerCase()} / pc</Text>
+                    </View>
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 2 }}>
+                      <Text style={{ fontSize: 6.5, color: "#475569" }}>Cutting Wastage:</Text>
+                      <Text style={{ fontSize: 6.5 }}>{(Number(costingSheet.mainBodyWastage || 0.08) * 100).toFixed(1)}%</Text>
+                    </View>
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", borderTopWidth: 0.5, borderTopColor: "#CBD5E1", paddingTop: 2, marginTop: 2 }}>
+                      <Text style={{ fontSize: 7, fontWeight: "bold" }}>Total Order Fabric:</Text>
+                      <Text style={{ fontSize: 7, fontWeight: "bold", color: "#1E40AF" }}>
+                        {Number(costingSheet.totalOrderFabricMeters || ((costingSheet.garmentConsumptionMeters || 0) * (costingSheet.quantity || 1))).toFixed(1)} {(costingSheet.fabricUnit || "m").toLowerCase()}
+                      </Text>
+                    </View>
+                    {costingSheet.hasTrimFabric && (
+                      <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 2 }}>
+                        <Text style={{ fontSize: 6.5, color: "#475569" }}>Secondary Fabric Rate:</Text>
+                        <Text style={{ fontSize: 6.5 }}>{baseCurrency} {Number(costingSheet.trimFabricRatePerMeter || 0).toFixed(2)}</Text>
+                      </View>
+                    )}
                   </View>
-                ))}
-              </View>
-              <View style={{ marginTop: 2 }}>
-                <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 1 }}>
-                  <Text style={{ fontSize: 6.5, color: "#475569" }}>Per KG Yarn Cost:</Text>
-                  <Text style={{ fontSize: 6.5, fontWeight: "bold" }}>{baseCurrency} {perKgYarnCost.toFixed(2)}</Text>
-                </View>
-                <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 1 }}>
-                  <Text style={{ fontSize: 6.5, color: "#475569" }}>Knitting Cost:</Text>
-                  <Text style={{ fontSize: 6.5 }}>{baseCurrency} {costingSheet.perKgKnittingRate || 0} (+{((costingSheet.knittingWastage || 0) * 100).toFixed(1)}%)</Text>
-                </View>
-                <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 1 }}>
-                  <Text style={{ fontSize: 6.5, color: "#475569" }}>Dyeing Cost:</Text>
-                  <Text style={{ fontSize: 6.5 }}>{baseCurrency} {costingSheet.perKgDyeingRate || 0} (+{((costingSheet.dyeingWastage || 0) * 100).toFixed(1)}%)</Text>
-                </View>
-                <View style={{ flexDirection: "row", justifyContent: "space-between", borderTopWidth: 0.5, borderTopColor: "#CBD5E1", paddingTop: 1.5, marginTop: 1.5 }}>
-                  <Text style={{ fontSize: 7, fontWeight: "bold" }}>Fabric Per KG Rate:</Text>
-                  <Text style={{ fontSize: 7, fontWeight: "bold" }}>{baseCurrency} {Number(costingSheet.fabricPerKgRate || 0).toFixed(2)}</Text>
-                </View>
-              </View>
+                </>
+              ) : (
+                <>
+                  <Text style={prodStyles.sectionTitle}>Yarn Composition</Text>
+                  <View style={prodStyles.table}>
+                    <View style={prodStyles.thRow}>
+                      <Text style={[prodStyles.thText, { width: "45%" }]}>Count/Type</Text>
+                      <Text style={[prodStyles.thText, { width: "25%", textAlign: "right" }]}>Usage</Text>
+                      <Text style={[prodStyles.thText, { width: "30%", textAlign: "right" }]}>Bag Rate</Text>
+                    </View>
+                    {yarnComponents.map((y: any, idx: number) => (
+                      <View key={idx} style={prodStyles.trRow}>
+                        <Text style={[prodStyles.tdText, { width: "45%" }]}>{y.count || "Yarn"}</Text>
+                        <Text style={[prodStyles.tdText, { width: "25%", textAlign: "right" }]}>
+                          {((y.usagePercent || 0) * 100).toFixed(0)}%
+                        </Text>
+                        <Text style={[prodStyles.tdText, { width: "30%", textAlign: "right" }]}>
+                          {Number(y.bagRate || 0).toLocaleString()}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                  <View style={{ marginTop: 2 }}>
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 1 }}>
+                      <Text style={{ fontSize: 6.5, color: "#475569" }}>Per KG Yarn Cost:</Text>
+                      <Text style={{ fontSize: 6.5, fontWeight: "bold" }}>{baseCurrency} {perKgYarnCost.toFixed(2)}</Text>
+                    </View>
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 1 }}>
+                      <Text style={{ fontSize: 6.5, color: "#475569" }}>Knitting Cost:</Text>
+                      <Text style={{ fontSize: 6.5 }}>{baseCurrency} {costingSheet.perKgKnittingRate || 0} (+{((costingSheet.knittingWastage || 0) * 100).toFixed(1)}%)</Text>
+                    </View>
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 1 }}>
+                      <Text style={{ fontSize: 6.5, color: "#475569" }}>Dyeing Cost:</Text>
+                      <Text style={{ fontSize: 6.5 }}>{baseCurrency} {costingSheet.perKgDyeingRate || 0} (+{((costingSheet.dyeingWastage || 0) * 100).toFixed(1)}%)</Text>
+                    </View>
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", borderTopWidth: 0.5, borderTopColor: "#CBD5E1", paddingTop: 1.5, marginTop: 1.5 }}>
+                      <Text style={{ fontSize: 7, fontWeight: "bold" }}>Fabric Per KG Rate:</Text>
+                      <Text style={{ fontSize: 7, fontWeight: "bold" }}>{baseCurrency} {Number(costingSheet.fabricPerKgRate || 0).toFixed(2)}</Text>
+                    </View>
+                  </View>
+                </>
+              )}
             </View>
 
             <View style={prodStyles.colRight}>
@@ -501,36 +543,85 @@ export const CostingPDF: React.FC<CostingPDFProps> = ({ sheet, costingSheet, org
               <Text style={[prodStyles.thText, { width: "25%", textAlign: "right" }]}>Per Pcs Cost ({baseCurrency})</Text>
             </View>
 
-            {mainBodyComponents.map((f: any, i: number) => {
-              const l = parseFloat(f.length) || 0; const lm = parseFloat(f.lMargin) || 0;
-              const w = parseFloat(f.width) || 0; const wm = parseFloat(f.wMargin) || 0;
-              const g = parseFloat(f.gsm) || 0; const p = parseFloat(f.pcs) || 1;
-              const grams = (((l + lm) * (w + wm) * g) / 1550) * p;
-              const cost = (grams * (costingSheet.fabricPerKgRate || 0)) / 1000;
-              return (
-                <View key={"mb" + i} style={prodStyles.bdTrRow} wrap={false}>
-                  <Text style={[prodStyles.tdText, { width: "50%" }]}>Main: {f.name}</Text>
-                  <Text style={[prodStyles.tdText, { width: "25%", textAlign: "right", color: "#64748B" }]}>{grams.toFixed(1)}g</Text>
-                  <Text style={[prodStyles.tdText, { width: "25%", textAlign: "right" }]}>{cost.toFixed(2)}</Text>
-                </View>
-              );
-            })}
+            {costingSheet.costingMethod === "FABRIC_METER" ? (
+              <>
+                {costingSheet.consumptionEntryMode === "DIRECT" ? (
+                  <View style={prodStyles.bdTrRow} wrap={false}>
+                    <Text style={[prodStyles.tdText, { width: "50%" }]}>Main Fabric (CAD / Marker)</Text>
+                    <Text style={[prodStyles.tdText, { width: "25%", textAlign: "right", color: "#64748B" }]}>
+                      {Number(costingSheet.garmentConsumptionMeters || costingSheet.directConsumptionValue || 0).toFixed(3)} {(costingSheet.fabricUnit || "m").toLowerCase()}
+                    </Text>
+                    <Text style={[prodStyles.tdText, { width: "25%", textAlign: "right" }]}>
+                      {(Number(costingSheet.garmentConsumptionMeters || costingSheet.directConsumptionValue || 0) * Number(costingSheet.fabricRatePerMeter || costingSheet.fabricPerKgRate || 0)).toFixed(2)}
+                    </Text>
+                  </View>
+                ) : (
+                  mainBodyComponents.map((f: any, i: number) => {
+                    const l = parseFloat(f.length) || 0; const lm = parseFloat(f.lMargin) || 0;
+                    const w = parseFloat(f.width) || 0; const wm = parseFloat(f.wMargin) || 0;
+                    const p = parseFloat(f.pcs) || 1;
+                    const wFab = costingSheet.fabricWidthInches || 58;
+                    const lenDiv = costingSheet.fabricUnit === "YARDS" ? 36 : 39.3701;
+                    const meters = ((l + lm) * (w + wm) * p) / (wFab * lenDiv);
+                    const rate = costingSheet.fabricRatePerMeter || costingSheet.fabricPerKgRate || 0;
+                    const cost = meters * (1 + (costingSheet.mainBodyWastage || 0.08)) * rate;
+                    return (
+                      <View key={"mb" + i} style={prodStyles.bdTrRow} wrap={false}>
+                        <Text style={[prodStyles.tdText, { width: "50%" }]}>Main: {f.name}</Text>
+                        <Text style={[prodStyles.tdText, { width: "25%", textAlign: "right", color: "#64748B" }]}>
+                          {meters.toFixed(3)} {(costingSheet.fabricUnit || "m").toLowerCase()}
+                        </Text>
+                        <Text style={[prodStyles.tdText, { width: "25%", textAlign: "right" }]}>{cost.toFixed(2)}</Text>
+                      </View>
+                    );
+                  })
+                )}
+                {costingSheet.hasTrimFabric && (
+                  <View style={prodStyles.bdTrRow} wrap={false}>
+                    <Text style={[prodStyles.tdText, { width: "50%" }]}>Secondary / Pocketing Fabric</Text>
+                    <Text style={[prodStyles.tdText, { width: "25%", textAlign: "right", color: "#64748B" }]}>
+                      {Number(costingSheet.trimGarmentConsumptionMeters || 0).toFixed(3)} {(costingSheet.fabricUnit || "m").toLowerCase()}
+                    </Text>
+                    <Text style={[prodStyles.tdText, { width: "25%", textAlign: "right" }]}>
+                      {(Number(costingSheet.trimGarmentConsumptionMeters || 0) * Number(costingSheet.trimFabricRatePerMeter || 0)).toFixed(2)}
+                    </Text>
+                  </View>
+                )}
+              </>
+            ) : (
+              <>
+                {mainBodyComponents.map((f: any, i: number) => {
+                  const l = parseFloat(f.length) || 0; const lm = parseFloat(f.lMargin) || 0;
+                  const w = parseFloat(f.width) || 0; const wm = parseFloat(f.wMargin) || 0;
+                  const g = parseFloat(f.gsm) || 0; const p = parseFloat(f.pcs) || 1;
+                  const grams = (((l + lm) * (w + wm) * g) / 1550) * p;
+                  const cost = (grams * (costingSheet.fabricPerKgRate || 0)) / 1000;
+                  return (
+                    <View key={"mb" + i} style={prodStyles.bdTrRow} wrap={false}>
+                      <Text style={[prodStyles.tdText, { width: "50%" }]}>Main: {f.name}</Text>
+                      <Text style={[prodStyles.tdText, { width: "25%", textAlign: "right", color: "#64748B" }]}>{grams.toFixed(1)}g</Text>
+                      <Text style={[prodStyles.tdText, { width: "25%", textAlign: "right" }]}>{cost.toFixed(2)}</Text>
+                    </View>
+                  );
+                })}
 
-            {costingSheet.hasRib && ribComponents.map((f: any, i: number) => {
-              const l = parseFloat(f.length) || 0; const lm = parseFloat(f.lMargin) || 0;
-              const w = parseFloat(f.width) || 0; const wm = parseFloat(f.wMargin) || 0;
-              const g = parseFloat(f.gsm) || 0; const p = parseFloat(f.pcs) || 1;
-              const grams = (((l + lm) * (w + wm) * g) / 1550) * p;
-              const rate = costingSheet.ribFabricPerKgRate || costingSheet.fabricPerKgRate || 0;
-              const cost = (grams * rate) / 1000;
-              return (
-                <View key={"rb" + i} style={prodStyles.bdTrRow} wrap={false}>
-                  <Text style={[prodStyles.tdText, { width: "50%" }]}>Trim: {f.name}</Text>
-                  <Text style={[prodStyles.tdText, { width: "25%", textAlign: "right", color: "#64748B" }]}>{grams.toFixed(1)}g</Text>
-                  <Text style={[prodStyles.tdText, { width: "25%", textAlign: "right" }]}>{cost.toFixed(2)}</Text>
-                </View>
-              );
-            })}
+                {costingSheet.hasRib && ribComponents.map((f: any, i: number) => {
+                  const l = parseFloat(f.length) || 0; const lm = parseFloat(f.lMargin) || 0;
+                  const w = parseFloat(f.width) || 0; const wm = parseFloat(f.wMargin) || 0;
+                  const g = parseFloat(f.gsm) || 0; const p = parseFloat(f.pcs) || 1;
+                  const grams = (((l + lm) * (w + wm) * g) / 1550) * p;
+                  const rate = costingSheet.ribFabricPerKgRate || costingSheet.fabricPerKgRate || 0;
+                  const cost = (grams * rate) / 1000;
+                  return (
+                    <View key={"rb" + i} style={prodStyles.bdTrRow} wrap={false}>
+                      <Text style={[prodStyles.tdText, { width: "50%" }]}>Trim: {f.name}</Text>
+                      <Text style={[prodStyles.tdText, { width: "25%", textAlign: "right", color: "#64748B" }]}>{grams.toFixed(1)}g</Text>
+                      <Text style={[prodStyles.tdText, { width: "25%", textAlign: "right" }]}>{cost.toFixed(2)}</Text>
+                    </View>
+                  );
+                })}
+              </>
+            )}
 
             <View style={[prodStyles.bdTrRow, { backgroundColor: "#F8FAFC" }]} wrap={false}>
               <Text style={[prodStyles.tdText, { width: "75%", fontWeight: "bold" }]}>Total Fabric Cost</Text>

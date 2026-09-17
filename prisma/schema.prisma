@@ -579,6 +579,18 @@ model CostingSheet {
   ddpTarget              Float?
   accessories            Json     @default("[]")
   fabricPerKgRate        Float?
+  costingMethod          String   @default("YARN")
+  fabricUnit             String?  @default("METER")
+  fabricRatePerMeter     Float?
+  fabricWidthInches      Float?   @default(58)
+  consumptionEntryMode   String?  @default("CALCULATED")
+  garmentConsumptionMeters Float?
+  directConsumptionValue Float?
+  totalOrderFabricMeters Float?
+  hasTrimFabric          Boolean  @default(false)
+  trimFabricRatePerMeter Float?
+  trimFabricWidthInches  Float?
+  trimGarmentConsumptionMeters Float?
   perPcsFabricCost       Float?
   totalCost              Float?
   netPriceUSD            Float?

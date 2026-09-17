@@ -90,35 +90,58 @@ export default function PrintCostingClient({ costingSheet, organization }: { cos
         {/* Two columns layout for details */}
         <div className="grid grid-cols-2 gap-8 mb-8 page-break-avoid avoid-break print:mb-3 print:gap-4">
 
-          {/* Left Column - Yarn & Processing */}
-          <div>
-            <h3 className="text-sm font-bold border-b border-gray-300 pb-1 mb-3 print:mb-2 uppercase tracking-wider">Yarn Composition</h3>
-            <table className="w-full text-xs mb-4 print:mb-2">
-              <thead>
-                <tr className="border-b border-gray-200 text-left text-gray-500">
-                  <th className="py-1">Count/Type</th>
-                  <th className="py-1 text-right">Usage</th>
-                  <th className="py-1 text-right">Bag Rate</th>
-                </tr>
-              </thead>
-              <tbody>
-                {yarnComponents.map((y: any, i: number) => (
-                  <tr key={i} className="border-b border-gray-100">
-                    <td className="py-1 font-medium">{y.count || "Yarn"}</td>
-                    <td className="py-1 text-right">{(y.usagePercent * 100).toFixed(0)}%</td>
-                    <td className="py-1 text-right">{y.bagRate?.toLocaleString()}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-            <div className="space-y-1 print:space-y-0.5 text-xs">
-              <div className="flex justify-between"><span className="text-gray-600">Per KG Yarn Cost</span><span className="font-bold">{costingSheet.baseCurrency} {((yarnComponents.reduce((acc: number, y: any) => acc + (y.usagePercent * y.bagRate), 0)) / costingSheet.bagWeightKg).toFixed(2)}</span></div>
-              <div className="flex justify-between"><span className="text-gray-600">Knitting Cost</span><span>{costingSheet.baseCurrency} {costingSheet.perKgKnittingRate} (+{(costingSheet.knittingWastage * 100).toFixed(1)}%)</span></div>
-              <div className="flex justify-between"><span className="text-gray-600">Dyeing Cost</span><span>{costingSheet.baseCurrency} {costingSheet.perKgDyeingRate} (+{(costingSheet.dyeingWastage * 100).toFixed(1)}%)</span></div>
-              <div className="flex justify-between border-t border-gray-200 pt-1 mt-1"><span className="font-bold">Fabric Per KG Rate</span><span className="font-bold">{costingSheet.baseCurrency} {costingSheet.fabricPerKgRate?.toFixed(2)}</span></div>
+          {/* Left Column - Yarn or Fabric Sourcing */}
+          {costingSheet.costingMethod === "FABRIC_METER" ? (
+            <div>
+              <h3 className="text-sm font-bold border-b border-gray-300 pb-1 mb-3 print:mb-2 uppercase tracking-wider">Fabric Sourcing Specifications</h3>
+              <div className="space-y-1.5 print:space-y-1 text-xs">
+                <div className="flex justify-between"><span className="text-gray-600">Costing Mode</span><span className="font-semibold text-emerald-700">Direct Fabric ({costingSheet.fabricUnit || "METER"})</span></div>
+                <div className="flex justify-between"><span className="text-gray-600">Cuttable Width</span><span className="font-semibold">{costingSheet.fabricWidthInches || 58} inches</span></div>
+                <div className="flex justify-between"><span className="text-gray-600">Fabric Rate</span><span className="font-bold">{costingSheet.baseCurrency} {(costingSheet.fabricRatePerMeter || costingSheet.fabricPerKgRate || 0).toFixed(2)} / {(costingSheet.fabricUnit || "METER").toLowerCase()}</span></div>
+                <div className="flex justify-between"><span className="text-gray-600">Garment Consumption</span><span className="font-bold">{(costingSheet.garmentConsumptionMeters || 0).toFixed(3)} {(costingSheet.fabricUnit || "METER").toLowerCase()} / pc</span></div>
+                <div className="flex justify-between"><span className="text-gray-600">Cutting Wastage</span><span>{((costingSheet.mainBodyWastage || 0.08) * 100).toFixed(1)}%</span></div>
+                <div className="flex justify-between border-t border-gray-200 pt-1 mt-1 font-bold">
+                  <span>Total Order Fabric</span>
+                  <span className="text-blue-700">{(costingSheet.totalOrderFabricMeters || ((costingSheet.garmentConsumptionMeters || 0) * (costingSheet.quantity || 1))).toFixed(1)} {(costingSheet.fabricUnit || "METER").toLowerCase()}</span>
+                </div>
+                {costingSheet.hasTrimFabric && (
+                  <div className="flex justify-between pt-1 border-t border-gray-100 text-gray-700">
+                    <span>Secondary Fabric Rate:</span>
+                    <span className="font-semibold">{costingSheet.baseCurrency} {(costingSheet.trimFabricRatePerMeter || 0).toFixed(2)} / {(costingSheet.fabricUnit || "METER").toLowerCase()}</span>
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
+          ) : (
+            <div>
+              <h3 className="text-sm font-bold border-b border-gray-300 pb-1 mb-3 print:mb-2 uppercase tracking-wider">Yarn Composition</h3>
+              <table className="w-full text-xs mb-4 print:mb-2">
+                <thead>
+                  <tr className="border-b border-gray-200 text-left text-gray-500">
+                    <th className="py-1">Count/Type</th>
+                    <th className="py-1 text-right">Usage</th>
+                    <th className="py-1 text-right">Bag Rate</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {yarnComponents.map((y: any, i: number) => (
+                    <tr key={i} className="border-b border-gray-100">
+                      <td className="py-1 font-medium">{y.count || "Yarn"}</td>
+                      <td className="py-1 text-right">{(y.usagePercent * 100).toFixed(0)}%</td>
+                      <td className="py-1 text-right">{y.bagRate?.toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+              <div className="space-y-1 print:space-y-0.5 text-xs">
+                <div className="flex justify-between"><span className="text-gray-600">Per KG Yarn Cost</span><span className="font-bold">{costingSheet.baseCurrency} {((yarnComponents.reduce((acc: number, y: any) => acc + (y.usagePercent * y.bagRate), 0)) / (costingSheet.bagWeightKg || 45.36)).toFixed(2)}</span></div>
+                <div className="flex justify-between"><span className="text-gray-600">Knitting Cost</span><span>{costingSheet.baseCurrency} {costingSheet.perKgKnittingRate} (+{(costingSheet.knittingWastage * 100).toFixed(1)}%)</span></div>
+                <div className="flex justify-between"><span className="text-gray-600">Dyeing Cost</span><span>{costingSheet.baseCurrency} {costingSheet.perKgDyeingRate} (+{(costingSheet.dyeingWastage * 100).toFixed(1)}%)</span></div>
+                <div className="flex justify-between border-t border-gray-200 pt-1 mt-1"><span className="font-bold">Fabric Per KG Rate</span><span className="font-bold">{costingSheet.baseCurrency} {costingSheet.fabricPerKgRate?.toFixed(2)}</span></div>
+              </div>
+            </div>
+          )}
 
           {/* Right Column - Cost Breakdown */}
           <div>
@@ -161,39 +184,77 @@ export default function PrintCostingClient({ costingSheet, organization }: { cos
             </thead>
             <tbody>
               {/* Fabric */}
-              {mainBodyComponents.map((f: any, i: number) => {
-                const l = parseFloat(f.length) || 0; const lm = parseFloat(f.lMargin) || 0;
-                const w = parseFloat(f.width) || 0; const wm = parseFloat(f.wMargin) || 0;
-                const g = parseFloat(f.gsm) || 0; const p = parseFloat(f.pcs) || 1;
-                const grams = (((l + lm) * (w + wm) * g) / 1550) * p;
-                return (
-                  <tr key={'mb' + i}>
-                    <td className="px-3 py-1.5 print:py-0.5 print:px-2 border border-gray-200 font-medium">Main: {f.name}</td>
-                    <td className="px-3 py-1.5 print:py-0.5 print:px-2 border border-gray-200 text-right text-gray-600">{grams.toFixed(1)}g</td>
-                    <td className="px-3 py-1.5 print:py-0.5 print:px-2 border border-gray-200 text-right">{((grams * (costingSheet.fabricPerKgRate || 0)) / 1000).toFixed(2)}</td>
-                  </tr>
-                )
-              })}
-              {costingSheet.jerseyTrimGrams > 0 && (
-                <tr>
-                  <td className="px-3 py-1.5 print:py-0.5 print:px-2 border border-gray-200 font-medium">Trims Jersey</td>
-                  <td className="px-3 py-1.5 print:py-0.5 print:px-2 border border-gray-200 text-right text-gray-600">{costingSheet.jerseyTrimGrams}g</td>
-                  <td className="px-3 py-1.5 print:py-0.5 print:px-2 border border-gray-200 text-right">{((costingSheet.jerseyTrimGrams * (costingSheet.fabricPerKgRate || 0)) / 1000).toFixed(2)}</td>
-                </tr>
+              {costingSheet.costingMethod === "FABRIC_METER" ? (
+                <>
+                  {costingSheet.consumptionEntryMode === "DIRECT" ? (
+                    <tr>
+                      <td className="px-3 py-1.5 print:py-0.5 print:px-2 border border-gray-200 font-medium">Main Fabric (CAD / Marker)</td>
+                      <td className="px-3 py-1.5 print:py-0.5 print:px-2 border border-gray-200 text-right text-gray-600">{(costingSheet.garmentConsumptionMeters || costingSheet.directConsumptionValue || 0).toFixed(3)} {(costingSheet.fabricUnit || "m").toLowerCase()}</td>
+                      <td className="px-3 py-1.5 print:py-0.5 print:px-2 border border-gray-200 text-right">{(((costingSheet.garmentConsumptionMeters || costingSheet.directConsumptionValue || 0) * (costingSheet.fabricRatePerMeter || costingSheet.fabricPerKgRate || 0))).toFixed(2)}</td>
+                    </tr>
+                  ) : (
+                    mainBodyComponents.map((f: any, i: number) => {
+                      const l = parseFloat(f.length) || 0; const lm = parseFloat(f.lMargin) || 0;
+                      const w = parseFloat(f.width) || 0; const wm = parseFloat(f.wMargin) || 0;
+                      const p = parseFloat(f.pcs) || 1;
+                      const wFab = costingSheet.fabricWidthInches || 58;
+                      const lenDiv = costingSheet.fabricUnit === "YARDS" ? 36 : 39.3701;
+                      const meters = ((l + lm) * (w + wm) * p) / (wFab * lenDiv);
+                      const rate = costingSheet.fabricRatePerMeter || costingSheet.fabricPerKgRate || 0;
+                      return (
+                        <tr key={'mb' + i}>
+                          <td className="px-3 py-1.5 print:py-0.5 print:px-2 border border-gray-200 font-medium">Main: {f.name}</td>
+                          <td className="px-3 py-1.5 print:py-0.5 print:px-2 border border-gray-200 text-right text-gray-600">{meters.toFixed(3)} {(costingSheet.fabricUnit || "m").toLowerCase()}</td>
+                          <td className="px-3 py-1.5 print:py-0.5 print:px-2 border border-gray-200 text-right">{(meters * (1 + (costingSheet.mainBodyWastage || 0.08)) * rate).toFixed(2)}</td>
+                        </tr>
+                      );
+                    })
+                  )}
+                  {costingSheet.hasTrimFabric && (
+                    <tr>
+                      <td className="px-3 py-1.5 print:py-0.5 print:px-2 border border-gray-200 font-medium">Secondary / Pocketing Fabric</td>
+                      <td className="px-3 py-1.5 print:py-0.5 print:px-2 border border-gray-200 text-right text-gray-600">{(costingSheet.trimGarmentConsumptionMeters || 0).toFixed(3)} {(costingSheet.fabricUnit || "m").toLowerCase()}</td>
+                      <td className="px-3 py-1.5 print:py-0.5 print:px-2 border border-gray-200 text-right">{((costingSheet.trimGarmentConsumptionMeters || 0) * (costingSheet.trimFabricRatePerMeter || 0)).toFixed(2)}</td>
+                    </tr>
+                  )}
+                </>
+              ) : (
+                <>
+                  {mainBodyComponents.map((f: any, i: number) => {
+                    const l = parseFloat(f.length) || 0; const lm = parseFloat(f.lMargin) || 0;
+                    const w = parseFloat(f.width) || 0; const wm = parseFloat(f.wMargin) || 0;
+                    const g = parseFloat(f.gsm) || 0; const p = parseFloat(f.pcs) || 1;
+                    const grams = (((l + lm) * (w + wm) * g) / 1550) * p;
+                    return (
+                      <tr key={'mb' + i}>
+                        <td className="px-3 py-1.5 print:py-0.5 print:px-2 border border-gray-200 font-medium">Main: {f.name}</td>
+                        <td className="px-3 py-1.5 print:py-0.5 print:px-2 border border-gray-200 text-right text-gray-600">{grams.toFixed(1)}g</td>
+                        <td className="px-3 py-1.5 print:py-0.5 print:px-2 border border-gray-200 text-right">{((grams * (costingSheet.fabricPerKgRate || 0)) / 1000).toFixed(2)}</td>
+                      </tr>
+                    );
+                  })}
+                  {costingSheet.jerseyTrimGrams > 0 && (
+                    <tr>
+                      <td className="px-3 py-1.5 print:py-0.5 print:px-2 border border-gray-200 font-medium">Trims Jersey</td>
+                      <td className="px-3 py-1.5 print:py-0.5 print:px-2 border border-gray-200 text-right text-gray-600">{costingSheet.jerseyTrimGrams}g</td>
+                      <td className="px-3 py-1.5 print:py-0.5 print:px-2 border border-gray-200 text-right">{((costingSheet.jerseyTrimGrams * (costingSheet.fabricPerKgRate || 0)) / 1000).toFixed(2)}</td>
+                    </tr>
+                  )}
+                  {costingSheet.hasRib && ribComponents.map((f: any, i: number) => {
+                    const l = parseFloat(f.length) || 0; const lm = parseFloat(f.lMargin) || 0;
+                    const w = parseFloat(f.width) || 0; const wm = parseFloat(f.wMargin) || 0;
+                    const g = parseFloat(f.gsm) || 0; const p = parseFloat(f.pcs) || 1;
+                    const grams = (((l + lm) * (w + wm) * g) / 1550) * p;
+                    return (
+                      <tr key={'rb' + i}>
+                        <td className="px-3 py-1.5 print:py-0.5 print:px-2 border border-gray-200 font-medium">Trim: {f.name}</td>
+                        <td className="px-3 py-1.5 print:py-0.5 print:px-2 border border-gray-200 text-right text-gray-600">{grams.toFixed(1)}g</td>
+                        <td className="px-3 py-1.5 print:py-0.5 print:px-2 border border-gray-200 text-right">{((grams * (costingSheet.ribFabricPerKgRate || costingSheet.fabricPerKgRate || 0)) / 1000).toFixed(2)}</td>
+                      </tr>
+                    );
+                  })}
+                </>
               )}
-              {costingSheet.hasRib && ribComponents.map((f: any, i: number) => {
-                const l = parseFloat(f.length) || 0; const lm = parseFloat(f.lMargin) || 0;
-                const w = parseFloat(f.width) || 0; const wm = parseFloat(f.wMargin) || 0;
-                const g = parseFloat(f.gsm) || 0; const p = parseFloat(f.pcs) || 1;
-                const grams = (((l + lm) * (w + wm) * g) / 1550) * p;
-                return (
-                  <tr key={'rb' + i}>
-                    <td className="px-3 py-1.5 print:py-0.5 print:px-2 border border-gray-200 font-medium">Trim: {f.name}</td>
-                    <td className="px-3 py-1.5 print:py-0.5 print:px-2 border border-gray-200 text-right text-gray-600">{grams.toFixed(1)}g</td>
-                    <td className="px-3 py-1.5 print:py-0.5 print:px-2 border border-gray-200 text-right">{((grams * (costingSheet.ribFabricPerKgRate || costingSheet.fabricPerKgRate || 0)) / 1000).toFixed(2)}</td>
-                  </tr>
-                )
-              })}
               <tr className="bg-blue-50/50"><td colSpan={2} className="px-3 py-1.5 print:py-0.5 print:px-2 border border-gray-200 font-semibold text-right">Total Fabric Cost</td><td className="px-3 py-1.5 print:py-0.5 print:px-2 border border-gray-200 text-right font-bold">{costingSheet.perPcsFabricCost?.toFixed(2)}</td></tr>
 
               {/* Processing & CMT */}

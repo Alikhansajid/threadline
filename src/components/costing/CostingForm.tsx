@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { saveCostingSheet } from "@/app/actions/costing";
-import { Plus, Trash2, Calculator, Save, Loader2, ArrowLeft, RefreshCw } from "lucide-react";
+import { Plus, Trash2, Calculator, Save, Loader2, ArrowLeft, RefreshCw, Ruler, Layers, Sparkles } from "lucide-react";
 import { toast } from "react-hot-toast";
 import useSWR from "swr";
 
@@ -55,16 +55,6 @@ const DEFAULT_ACCESSORIES = [
   { id: "14", item: "Sewing Thread (2500yrd)", price: "" },
 ];
 
-const TABS = [
-  "Style Header",
-  "Yarn & Processing",
-  "Fabric Consumption",
-  "CMT & Embellishment",
-  "Accessories",
-  "Miscellaneous",
-  "Pricing & Export"
-];
-
 const CURRENCIES = ["USD", "EUR", "GBP", "PKR", "INR", "BDT", "CNY"];
 
 function calcComponentConsumption(c: MeasurementComponent) {
@@ -75,6 +65,17 @@ function calcComponentConsumption(c: MeasurementComponent) {
   const gsm = parseFloat(c.gsm) || 0;
   const pcs = parseFloat(c.pcs) || 1;
   return (((length + lMargin) * (width + wMargin) * gsm) / 1550) * pcs;
+}
+
+function calcComponentConsumptionMeters(c: MeasurementComponent, fabricWidthInches: number, unit: string = "METER") {
+  const length = parseFloat(c.length) || 0;
+  const lMargin = parseFloat(c.lMargin) || 0;
+  const width = parseFloat(c.width) || 0;
+  const wMargin = parseFloat(c.wMargin) || 0;
+  const pcs = parseFloat(c.pcs) || 1;
+  const widthDivisor = fabricWidthInches > 0 ? fabricWidthInches : 58;
+  const lengthDivisor = unit === "YARDS" ? 36 : 39.3701;
+  return (((length + lMargin) * (width + wMargin) * pcs) / (widthDivisor * lengthDivisor));
 }
 
 export default function CostingForm({ initialData = null }: { initialData?: any }) {
@@ -130,6 +131,59 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
   const [moq, setMoq] = useState(initialData?.moq || "");
   const [embellishment, setEmbellishment] = useState(initialData?.embellishment || "");
   const [washType, setWashType] = useState(initialData?.washType || "");
+
+  // COSTING METHOD & FABRIC PER METER SETTINGS
+  const [costingMethod, setCostingMethod] = useState<"YARN" | "FABRIC_METER">(
+    initialData?.costingMethod || "YARN"
+  );
+  const [fabricUnit, setFabricUnit] = useState<"METER" | "YARDS">(
+    initialData?.fabricUnit || "METER"
+  );
+  const [fabricRatePerMeter, setFabricRatePerMeter] = useState<string>(
+    initialData?.fabricRatePerMeter?.toString() || ""
+  );
+  const [fabricWidthInches, setFabricWidthInches] = useState<string>(
+    initialData?.fabricWidthInches?.toString() || "58"
+  );
+  const [fabricInwardFreight, setFabricInwardFreight] = useState<string>(
+    initialData?.fabricInwardFreight?.toString() || ""
+  );
+  const [fabricFinishingRate, setFabricFinishingRate] = useState<string>(
+    initialData?.fabricFinishingRate?.toString() || ""
+  );
+  const [consumptionEntryMode, setConsumptionEntryMode] = useState<"CALCULATED" | "DIRECT">(
+    initialData?.consumptionEntryMode || "CALCULATED"
+  );
+  const [directConsumptionValue, setDirectConsumptionValue] = useState<string>(
+    initialData?.directConsumptionValue?.toString() || initialData?.garmentConsumptionMeters?.toString() || ""
+  );
+
+  // SECONDARY / TRIM / POCKETING FABRIC (Per Meter)
+  const [hasTrimFabric, setHasTrimFabric] = useState<boolean>(
+    initialData?.hasTrimFabric ?? initialData?.hasRib ?? false
+  );
+  const [trimFabricName, setTrimFabricName] = useState<string>(
+    initialData?.trimFabricName || initialData?.ribFabricName || ""
+  );
+  const [trimFabricRatePerMeter, setTrimFabricRatePerMeter] = useState<string>(
+    initialData?.trimFabricRatePerMeter?.toString() || ""
+  );
+  const [trimFabricWidthInches, setTrimFabricWidthInches] = useState<string>(
+    initialData?.trimFabricWidthInches?.toString() || "58"
+  );
+  const [trimDirectConsumption, setTrimDirectConsumption] = useState<string>(
+    initialData?.trimGarmentConsumptionMeters?.toString() || ""
+  );
+
+  const TABS = [
+    "Style Header",
+    costingMethod === "FABRIC_METER" ? "Fabric Rates & Sourcing" : "Yarn & Processing",
+    "Fabric Consumption",
+    "CMT & Embellishment",
+    "Accessories",
+    "Miscellaneous",
+    "Pricing & Export"
+  ];
 
   // SECTION 2: Yarn & Knitting/Dyeing (Main Body)
   const [bagWeightKg, setBagWeightKg] = useState<string>(initialData?.bagWeightKg?.toString() || "");
@@ -261,29 +315,70 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
   const ribDyeingCostPerKg = (ribKnittingCostPerKg + c_ribDyeingRate) * (1 + c_ribDyeingWastage);
   const ribFabricPerKgRate = (ribDyeingCostPerKg + c_ribAopRate);
 
-  // Main Body Consumption
+  // Main Body Consumption (Knitted Yarn Mode)
   const mainBodyRawTotal = mainBodyComponents.reduce((sum, c) => c.name === "BACK NECK TAPE" ? sum : sum + calcComponentConsumption(c), 0);
   const c_mainBodyWastage = (parseFloat(mainBodyWastage) / 100) || 0.08;
   const mainBodyAfterWastage = mainBodyRawTotal * (1 + c_mainBodyWastage);
   const mainBodyKg = mainBodyAfterWastage / 1000;
   const mainBodyCost = mainBodyKg * mainBodyFabricPerKgRate;
 
-  // Rib Consumption
+  // Rib Consumption (Knitted Yarn Mode)
   const ribRawTotal = ribComponents.reduce((sum, c) => sum + calcComponentConsumption(c), 0);
   const c_ribWastage = (parseFloat(ribWastage) / 100) || 0.08;
   const ribAfterWastage = ribRawTotal * (1 + c_ribWastage);
   const ribKg = hasRib ? ribAfterWastage / 1000 : 0;
   const ribCost = hasRib ? ribKg * ribFabricPerKgRate : 0;
 
-  // Jersey Trim
+  // Jersey Trim (Knitted Yarn Mode)
   const c_jerseyTrimGrams = parseFloat(jerseyTrimGrams) || 10;
   const jerseyTrimCost = (c_jerseyTrimGrams * mainBodyFabricPerKgRate) / 1000;
 
-  const perPcsFabricCost = mainBodyCost + jerseyTrimCost + ribCost;
+  // ==========================================
+  // PER METER / DIRECT FABRIC CALCULATIONS
+  // ==========================================
+  const c_fabricRatePerMeter = parseFloat(fabricRatePerMeter) || 0;
+  const c_fabricInwardFreight = parseFloat(fabricInwardFreight) || 0;
+  const c_fabricFinishingRate = parseFloat(fabricFinishingRate) || 0;
+  const netFabricRatePerMeter = c_fabricRatePerMeter + c_fabricInwardFreight + c_fabricFinishingRate;
+  const c_fabricWidthInches = parseFloat(fabricWidthInches) || 58;
 
-  // Wash Uses Garment Net Weight (mainBodyKg * 0.8 as per real file)
+  // Main Body Consumption in Meters
+  const mainBodyMetersCalculatedRaw = mainBodyComponents.reduce((sum, c) => 
+    sum + calcComponentConsumptionMeters(c, c_fabricWidthInches, fabricUnit), 0
+  );
+  const mainBodyMetersRaw = consumptionEntryMode === "DIRECT" 
+    ? (parseFloat(directConsumptionValue) || 0)
+    : mainBodyMetersCalculatedRaw;
+
+  const totalGarmentConsumptionMeters = mainBodyMetersRaw * (1 + c_mainBodyWastage);
+  const totalOrderFabricMeters = totalGarmentConsumptionMeters * c_quantity;
+  const mainBodyFabricCostPerPiece = totalGarmentConsumptionMeters * netFabricRatePerMeter;
+
+  // Trim / Secondary Fabric in Meters
+  const c_trimFabricRate = parseFloat(trimFabricRatePerMeter) || 0;
+  const c_trimWidthInches = parseFloat(trimFabricWidthInches) || 58;
+  const trimMetersCalculatedRaw = ribComponents.reduce((sum, c) => 
+    sum + calcComponentConsumptionMeters(c, c_trimWidthInches, fabricUnit), 0
+  );
+  const trimMetersRaw = trimDirectConsumption && parseFloat(trimDirectConsumption) > 0
+    ? parseFloat(trimDirectConsumption)
+    : trimMetersCalculatedRaw;
+  const totalTrimGarmentConsumptionMeters = trimMetersRaw * (1 + c_ribWastage);
+  const trimFabricCostPerPiece = (hasTrimFabric || hasRib) ? (totalTrimGarmentConsumptionMeters * c_trimFabricRate) : 0;
+
+  // FINAL PER PCS FABRIC COST (Unified for both modes)
+  const perPcsFabricCost = costingMethod === "FABRIC_METER"
+    ? (mainBodyFabricCostPerPiece + trimFabricCostPerPiece)
+    : (mainBodyCost + jerseyTrimCost + ribCost);
+
+  // Effective Main Body KG for washing cost
+  const effectiveMainBodyKg = costingMethod === "FABRIC_METER"
+    ? (totalGarmentConsumptionMeters * (c_fabricWidthInches * 0.0254) * (parseFloat(gsm) || 180)) / 1000
+    : mainBodyKg;
+
+  // Wash Uses Garment Net Weight
   const c_washRatePerKg = parseFloat(washCostPerKg) || 0;
-  const washCostPerPcs = (mainBodyKg * 0.8 * c_washRatePerKg);
+  const washCostPerPcs = (effectiveMainBodyKg * 0.8 * c_washRatePerKg);
 
   const c_localLogistics = parseFloat(localLogistics) || 0;
   const perPcsLogistics = c_localLogistics / c_quantity;
@@ -358,7 +453,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
   const removeAccessory = (id: string) => setAccessories(accessories.filter(a => a.id !== id));
 
   const handleSave = async () => {
-    if (!customerName || !styleDescription || !fabricType || quantity === "" || gsm === "") {
+    if (!customerName || !styleDescription || !fabricType || quantity === "" || (costingMethod === "YARN" && gsm === "")) {
       toast.error("Please fill in required style header fields (*)");
       setActiveTab(0);
       return;
@@ -370,6 +465,18 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
       customerName, styleCode, styleDescription, category, fabricType,
       gsm: parseFloat(gsm) || 0, color, sizeRange, quantity: c_quantity,
       moq, embellishment, washType,
+      costingMethod,
+      fabricUnit,
+      fabricRatePerMeter: netFabricRatePerMeter,
+      fabricWidthInches: c_fabricWidthInches,
+      consumptionEntryMode,
+      garmentConsumptionMeters: totalGarmentConsumptionMeters,
+      directConsumptionValue: parseFloat(directConsumptionValue) || null,
+      totalOrderFabricMeters,
+      hasTrimFabric: hasTrimFabric || hasRib,
+      trimFabricRatePerMeter: c_trimFabricRate,
+      trimFabricWidthInches: c_trimWidthInches,
+      trimGarmentConsumptionMeters: totalTrimGarmentConsumptionMeters,
       bagWeightKg: c_bagWeightKg, perKgKnittingRate: c_knittingRate, knittingWastage: c_knittingWastage, 
       perKgDyeingRate: c_dyeingRate, dyeingWastage: c_dyeingWastage, perKgAOP: c_aopRate, aopWastage: c_aopWastage,
       cmtCost: c_cmtCost, printCost: c_printCost, embellishmentCost: c_embellishmentCost, 
@@ -392,7 +499,8 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
       ribWastage: c_ribWastage, jerseyTrimGrams: c_jerseyTrimGrams,
       accessories: accessories.map(a => ({...a, price: parseFloat(a.price)||0})),
       // Computed outputs
-      fabricPerKgRate: mainBodyFabricPerKgRate, perPcsFabricCost, totalCost: finalCostBase,
+      fabricPerKgRate: costingMethod === "FABRIC_METER" ? netFabricRatePerMeter : mainBodyFabricPerKgRate,
+      perPcsFabricCost, totalCost: finalCostBase,
       netPriceUSD, salePriceUSD, profitPerPcsUSD, fobPriceUSD: fobUSD, ldpPriceUSD: ldpUSD, ddpPriceUSD: ddpUSD
     };
 
@@ -412,22 +520,57 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
       
       {/* Top Bar: Navigation & Save */}
       <div className="sticky top-0 z-20 bg-slate-50 border-b border-slate-200 pb-0 pt-4 -mx-6 px-6 sm:-mx-8 sm:px-8">
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
           <div className="flex items-center gap-4">
             <button onClick={() => router.back()} className="text-slate-500 hover:text-slate-900 transition-colors p-2 bg-white rounded-xl border border-slate-200 shadow-sm">
               <ArrowLeft className="h-5 w-5" />
             </button>
-            <h2 className="text-xl font-bold text-slate-900">{initialData ? 'Edit Costing Sheet' : 'New Costing Sheet'}</h2>
+            <div>
+              <h2 className="text-xl font-bold text-slate-900">{initialData ? 'Edit Costing Sheet' : 'New Costing Sheet'}</h2>
+              <p className="text-xs text-slate-500">Fast, versatile garment costing for knits and wovens</p>
+            </div>
           </div>
-          
-          <button
-            onClick={handleSave}
-            disabled={isSaving}
-            className="inline-flex items-center justify-center space-x-2 px-5 py-2.5 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 active:scale-95 transition-all shadow-sm disabled:opacity-50"
-          >
-            {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            <span>Save Costing</span>
-          </button>
+
+          <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
+            {/* Costing Mode Selector */}
+            <div className="inline-flex p-1 bg-slate-200/80 rounded-xl border border-slate-300">
+              <button
+                type="button"
+                onClick={() => setCostingMethod("YARN")}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  costingMethod === "YARN"
+                    ? "bg-white text-blue-700 shadow-sm"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+                title="Knitwear manufacturing with raw yarn, knitting and dyeing"
+              >
+                <span>🧵</span>
+                <span>Yarn / KG</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCostingMethod("FABRIC_METER")}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  costingMethod === "FABRIC_METER"
+                    ? "bg-white text-emerald-700 shadow-sm"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+                title="Woven garments & direct fabric purchase per meter/yard"
+              >
+                <span>📐</span>
+                <span>Per Meter / Yard</span>
+              </button>
+            </div>
+            
+            <button
+              onClick={handleSave}
+              disabled={isSaving}
+              className="inline-flex items-center justify-center space-x-2 px-5 py-2.5 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 active:scale-95 transition-all shadow-sm disabled:opacity-50"
+            >
+              {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              <span>Save Costing</span>
+            </button>
+          </div>
         </div>
 
         {/* Tab Navigation */}
@@ -480,8 +623,10 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
                   <input type="text" value={fabricType} onChange={e => setFabricType(e.target.value)} className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" placeholder="e.g. Jersey 100% Cotton" />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">GSM *</label>
-                  <input type="number" value={gsm} onChange={e => setGsm(e.target.value)} placeholder="e.g. 180" className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+                  <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">
+                    {costingMethod === "YARN" ? "GSM *" : "GSM (Optional for Woven)"}
+                  </label>
+                  <input type="number" value={gsm} onChange={e => setGsm(e.target.value)} placeholder={costingMethod === "YARN" ? "e.g. 180" : "e.g. 140 or leave blank"} className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Color / PMS</label>
@@ -512,8 +657,8 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
             </div>
           )}
 
-          {/* TAB 1: YARN & PROCESSING */}
-          {activeTab === 1 && (
+          {/* TAB 1: YARN & PROCESSING (When in YARN mode) */}
+          {activeTab === 1 && costingMethod === "YARN" && (
             <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
               <div className="mb-4">
                 <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Bag Weight (kg)</label>
@@ -599,10 +744,156 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
             </div>
           )}
 
-          {/* TAB 2: FABRIC CONSUMPTION */}
-          {activeTab === 2 && (
+          {/* TAB 1: FABRIC RATES & SOURCING (When in FABRIC_METER mode) */}
+          {activeTab === 1 && costingMethod === "FABRIC_METER" && (
             <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
-              
+              {/* Highlight Banner */}
+              <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 flex items-center gap-1.5">
+                    <Ruler className="h-4 w-4" /> Direct Fabric Sourcing Mode
+                  </span>
+                  <h3 className="text-lg font-bold text-slate-900 mt-0.5">Purchased Fabric Rate & Specifications</h3>
+                  <p className="text-xs text-slate-500">Configure fabric purchase rate, cuttable width, and landed additions per meter/yard</p>
+                </div>
+                <div className="bg-white px-5 py-3 rounded-xl border border-emerald-200 shadow-sm text-right">
+                  <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Net Fabric Rate</div>
+                  <div className="text-2xl font-black text-emerald-700">
+                    {netFabricRatePerMeter.toFixed(2)} <span className="text-sm font-normal text-slate-500">{baseCurrency} / {fabricUnit.toLowerCase()}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Sourcing Details Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 p-5 bg-slate-50 rounded-xl border border-slate-200">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Fabric Unit *</label>
+                  <select
+                    value={fabricUnit}
+                    onChange={e => setFabricUnit(e.target.value as any)}
+                    className="w-full border border-slate-200 bg-white rounded-lg px-3 py-2 text-sm font-semibold"
+                  >
+                    <option value="METER">Meter (m)</option>
+                    <option value="YARDS">Yards (yd)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Fabric Cuttable Width (in) *</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={fabricWidthInches}
+                    onChange={e => setFabricWidthInches(e.target.value)}
+                    placeholder="58"
+                    className="w-full border border-slate-200 bg-white rounded-lg px-3 py-2 text-sm"
+                  />
+                  <span className="text-[10px] text-slate-400">Standard cuttable: 58", 60", 44", 54"</span>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
+                    Base Purchase Rate ({baseCurrency}/{fabricUnit.toLowerCase()}) *
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={fabricRatePerMeter}
+                    onChange={e => setFabricRatePerMeter(e.target.value)}
+                    placeholder="e.g. 450"
+                    className="w-full border border-slate-200 bg-white rounded-lg px-3 py-2 text-sm font-bold text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Inward Freight / Delivery ({baseCurrency}/{fabricUnit.toLowerCase()})</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={fabricInwardFreight}
+                    onChange={e => setFabricInwardFreight(e.target.value)}
+                    placeholder="0"
+                    className="w-full border border-slate-200 bg-white rounded-lg px-3 py-2 text-sm"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Special Finishing / Coating / Treatment ({baseCurrency}/{fabricUnit.toLowerCase()})</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={fabricFinishingRate}
+                    onChange={e => setFabricFinishingRate(e.target.value)}
+                    placeholder="0"
+                    className="w-full border border-slate-200 bg-white rounded-lg px-3 py-2 text-sm"
+                  />
+                </div>
+                <div className="md:col-span-2 flex items-center justify-end text-xs text-slate-500 pt-5">
+                  <span>Rate Breakdown: Base ({c_fabricRatePerMeter.toFixed(2)}) + Freight ({c_fabricInwardFreight.toFixed(2)}) + Finish ({c_fabricFinishingRate.toFixed(2)}) = <strong className="text-emerald-700">{netFabricRatePerMeter.toFixed(2)} {baseCurrency}</strong></span>
+                </div>
+              </div>
+
+              {/* Secondary / Pocketing Fabric (Optional) */}
+              <div className="border border-slate-200 rounded-xl p-5 bg-white space-y-4 shadow-sm">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h4 className="font-bold text-slate-900 text-sm uppercase flex items-center gap-1.5">
+                      <Layers className="h-4 w-4 text-slate-500" /> Secondary / Pocketing / Lining Fabric
+                    </h4>
+                    <p className="text-xs text-slate-500">Include pocketing fabric, waist lining, or contrast panels</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setHasTrimFabric(!hasTrimFabric)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                      hasTrimFabric
+                        ? "bg-red-50 text-red-600 hover:bg-red-100"
+                        : "bg-blue-50 text-blue-600 hover:bg-blue-100"
+                    }`}
+                  >
+                    {hasTrimFabric ? "Remove Secondary Fabric" : "+ Add Secondary Fabric"}
+                  </button>
+                </div>
+
+                {hasTrimFabric && (
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-3 border-t border-slate-100 animate-in fade-in">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Fabric Name / Quality</label>
+                      <input
+                        type="text"
+                        value={trimFabricName}
+                        onChange={e => setTrimFabricName(e.target.value)}
+                        placeholder="e.g. T/C Pocketing 80/20"
+                        className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Rate ({baseCurrency}/{fabricUnit.toLowerCase()})</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={trimFabricRatePerMeter}
+                        onChange={e => setTrimFabricRatePerMeter(e.target.value)}
+                        placeholder="e.g. 160"
+                        className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Cuttable Width (in)</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        value={trimFabricWidthInches}
+                        onChange={e => setTrimFabricWidthInches(e.target.value)}
+                        placeholder="58"
+                        className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 2: FABRIC CONSUMPTION (When in YARN mode) */}
+          {activeTab === 2 && costingMethod === "YARN" && (
+            <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
               <div className="flex flex-col xl:flex-row gap-6 items-start">
                 {/* Left Block - Main Body */}
                 <div className="flex-1 w-full bg-slate-50 rounded-xl p-4 border border-slate-200 overflow-hidden">
@@ -790,7 +1081,204 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
                   </div>
                 </div>
               </div>
+            </div>
+          )}
 
+          {/* TAB 2: FABRIC CONSUMPTION (When in FABRIC_METER mode) */}
+          {activeTab === 2 && costingMethod === "FABRIC_METER" && (
+            <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
+              {/* Consumption Header & Mode Switch */}
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Fabric Consumption Calculation</span>
+                  <h4 className="font-bold text-slate-900 text-sm mt-0.5">Main Fabric: {fabricType || "Garment Body"} ({c_fabricWidthInches}" Cuttable Width)</h4>
+                </div>
+                <div className="inline-flex p-1 bg-white rounded-xl border border-slate-200 shadow-sm">
+                  <button
+                    type="button"
+                    onClick={() => setConsumptionEntryMode("CALCULATED")}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                      consumptionEntryMode === "CALCULATED" ? "bg-blue-600 text-white shadow-sm" : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    📋 Pattern Components
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConsumptionEntryMode("DIRECT")}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                      consumptionEntryMode === "DIRECT" ? "bg-blue-600 text-white shadow-sm" : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    ⚡ Direct CAD / Marker
+                  </button>
+                </div>
+              </div>
+
+              {consumptionEntryMode === "DIRECT" ? (
+                <div className="p-6 bg-slate-50 rounded-2xl border border-slate-200 space-y-4">
+                  <div className="max-w-md">
+                    <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+                      Net CAD Marker Consumption per Garment ({fabricUnit.toLowerCase()}/pc) *
+                    </label>
+                    <input
+                      type="number"
+                      step="0.001"
+                      value={directConsumptionValue}
+                      onChange={e => setDirectConsumptionValue(e.target.value)}
+                      placeholder="e.g. 1.45"
+                      className="w-full border border-slate-300 bg-white rounded-xl px-4 py-2.5 text-base font-bold text-slate-900 shadow-sm"
+                    />
+                    <p className="text-xs text-slate-500 mt-1">Direct average consumption from CAD marker nesting or tech pack</p>
+                  </div>
+                </div>
+              ) : (
+                <div className="w-full bg-slate-50 rounded-xl p-4 border border-slate-200 overflow-hidden">
+                  <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2 mb-3">
+                    <span className="text-xs font-bold text-slate-700 uppercase">Pattern Components (Cuttable Width: {c_fabricWidthInches}")</span>
+                    <span className="text-[11px] text-slate-500 font-mono">Area Formula: (L+Margin) × (W+Margin) × Pcs / ({c_fabricWidthInches} × {fabricUnit === "YARDS" ? "36" : "39.37"})</span>
+                  </div>
+                  <div className="overflow-x-auto pb-2">
+                    <table className="w-full text-left border-collapse min-w-[700px]">
+                      <thead>
+                        <tr className="border-b border-slate-300 text-[10px] text-slate-500 uppercase">
+                          <th className="py-2 px-2">Component Name</th>
+                          <th className="py-2 px-1 w-20">Length (in)</th>
+                          <th className="py-2 px-1 w-20">L.Margin</th>
+                          <th className="py-2 px-1 w-20">Width (in)</th>
+                          <th className="py-2 px-1 w-20">W.Margin</th>
+                          <th className="py-2 px-1 w-16">Pcs</th>
+                          <th className="py-2 px-1 text-right w-28">Cons. ({fabricUnit.toLowerCase()})</th>
+                          <th></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {mainBodyComponents.map((c) => {
+                          const compMeters = calcComponentConsumptionMeters(c, c_fabricWidthInches, fabricUnit);
+                          return (
+                            <tr key={c.id} className="border-b border-slate-200 last:border-0">
+                              <td className="py-1.5 px-2">
+                                <input
+                                  type="text"
+                                  value={c.name}
+                                  onChange={e => updateMainBodyComponent(c.id, 'name', e.target.value)}
+                                  placeholder="e.g. Front & Back"
+                                  className="w-full border border-slate-200 rounded px-2 py-1 text-xs font-medium"
+                                />
+                              </td>
+                              <td className="py-1.5 px-1"><input type="number" step="0.1" value={c.length} onChange={e => updateMainBodyComponent(c.id, 'length', e.target.value)} placeholder="e.g. 30" className="w-full border border-slate-200 rounded px-2 py-1 text-xs" /></td>
+                              <td className="py-1.5 px-1"><input type="number" step="0.1" value={c.lMargin} onChange={e => updateMainBodyComponent(c.id, 'lMargin', e.target.value)} placeholder="2" className="w-full border border-slate-200 rounded px-2 py-1 text-xs" /></td>
+                              <td className="py-1.5 px-1"><input type="number" step="0.1" value={c.width} onChange={e => updateMainBodyComponent(c.id, 'width', e.target.value)} placeholder="e.g. 24" className="w-full border border-slate-200 rounded px-2 py-1 text-xs" /></td>
+                              <td className="py-1.5 px-1"><input type="number" step="0.1" value={c.wMargin} onChange={e => updateMainBodyComponent(c.id, 'wMargin', e.target.value)} placeholder="2" className="w-full border border-slate-200 rounded px-2 py-1 text-xs" /></td>
+                              <td className="py-1.5 px-1"><input type="number" value={c.pcs} onChange={e => updateMainBodyComponent(c.id, 'pcs', e.target.value)} placeholder="1" className="w-full border border-slate-200 rounded px-2 py-1 text-xs" /></td>
+                              <td className="py-1.5 px-1 text-right text-xs font-bold text-slate-800">
+                                {compMeters.toFixed(3)} {fabricUnit.toLowerCase()}
+                              </td>
+                              <td className="py-1.5 px-1">
+                                <button onClick={() => removeMainBodyComponent(c.id)} className="p-1 text-slate-400 hover:text-red-500"><Trash2 className="h-3 w-3" /></button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <button onClick={addMainBodyComponent} className="text-xs text-blue-600 font-bold mt-2 flex items-center hover:underline">
+                    <Plus className="h-3 w-3 mr-1" /> Add Component
+                  </button>
+                </div>
+              )}
+
+              {/* Wastage & Main Body Summary */}
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4 bg-blue-50/60 rounded-xl border border-blue-100 items-center">
+                <div>
+                  <span className="text-xs font-semibold text-slate-500 uppercase">Net Consumption</span>
+                  <div className="text-lg font-bold text-slate-800">{mainBodyMetersRaw.toFixed(3)} {fabricUnit.toLowerCase()}</div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Cutting / End Wastage (%)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={mainBodyWastage}
+                    onChange={e => setMainBodyWastage(e.target.value)}
+                    placeholder="8"
+                    className="w-24 border border-blue-200 bg-white rounded-lg px-2.5 py-1 text-sm font-semibold"
+                  />
+                </div>
+                <div>
+                  <span className="text-xs font-semibold text-slate-500 uppercase">Total Garment Consumption</span>
+                  <div className="text-xl font-black text-blue-700">{totalGarmentConsumptionMeters.toFixed(3)} {fabricUnit.toLowerCase()} / pc</div>
+                </div>
+                <div>
+                  <span className="text-xs font-semibold text-slate-500 uppercase">Total Fabric for {c_quantity.toLocaleString()} pcs</span>
+                  <div className="text-lg font-bold text-indigo-700">{totalOrderFabricMeters.toFixed(1)} {fabricUnit.toLowerCase()}</div>
+                </div>
+              </div>
+
+              {/* Secondary / Pocketing Fabric Consumption */}
+              {hasTrimFabric && (
+                <div className="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-4">
+                  <div className="flex justify-between items-center">
+                    <h4 className="font-bold text-slate-800 text-sm uppercase">Secondary / Pocketing Consumption ({trimFabricName || "Pocketing/Lining"})</h4>
+                    <span className="text-xs font-semibold text-slate-500">{c_trimFabricRate > 0 ? `${c_trimFabricRate.toFixed(2)} ${baseCurrency}/${fabricUnit.toLowerCase()}` : "No rate set"}</span>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Net Consumption ({fabricUnit.toLowerCase()}/pc)</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={trimDirectConsumption}
+                        onChange={e => setTrimDirectConsumption(e.target.value)}
+                        placeholder="e.g. 0.20"
+                        className="w-full border border-slate-200 bg-white rounded-lg px-3 py-1.5 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Wastage (%)</label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        value={ribWastage}
+                        onChange={e => setRibWastage(e.target.value)}
+                        placeholder="8"
+                        className="w-full border border-slate-200 bg-white rounded-lg px-3 py-1.5 text-sm"
+                      />
+                    </div>
+                    <div className="bg-white p-2.5 rounded-lg border border-slate-200 text-right">
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Trim Fabric Cost</span>
+                      <span className="text-base font-bold text-slate-800">{trimFabricCostPerPiece.toFixed(2)} {baseCurrency}</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Fabric Cost Summary Block */}
+              <div className="bg-slate-900 text-white rounded-2xl p-5 shadow-sm space-y-3">
+                <div className="flex justify-between items-center border-b border-slate-800 pb-3">
+                  <div>
+                    <h4 className="font-bold text-base uppercase tracking-wider text-white">Fabric Cost Summary / Garment</h4>
+                    <p className="text-xs text-slate-400">Total consumption per piece multiplied by landed fabric rate</p>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-xs text-slate-400 block uppercase">Per Piece Fabric Cost</span>
+                    <span className="text-2xl font-black text-emerald-400">{perPcsFabricCost.toFixed(2)} {baseCurrency}</span>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs pt-1">
+                  <div className="flex justify-between border-b border-slate-800/60 pb-1">
+                    <span className="text-slate-400">Main Body ({totalGarmentConsumptionMeters.toFixed(3)} {fabricUnit.toLowerCase()} @ {netFabricRatePerMeter.toFixed(2)} {baseCurrency})</span>
+                    <span className="font-bold text-white">{mainBodyFabricCostPerPiece.toFixed(2)} {baseCurrency}</span>
+                  </div>
+                  {hasTrimFabric && (
+                    <div className="flex justify-between border-b border-slate-800/60 pb-1">
+                      <span className="text-slate-400">Secondary / Pocketing ({totalTrimGarmentConsumptionMeters.toFixed(3)} {fabricUnit.toLowerCase()} @ {c_trimFabricRate.toFixed(2)} {baseCurrency})</span>
+                      <span className="font-bold text-white">{trimFabricCostPerPiece.toFixed(2)} {baseCurrency}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
           )}
 

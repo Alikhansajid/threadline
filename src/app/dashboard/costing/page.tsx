@@ -141,9 +141,18 @@ export default async function CostingListPage() {
                 {costingSheets.map((sheet) => (
                   <tr key={sheet.id} className="hover:bg-slate-50 transition-colors group">
                     <td className="px-6 py-4 font-bold text-slate-900">
-                      <Link href={`/dashboard/costing/${sheet.id}`} className="hover:underline">
-                        {sheet.sheetNumber}
-                      </Link>
+                      <div className="flex items-center gap-2">
+                        <Link href={`/dashboard/costing/${sheet.id}`} className="hover:underline">
+                          {sheet.sheetNumber}
+                        </Link>
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
+                          sheet.costingMethod === "FABRIC_METER"
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : "bg-blue-50 text-blue-700 border-blue-200"
+                        }`}>
+                          {sheet.costingMethod === "FABRIC_METER" ? "Per Meter" : "Yarn / KG"}
+                        </span>
+                      </div>
                     </td>
                     <td className="px-6 py-4 font-medium text-slate-900">{sheet.customerName}</td>
                     <td className="px-6 py-4 text-slate-600">{sheet.styleCode || "-"}</td>
