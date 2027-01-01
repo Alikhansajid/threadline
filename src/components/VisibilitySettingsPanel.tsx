@@ -1,18 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import {
-  Eye,
-  EyeOff,
-  Shield,
-  Check,
-  Sparkles,
-  Users,
-  Briefcase,
-  Layers,
-  X,
-  Lock,
-} from "lucide-react";
+import { Eye, Shield, Users, Briefcase, Layers, X, Lock } from "lucide-react";
 import { toast } from "react-hot-toast";
 import {
   createOrUpdateVisibilityRule,
@@ -34,7 +23,7 @@ interface ExistingRule {
   showTotalValue: boolean;
   showDeadline: boolean;
   showCosting: boolean;
-  visibleStageIds: any;
+  visibleStageIds: unknown;
 }
 
 interface VisibilitySettingsPanelProps {
@@ -89,7 +78,7 @@ export function VisibilitySettingsPanel({
 
   // Preview state
   const [previewRole, setPreviewRole] = useState<string | null>(null);
-  const [previewData, setPreviewData] = useState<any | null>(null);
+  const [previewData, setPreviewData] = useState<Awaited<ReturnType<typeof previewOrderAsRole>>["data"] | null>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
 
   const handleSaveRole = async (roleType: "PM" | "MKT") => {
@@ -116,8 +105,8 @@ export function VisibilitySettingsPanel({
       toast.success(
         `Visibility rules for ${isPm ? "Production Manager" : "Marketing"} saved!`
       );
-    } catch (err: any) {
-      toast.error(err.message || "Failed to save visibility rules");
+    } catch (err) {
+      toast.error((err instanceof Error && err.message) || "Failed to save visibility rules");
     } finally {
       if (isPm) setSavingPm(false);
       else setSavingMkt(false);
@@ -132,8 +121,8 @@ export function VisibilitySettingsPanel({
       const res = await previewOrderAsRole({ orderId, role: roleString });
       if (res.error) throw new Error(res.error);
       setPreviewData(res.data);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to load preview");
+    } catch (err) {
+      toast.error((err instanceof Error && err.message) || "Failed to load preview");
       setPreviewRole(null);
     } finally {
       setLoadingPreview(false);
@@ -195,7 +184,7 @@ export function VisibilitySettingsPanel({
                 </div>
                 <div>
                   <h3 className="font-extrabold text-slate-900 text-sm">
-                    Production Manager
+                    Production department
                   </h3>
                   <span className="text-[10px] text-slate-400 font-mono">
                     PRODUCTION_DEPARTMENT
@@ -203,39 +192,9 @@ export function VisibilitySettingsPanel({
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => handleOpenPreview("PM")}
-                className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 cursor-pointer"
-              >
-                <Eye className="w-3.5 h-3.5" />
-                <span>Preview</span>
-              </button>
             </div>
-
-            {/* Field Toggles */}
+            <p className="text-xs text-slate-600">Use Operations to assign production staff and control buyer and PO visibility for each employee. Pricing and costing are hidden on the production floor.</p>
             <div className="space-y-2.5 text-xs">
-              <ToggleRow
-                label="Show Buyer Company Name"
-                description="Default: ON. If OFF, buyer name appears as 'Confidential'"
-                checked={pmSettings.showBuyerName}
-                onChange={(val) => setPmSettings({ ...pmSettings, showBuyerName: val })}
-              />
-
-              <ToggleRow
-                label="Show Unit Price"
-                description="Default: OFF. Hide per-piece pricing from the shop floor"
-                checked={pmSettings.showUnitPrice}
-                onChange={(val) => setPmSettings({ ...pmSettings, showUnitPrice: val })}
-              />
-
-              <ToggleRow
-                label="Show Total Order Value"
-                description="Default: OFF. Hide computed total order revenue"
-                checked={pmSettings.showTotalValue}
-                onChange={(val) => setPmSettings({ ...pmSettings, showTotalValue: val })}
-              />
-
               <ToggleRow
                 label="Show Delivery Deadline"
                 description="Default: ON. If OFF, deadline shows as '—'"
@@ -243,12 +202,7 @@ export function VisibilitySettingsPanel({
                 onChange={(val) => setPmSettings({ ...pmSettings, showDeadline: val })}
               />
 
-              <ToggleRow
-                label="Show Costing Sheet Link"
-                description="Default: OFF. Hide bill-of-materials and margin data"
-                checked={pmSettings.showCosting}
-                onChange={(val) => setPmSettings({ ...pmSettings, showCosting: val })}
-              />
+
             </div>
 
             {/* Stage Visibility Subsection */}
@@ -320,7 +274,7 @@ export function VisibilitySettingsPanel({
               disabled={savingPm}
               className="px-4 py-2 rounded-xl bg-[#8BC53D] hover:bg-[#78ab33] text-white font-bold text-xs transition-all shadow-xs disabled:opacity-50 cursor-pointer"
             >
-              {savingPm ? "Saving..." : "Save PM Rules"}
+              {savingPm ? "Saving..." : "Save production rules"}
             </button>
           </div>
         </div>
@@ -540,7 +494,7 @@ export function VisibilitySettingsPanel({
                     Visible Stages ({previewData.order.stages?.length || 0}):
                   </span>
                   <div className="flex flex-wrap gap-1.5">
-                    {previewData.order.stages?.map((stg: any) => (
+                    {previewData.order.stages?.map((stg) => (
                       <span
                         key={stg.id}
                         className="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold"

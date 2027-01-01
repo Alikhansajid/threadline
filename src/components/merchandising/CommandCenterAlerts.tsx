@@ -1,19 +1,8 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import {
-  AlertTriangle,
-  AlertOctagon,
-  Clock,
-  Boxes,
-  Sparkles,
-  Truck,
-  CalendarCheck,
-  ChevronRight,
-  RefreshCw,
-  CheckCircle2,
-  ExternalLink,
-} from "lucide-react";
+import { AlertOctagon, ChevronRight, RefreshCw, CheckCircle2, ExternalLink } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { getMerchandisingCommandCenterAlerts } from "@/app/actions/merchandising";
 
 interface CommandCenterAlertsProps {
@@ -22,7 +11,8 @@ interface CommandCenterAlertsProps {
 }
 
 export function CommandCenterAlerts({ onOpenOrder360, onNavigateToTab }: CommandCenterAlertsProps) {
-  const [alerts, setAlerts] = useState<any[]>([]);
+  const router = useRouter();
+  const [alerts, setAlerts] = useState<NonNullable<Awaited<ReturnType<typeof getMerchandisingCommandCenterAlerts>>["alerts"]>>([]);
   const [loading, setLoading] = useState(true);
   const [filterCategory, setFilterCategory] = useState<string>("ALL");
 
@@ -36,7 +26,11 @@ export function CommandCenterAlerts({ onOpenOrder360, onNavigateToTab }: Command
   };
 
   useEffect(() => {
-    loadAlerts();
+    let active = true;
+    getMerchandisingCommandCenterAlerts().then(res => {
+      if (active && res.alerts) setAlerts(res.alerts);
+    }).catch(() => { if (active) setAlerts([]); }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, []);
 
   const filteredAlerts = alerts.filter((a) => {
@@ -170,7 +164,7 @@ export function CommandCenterAlerts({ onOpenOrder360, onNavigateToTab }: Command
                   <div className="pt-3 mt-2 border-t border-zinc-200/60 flex items-center justify-between gap-2">
                     {alert.orderId && (
                       <button
-                        onClick={() => onOpenOrder360(alert.orderId)}
+                        onClick={() => { if (alert.orderId) onOpenOrder360(alert.orderId); }}
                         className="text-[11px] font-bold text-zinc-700 hover:text-zinc-950 flex items-center gap-1"
                       >
                         Order 360 <ExternalLink className="w-3 h-3" />
@@ -178,7 +172,8 @@ export function CommandCenterAlerts({ onOpenOrder360, onNavigateToTab }: Command
                     )}
                     <button
                       onClick={() => {
-                        if (alert.category === "TA") onNavigateToTab("ta");
+                        if (alert.orderId) router.push(alert.actionUrl);
+                        else if (alert.category === "TA") onNavigateToTab("ta");
                         else if (alert.category === "SAMPLE") onNavigateToTab("sample");
                         else if (alert.category === "MATERIAL") onNavigateToTab("bom");
                         else if (alert.category === "SHIPMENT") onNavigateToTab("packing");

@@ -1,3 +1,5 @@
+import { getOrgContext } from "@/lib/auth-helpers";
+import { orderScope } from "@/lib/order-scope";
 import { auth } from "@/auth";
 import { redirect, notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -22,11 +24,13 @@ export default async function EditInvoicePage({
     notFound();
   }
 
+  const context = await getOrgContext();
+  if (context.isProductionDepartment) redirect("/dashboard");
   const organization = await prisma.organization.findUnique({
     where: { id: session.user.organizationId },
     include: {
       orders: {
-        where: { deletedAt: null },
+        where: orderScope(context),
         include: {
           lineItems: {
             where: { deletedAt: null },
@@ -63,21 +67,12 @@ export default async function EditInvoicePage({
     bankIban: organization.bankIban,
   };
 
-  const plainInvoice = {
-    ...invoice,
-    dueDate: invoice.dueDate ? invoice.dueDate.toISOString() : null,
-    createdAt: invoice.createdAt ? invoice.createdAt.toISOString() : null,
-    updatedAt: invoice.updatedAt ? invoice.updatedAt.toISOString() : null,
-    sentAt: invoice.sentAt ? invoice.sentAt.toISOString() : null,
-    paidAt: invoice.paidAt ? invoice.paidAt.toISOString() : null,
-  };
-
   return (
     <InvoiceForm
-      initialInvoice={plainInvoice}
+      initialInvoice={invoice}
       orders={formattedOrders}
       organization={formattedOrg}
-      nextInvoiceNumber={plainInvoice.invoiceNumber}
+      nextInvoiceNumber={invoice.invoiceNumber}
     />
   );
 }

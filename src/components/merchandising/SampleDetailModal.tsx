@@ -1,51 +1,9 @@
 "use client";
+import {WorkspaceDialog} from "@/components/WorkspaceDialog";
 
 import React, { useState, useEffect } from "react";
-import {
-  X,
-  Layers,
-  Sparkles,
-  CalendarCheck,
-  CheckCircle2,
-  AlertTriangle,
-  Clock,
-  Truck,
-  FileText,
-  History,
-  ShieldCheck,
-  RefreshCw,
-  GitCompare,
-  Plus,
-  Send,
-  MessageSquare,
-  Lock,
-  Unlock,
-  AlertOctagon,
-  CheckSquare,
-  Square,
-  Paperclip,
-  TrendingUp,
-  User,
-  ArrowRight,
-  ExternalLink,
-} from "lucide-react";
-import {
-  getSampleDetail,
-  startSampleDevelopment,
-  performInternalReview,
-  markSampleReadyForDispatch,
-  dispatchSampleWithTracking,
-  logSampleDelivery,
-  reviewSampleByBuyer,
-  createSampleRevision,
-  updateSampleMeasurements,
-  addSampleTaskRequest,
-  toggleSampleTaskStatus,
-  addSampleComment,
-  releaseSampleToProduction,
-  toggleSampleHold,
-  cancelSampleRequest,
-} from "@/app/actions/sample";
+import { X, Layers, Sparkles, CalendarCheck, CheckCircle2, Clock, Truck, History, ShieldCheck, RefreshCw, GitCompare, Plus, Send, MessageSquare, Lock, AlertOctagon, CheckSquare, Square, Paperclip, TrendingUp, ExternalLink } from "lucide-react";
+import { getSampleDetail, startSampleDevelopment, performInternalReview, dispatchSampleWithTracking, logSampleDelivery, reviewSampleByBuyer, createSampleRevision, updateSampleMeasurements, addSampleTaskRequest, toggleSampleTaskStatus, addSampleComment, releaseSampleToProduction, toggleSampleHold } from "@/app/actions/sample";
 import toast from "react-hot-toast";
 import { SampleRevisionCompareModal } from "./SampleRevisionCompareModal";
 
@@ -60,7 +18,7 @@ type TabKey = "overview" | "timeline" | "revisions" | "measurements" | "internal
 export function SampleDetailModal({ sampleId, onClose, onRefreshParent }: SampleDetailModalProps) {
   const [activeTab, setActiveTab] = useState<TabKey>("overview");
   const [loading, setLoading] = useState(true);
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<NonNullable<Awaited<ReturnType<typeof getSampleDetail>>["data"]> | null>(null);
   const [savingAction, setSavingAction] = useState<string | null>(null);
 
   // Modals state
@@ -75,7 +33,7 @@ export function SampleDetailModal({ sampleId, onClose, onRefreshParent }: Sample
   // Form states
   const [dispatchCarrier, setDispatchCarrier] = useState("DHL Express");
   const [dispatchAwb, setDispatchAwb] = useState("");
-  const [dispatchDate, setDispatchDate] = useState(new Date().toISOString().slice(0, 10));
+  const [dispatchDate] = useState(new Date().toISOString().slice(0, 10));
   const [expectedDeliveryDate, setExpectedDeliveryDate] = useState("");
 
   const [reviewDecision, setReviewDecision] = useState<"APPROVE" | "APPROVE_WITH_COMMENTS" | "REVISION_REQUIRED" | "REJECT">("APPROVE");
@@ -107,7 +65,7 @@ export function SampleDetailModal({ sampleId, onClose, onRefreshParent }: Sample
   });
 
   // POM inline editing
-  const [pomList, setPomList] = useState<any[]>([]);
+  const [pomList, setPomList] = useState<import("@/lib/workflow-data").MeasurementPoint[]>([]);
   const [newPomPoint, setNewPomPoint] = useState("");
   const [newPomReq, setNewPomReq] = useState("");
   const [newPomTol, setNewPomTol] = useState("0.5");
@@ -121,12 +79,20 @@ export function SampleDetailModal({ sampleId, onClose, onRefreshParent }: Sample
       toast.error(res.error || "Failed to load sample details");
     } else {
       setData(res.data);
-      setPomList((res.data.measurementSpecs as any[]) || []);
+      setPomList((res.data.measurementSpecs) || []);
     }
   };
 
   useEffect(() => {
-    loadData();
+    let active = true;
+    getSampleDetail(sampleId).then(res => {
+      if (!active) return;
+      if (!res.data) { toast.error(res.error || "Failed to load sample details"); return; }
+      setData(res.data);
+      setPomList(Array.isArray(res.data.measurementSpecs) ? res.data.measurementSpecs : []);
+    }).catch(() => { if (active) toast.error("Could not load sample details."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [sampleId]);
 
   if (!sampleId) return null;
@@ -139,18 +105,6 @@ export function SampleDetailModal({ sampleId, onClose, onRefreshParent }: Sample
     if (res.error) toast.error(res.error);
     else {
       toast.success("Sample development in progress!");
-      loadData();
-      if (onRefreshParent) onRefreshParent();
-    }
-  };
-
-  const handleMarkReady = async () => {
-    setSavingAction("markReady");
-    const res = await markSampleReadyForDispatch(sampleId);
-    setSavingAction(null);
-    if (res.error) toast.error(res.error);
-    else {
-      toast.success("Sample marked ready for dispatch!");
       loadData();
       if (onRefreshParent) onRefreshParent();
     }
@@ -289,7 +243,7 @@ export function SampleDetailModal({ sampleId, onClose, onRefreshParent }: Sample
     const tolVal = parseFloat(newPomTol) || 0.5;
     const actVal = parseFloat(newPomActual);
     const diff = Math.abs(actVal - reqVal);
-    const passFail = diff <= tolVal ? "PASS" : "FAIL";
+    const passFail: "PASS" | "FAIL" = diff <= tolVal ? "PASS" : "FAIL";
 
     const updated = [
       ...pomList,
@@ -366,10 +320,20 @@ export function SampleDetailModal({ sampleId, onClose, onRefreshParent }: Sample
   const isApproved = data?.status === "APPROVED" || data?.status === "APPROVED_WITH_COMMENTS" || data?.status === "PRODUCTION_RELEASED";
   const isRejected = data?.status === "REVISION_REQUIRED" || data?.status === "REJECTED" || data?.status === "REJECTED_RESUBMIT";
 
+  const sectionTabs=[
+    { id: "overview", label: "Overview & Specs", icon: Layers },
+    { id: "timeline", label: "Lifecycle Timeline", icon: CalendarCheck },
+    { id: "revisions", label: "Revision Tree", icon: History, count: data?.revisions?.length },
+    { id: "measurements", label: "POM Specs Matrix", icon: TrendingUp, count: pomList.length },
+    { id: "internal_review", label: "Internal QA Checklist", icon: ShieldCheck },
+    { id: "tasks", label: "Task Requests", icon: CheckSquare, count: (data?.requestsTasks)?.length },
+    { id: "dispatch", label: "Courier & Tracking", icon: Truck },
+    { id: "comments", label: "Discussion Thread", icon: MessageSquare, count: (data?.commentsThread)?.length },
+  ];
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/70 backdrop-blur-sm p-3 sm:p-6 overflow-y-auto">
+    <div role="dialog" aria-modal="true" aria-label="Sample details" className="tl-detail fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/70 backdrop-blur-sm p-3 sm:p-6 overflow-y-auto">
       <div className="bg-white rounded-2xl shadow-2xl border border-zinc-200 w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-        
+
         {/* Top Header */}
         <div className="px-6 py-4 border-b border-zinc-200 bg-zinc-50 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3">
@@ -377,7 +341,7 @@ export function SampleDetailModal({ sampleId, onClose, onRefreshParent }: Sample
               <Sparkles className="w-5 h-5" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-xs font-bold text-zinc-500 bg-zinc-200/80 px-2 py-0.5 rounded">
                   {data?.sampleNumber || `SMP-${sampleId.slice(-6).toUpperCase()}`}
                 </span>
@@ -431,7 +395,7 @@ export function SampleDetailModal({ sampleId, onClose, onRefreshParent }: Sample
               <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
             </button>
             <button
-              onClick={onClose}
+              aria-label="Close" onClick={onClose}
               className="p-2 text-zinc-400 hover:text-zinc-700 hover:bg-zinc-200/50 rounded-lg transition-colors"
             >
               <X className="w-5 h-5" />
@@ -497,7 +461,7 @@ export function SampleDetailModal({ sampleId, onClose, onRefreshParent }: Sample
               </button>
             )}
 
-            {data?.revisions?.length > 1 && (
+            {(data?.revisions?.length ?? 0) > 1 && (
               <button
                 onClick={() => setShowCompareModal(true)}
                 className="px-3 py-1 bg-zinc-800 hover:bg-zinc-700 rounded-lg font-bold transition-all flex items-center gap-1 border border-zinc-700"
@@ -515,7 +479,7 @@ export function SampleDetailModal({ sampleId, onClose, onRefreshParent }: Sample
               New Revision
             </button>
 
-            {data?.isProductionGate && (data?.status === "APPROVED" || data?.status === "APPROVED_WITH_COMMENTS") && !data?.isProductionReleased && (
+            {data?.canRelease && !data?.isHold && data?.isProductionGate && (data?.status === "APPROVED" || data?.status === "APPROVED_WITH_COMMENTS") && !data?.isProductionReleased && (
               <button
                 onClick={handleReleaseProduction}
                 disabled={savingAction === "releaseProd"}
@@ -526,32 +490,29 @@ export function SampleDetailModal({ sampleId, onClose, onRefreshParent }: Sample
               </button>
             )}
 
-            <button
+            {(!data?.isProductionGate || data?.canRelease) && <button
               onClick={() => setShowHoldModal(true)}
               className="px-2.5 py-1 bg-zinc-800 hover:bg-zinc-700 rounded-lg font-bold text-zinc-400 hover:text-zinc-200 transition-all border border-zinc-700"
             >
               {data?.isHold ? "Resume" : "Hold"}
-            </button>
+            </button>}
           </div>
         </div>
 
         {/* 8 Sub-Tabs Navigation */}
-        <div className="px-6 border-b border-zinc-200 bg-white flex items-center gap-1 overflow-x-auto shrink-0 scrollbar-none py-1">
-          {[
-            { id: "overview", label: "Overview & Specs", icon: Layers },
-            { id: "timeline", label: "Lifecycle Timeline", icon: CalendarCheck },
-            { id: "revisions", label: "Revision Tree", icon: History, count: data?.revisions?.length },
-            { id: "measurements", label: "POM Specs Matrix", icon: TrendingUp, count: pomList.length },
-            { id: "internal_review", label: "Internal QA Checklist", icon: ShieldCheck },
-            { id: "tasks", label: "Task Requests", icon: CheckSquare, count: (data?.requestsTasks as any[])?.length },
-            { id: "dispatch", label: "Courier & Tracking", icon: Truck },
-            { id: "comments", label: "Discussion Thread", icon: MessageSquare, count: (data?.commentsThread as any[])?.length },
-          ].map((tab) => {
+        <label className="block px-4 py-3 md:hidden">
+          <span className="sr-only">Sample section</span>
+          <select className="w-full rounded-lg border bg-white p-2.5 text-base" value={activeTab} onChange={e=>setActiveTab(e.target.value as TabKey)}>
+            {sectionTabs.map(tab=><option key={tab.id} value={tab.id}>{tab.label}{tab.count!=null?" ("+tab.count+")":""}</option>)}
+          </select>
+        </label>
+        <div className="hidden md:flex flex-wrap items-center gap-1 px-6 py-1 border-b border-zinc-200 bg-white shrink-0">
+          {sectionTabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
             return (
               <button
-                key={tab.id}
+                key={tab.id} aria-pressed={isActive}
                 onClick={() => setActiveTab(tab.id as TabKey)}
                 className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all shrink-0 ${
                   isActive ? "bg-zinc-950 text-white shadow-xs" : "text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100"
@@ -752,7 +713,7 @@ export function SampleDetailModal({ sampleId, onClose, onRefreshParent }: Sample
                   </div>
 
                   <div className="space-y-3">
-                    {data.revisions?.map((rev: any) => {
+                    {data.revisions?.map((rev ) => {
                       const isRevApproved = rev.status === "APPROVED" || rev.status === "APPROVED_WITH_COMMENTS";
                       const isRevRejected = rev.status === "REVISION_REQUIRED" || rev.status === "REJECTED";
 
@@ -866,7 +827,7 @@ export function SampleDetailModal({ sampleId, onClose, onRefreshParent }: Sample
                             </td>
                           </tr>
                         ) : (
-                          pomList.map((p: any, idx: number) => {
+                          pomList.map((p, idx: number) => {
                             const diff = Number((p.actualValue - p.requiredValue).toFixed(2));
                             const isPass = p.passFail === "PASS";
 
@@ -1007,12 +968,12 @@ export function SampleDetailModal({ sampleId, onClose, onRefreshParent }: Sample
                   </div>
 
                   <div className="space-y-2">
-                    {((data.requestsTasks as any[]) || []).length === 0 ? (
+                    {((data.requestsTasks) || []).length === 0 ? (
                       <div className="bg-white border border-zinc-200 rounded-xl p-8 text-center text-xs text-zinc-400">
                         No task requests logged.
                       </div>
                     ) : (
-                      (data.requestsTasks as any[]).map((task) => {
+                      (data.requestsTasks).map((task) => {
                         const isDone = task.status === "COMPLETED";
 
                         return (
@@ -1110,10 +1071,10 @@ export function SampleDetailModal({ sampleId, onClose, onRefreshParent }: Sample
                   </h3>
 
                   <div className="bg-white border border-zinc-200 rounded-xl p-4 shadow-xs space-y-3 max-h-72 overflow-y-auto">
-                    {((data.commentsThread as any[]) || []).length === 0 ? (
+                    {((data.commentsThread) || []).length === 0 ? (
                       <div className="text-center py-6 text-xs text-zinc-400">No comments yet. Post below.</div>
                     ) : (
-                      (data.commentsThread as any[]).map((c) => (
+                      (data.commentsThread).map((c) => (
                         <div
                           key={c.id}
                           className={`p-3 rounded-xl border text-xs space-y-1 ${
@@ -1174,7 +1135,7 @@ export function SampleDetailModal({ sampleId, onClose, onRefreshParent }: Sample
 
         {/* Modal Bottom Footer */}
         <div className="px-6 py-3 border-t border-zinc-200 bg-zinc-50 flex items-center justify-between shrink-0">
-          <span className="text-xs text-zinc-500 font-mono">Sample ID: {sampleId}</span>
+          <span className="text-xs text-zinc-500 font-mono">{data?.sampleNumber || "Sample details"}</span>
           <button
             onClick={onClose}
             className="px-5 py-2 rounded-xl text-xs font-bold bg-zinc-950 text-white hover:bg-zinc-800 transition-colors shadow-xs"
@@ -1186,7 +1147,7 @@ export function SampleDetailModal({ sampleId, onClose, onRefreshParent }: Sample
 
       {/* Internal Review Modal */}
       {showInternalReviewModal && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center bg-zinc-950/60 p-4">
+        <WorkspaceDialog title="Internal review" onClose={() => setShowInternalReviewModal(false)}>
           <div className="bg-white rounded-2xl p-6 max-w-lg w-full border border-zinc-200 shadow-2xl space-y-4 animate-in fade-in">
             <h3 className="text-sm font-bold text-zinc-950">Internal QA Pre-Dispatch Inspection</h3>
             <p className="text-xs text-zinc-500">Verify all garment parameters before sending to buyer.</p>
@@ -1203,7 +1164,7 @@ export function SampleDetailModal({ sampleId, onClose, onRefreshParent }: Sample
                 <label key={item.key} className="flex items-center gap-2 p-2 border border-zinc-200 rounded-lg hover:bg-zinc-50 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={(internalChecklist as any)[item.key]}
+                    checked={internalChecklist[item.key as keyof typeof internalChecklist] === true}
                     onChange={(e) =>
                       setInternalChecklist({ ...internalChecklist, [item.key]: e.target.checked })
                     }
@@ -1233,12 +1194,12 @@ export function SampleDetailModal({ sampleId, onClose, onRefreshParent }: Sample
               </button>
             </div>
           </div>
-        </div>
+        </WorkspaceDialog>
       )}
 
       {/* Dispatch Modal */}
       {showDispatchModal && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center bg-zinc-950/60 p-4">
+        <WorkspaceDialog title="Dispatch sample" onClose={() => setShowDispatchModal(false)}>
           <form onSubmit={handleDispatchSubmit} className="bg-white rounded-2xl p-6 max-w-md w-full border border-zinc-200 shadow-2xl space-y-4 animate-in fade-in">
             <h3 className="text-sm font-bold text-zinc-950">Dispatch Sample via Courier</h3>
             <div className="space-y-3 text-xs">
@@ -1295,12 +1256,12 @@ export function SampleDetailModal({ sampleId, onClose, onRefreshParent }: Sample
               </button>
             </div>
           </form>
-        </div>
+        </WorkspaceDialog>
       )}
 
       {/* Buyer Review Modal */}
       {showBuyerReviewModal && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center bg-zinc-950/60 p-4">
+        <WorkspaceDialog title="Buyer review" onClose={() => setShowBuyerReviewModal(false)}>
           <form onSubmit={handleBuyerReviewSubmit} className="bg-white rounded-2xl p-6 max-w-lg w-full border border-zinc-200 shadow-2xl space-y-4 animate-in fade-in">
             <h3 className="text-sm font-bold text-zinc-950">Buyer Sample Review Gate</h3>
             <div className="space-y-3 text-xs">
@@ -1316,7 +1277,7 @@ export function SampleDetailModal({ sampleId, onClose, onRefreshParent }: Sample
                     <button
                       type="button"
                       key={d.id}
-                      onClick={() => setReviewDecision(d.id as any)}
+                      onClick={() => setReviewDecision(d.id as typeof reviewDecision)}
                       className={`p-2.5 rounded-xl border text-xs font-bold transition-all ${
                         reviewDecision === d.id ? "bg-zinc-950 text-white border-zinc-950" : "bg-zinc-50 border-zinc-200 text-zinc-700"
                       }`}
@@ -1382,12 +1343,12 @@ export function SampleDetailModal({ sampleId, onClose, onRefreshParent }: Sample
               </button>
             </div>
           </form>
-        </div>
+        </WorkspaceDialog>
       )}
 
       {/* New Revision Modal */}
       {showNewRevisionModal && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center bg-zinc-950/60 p-4">
+        <WorkspaceDialog title="New revision" onClose={() => setShowNewRevisionModal(false)}>
           <form onSubmit={handleNewRevisionSubmit} className="bg-white rounded-2xl p-6 max-w-md w-full border border-zinc-200 shadow-2xl space-y-4 animate-in fade-in">
             <h3 className="text-sm font-bold text-zinc-950">Initiate New Revision V{(data?.currentRevision || 1) + 1}</h3>
             <div className="space-y-3 text-xs">
@@ -1436,12 +1397,12 @@ export function SampleDetailModal({ sampleId, onClose, onRefreshParent }: Sample
               </button>
             </div>
           </form>
-        </div>
+        </WorkspaceDialog>
       )}
 
       {/* Task Modal */}
       {showTaskModal && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center bg-zinc-950/60 p-4">
+        <WorkspaceDialog title="Add task" onClose={() => setShowTaskModal(false)}>
           <form onSubmit={handleAddTaskSubmit} className="bg-white rounded-2xl p-6 max-w-md w-full border border-zinc-200 shadow-2xl space-y-4 animate-in fade-in">
             <h3 className="text-sm font-bold text-zinc-950">Add Sample Task Request</h3>
             <div className="space-y-3 text-xs">
@@ -1493,12 +1454,12 @@ export function SampleDetailModal({ sampleId, onClose, onRefreshParent }: Sample
               </button>
             </div>
           </form>
-        </div>
+        </WorkspaceDialog>
       )}
 
       {/* Hold Modal */}
       {showHoldModal && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center bg-zinc-950/60 p-4">
+        <WorkspaceDialog title="Sample hold" onClose={() => setShowHoldModal(false)}>
           <div className="bg-white rounded-2xl p-6 max-w-md w-full border border-zinc-200 shadow-2xl space-y-4 animate-in fade-in">
             <h3 className="text-sm font-bold text-zinc-950">{data?.isHold ? "Resume Sample" : "Put Sample on Hold"}</h3>
             {!data?.isHold && (
@@ -1535,7 +1496,7 @@ export function SampleDetailModal({ sampleId, onClose, onRefreshParent }: Sample
               </button>
             </div>
           </div>
-        </div>
+        </WorkspaceDialog>
       )}
 
       {/* Compare Revisions Modal */}

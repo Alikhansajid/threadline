@@ -1,8 +1,26 @@
+import { redirect } from "next/navigation";
+import { staffAuthority, teamsAvailable, inquiryTeamsAvailable, ownershipAvailable } from "@/lib/team-store";
+import { getSubscriptionAccess } from "./subscription-gate";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { OrgRole } from "@prisma/client";
 
+// General office actions cannot serve a production account.
 export async function getOrgContext() {
+  const ctx = await getOfficeMembership();
+  const access = await getSubscriptionAccess(ctx.organization.id, ctx.subscription);
+  if (!access.canAccess) redirect("/dashboard/billing");
+  return ctx;
+}
+
+// Billing recovery and the surrounding layout must work after expiry.
+export async function getOfficeMembership() {
+  const ctx = await getStaffContext();
+  if (ctx.isProductionDepartment) redirect("/production");
+  return ctx;
+}
+
+export async function getStaffContext() {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Unauthorized");
   if (!session.user.organizationId) throw new Error("No organization");
@@ -17,14 +35,23 @@ export async function getOrgContext() {
         userId: session.user.id,
         organizationId: session.user.organizationId,
         deletedAt: null,
+        user: { deletedAt: null },
       },
     }),
   ]);
 
   if (!organization) throw new Error("Organization not found");
-  if (!membership) throw new Error("Membership not found");
+  if (!membership || membership.role === "BUYER") throw new Error("Membership not found");
 
+  const teamsEnabled = membership.role !== "PRODUCTION_DEPARTMENT" && await teamsAvailable();
+  const authority = teamsEnabled ? await staffAuthority(prisma, organization.id, session.user.id) : null;
+  if (teamsEnabled && (!authority || authority.role !== membership.role)) throw new Error("Membership changed");
+  const [inquiryTeams, ownershipEnabled] = teamsEnabled ? await Promise.all([inquiryTeamsAvailable(), ownershipAvailable()]) : [false, false];
   return {
+    teamsEnabled, inquiryTeams, ownershipEnabled,
+    title: authority?.title,
+    ledTeamIds: authority?.ledTeamIds ?? [],
+    teamIds: authority?.teamIds ?? [],
     userId: session.user.id,
     user: session.user,
     organization,

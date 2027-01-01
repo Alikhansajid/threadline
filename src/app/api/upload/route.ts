@@ -1,3 +1,6 @@
+import { createHash, randomUUID } from "node:crypto";
+import { log } from "@/lib/observability";
+import { allowRequest } from "@/lib/runtime-store";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { writeFile, mkdir } from "fs/promises";
@@ -10,7 +13,14 @@ export async function POST(req: Request) {
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    if (!await allowRequest("upload", session.user.id, 60)) {
+      return NextResponse.json({ error: "Please retry in a minute." }, { status: 429, headers: { "Retry-After": "60" } });
+    }
 
+    const key = req.headers.get("Idempotency-Key");
+    if (key !== null && !/^[a-zA-Z0-9_-]{8,128}$/.test(key)) {
+      return NextResponse.json({error:"Invalid upload key"}, {status:400});
+    }
     const formData = await req.formData();
     const file = formData.get("file") as File | null;
     const folder = (formData.get("folder") as string) || "documents";
@@ -24,7 +34,8 @@ export async function POST(req: Request) {
     const buffer = Buffer.from(bytes);
 
     const safeFilename = file.name.replace(/[^a-zA-Z0-9.-]/g, "_");
-    const uniqueName = `${Date.now()}-${safeFilename}`;
+    const uploadId = key ? createHash("sha256").update(JSON.stringify([session.user.id, safeFolder, key, file.type, file.name])).update(buffer).digest("hex") : randomUUID();
+    const uniqueName = uploadId + "-" + safeFilename;
     const objectKey = `${safeFolder}/${session.user.id}/${uniqueName}`;
     const fileType = file.type || "application/octet-stream";
 
@@ -58,12 +69,15 @@ export async function POST(req: Request) {
           fileSize: file.size,
           fileType,
         });
-      } catch (r2Error: any) {
-        console.error("Cloudflare R2 upload error, attempting local fallback:", r2Error);
+      } catch {
+        log("upload.storage_failed", "error");
       }
     }
 
     // ─── 2. Fallback to local storage if R2 is not configured / failed ───
+    if (process.env.NODE_ENV === "production" || process.env.THREADLINE_DISTRIBUTED === "1") {
+      return NextResponse.json({ error: "Shared file storage unavailable." }, { status: 503 });
+    }
     const relativeKey = `${safeFolder}/${uniqueName}`;
     const uploadsDir = path.join(process.cwd(), "public", "uploads", safeFolder);
     await mkdir(uploadsDir, { recursive: true });
@@ -82,8 +96,8 @@ export async function POST(req: Request) {
       fileSize: file.size,
       fileType,
     });
-  } catch (error: any) {
-    console.error("File upload error:", error);
-    return NextResponse.json({ error: error.message || "Failed to upload file" }, { status: 500 });
+  } catch {
+    log("upload.failed", "error");
+    return NextResponse.json({ error: "Failed to upload file" }, { status: 500 });
   }
 }

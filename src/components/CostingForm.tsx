@@ -68,7 +68,7 @@ export default function CostingForm({ organizationName }: CostingFormProps) {
     setFabrics(newFabrics.length > 0 ? newFabrics : [{ fabricType: "", weight: 0, unit: "kg", rate: 0 }]);
   };
 
-  const updateFabric = (index: number, key: string, value: any) => {
+  const updateFabric = (index: number, key: string, value: string | number) => {
     const newFabrics = [...fabrics];
     newFabrics[index] = { ...newFabrics[index], [key]: value };
     setFabrics(newFabrics);
@@ -84,7 +84,7 @@ export default function CostingForm({ organizationName }: CostingFormProps) {
     setTrims(newTrims.length > 0 ? newTrims : [{ item: "", qty: 1, unit: "pcs", rate: 0 }]);
   };
 
-  const updateTrim = (index: number, key: string, value: any) => {
+  const updateTrim = (index: number, key: string, value: string | number) => {
     const newTrims = [...trims];
     newTrims[index] = { ...newTrims[index], [key]: value };
     setTrims(newTrims);
@@ -127,27 +127,19 @@ export default function CostingForm({ organizationName }: CostingFormProps) {
     setSubmitting(true);
     try {
       const res = await saveCostingSheet({
-        styleName,
-        description,
-        quantity,
-        targetPrice: targetPrice || undefined,
-        components: {
-          fabrics,
-          trims,
-          processing: { cutting, stitching, printing, washing, finishing },
-          overhead: { packing, freight, bankChargesPercent, agentCommissionPercent },
-        },
-        totalCostPerUnit,
-        suggestedPrice,
-        marginPercent,
-        profitPerUnit,
+        customerName: organizationName,
+        styleCode: styleName,
+        styleDescription: description || styleName,
+        fabricType: fabrics.map(row=>row.fabricType).filter(Boolean).join(", "),
+        quantity, totalCost: totalCostPerUnit, salePriceUSD: suggestedPrice,
+        accessories: trims.map(row=>({item: row.item, price: row.qty * row.rate})),
       });
-
+      if (!res.success) toast.error(res.error || "Costing sheet could not be saved.");
       if (res.success) {
         setSavedSheetId(res.costingSheetId || null);
         toast.success("Costing sheet saved successfully!");
       }
-    } catch (e: any) {
+    } catch (e) {
       toast.error("Error saving costing sheet: " + (e as Error).message);
     } finally {
       setSubmitting(false);
@@ -226,8 +218,7 @@ export default function CostingForm({ organizationName }: CostingFormProps) {
                 fileName={`costing-${styleName.toLowerCase().replace(/\s+/g, "-")}.pdf`}
                 className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold shadow-sm transition-all text-sm"
               >
-                {/* @ts-ignore */}
-                {({ loading }) => (
+                {({ loading }: { loading: boolean }) => (
                   <>
                     <Download className="h-4 w-4" />
                     <span>{loading ? "Generating..." : "Export to PDF"}</span>

@@ -1,20 +1,35 @@
 "use server";
 
+import { inquiryScope, recordOwner } from "@/lib/order-scope";
+import { commercialScope } from "@/lib/commercial-scope";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { logActivity } from "@/lib/activity";
 import { getOrgContext } from "@/lib/auth-helpers";
 
-export async function saveCostingSheet(data: any, existingId?: string) {
-  const { userId, organization } = await getOrgContext();
+export async function saveCostingSheet(data: Omit<import("@prisma/client").Prisma.CostingSheetUncheckedCreateInput, "organizationId" | "sheetNumber">, existingId?: string) {
+  const context = await getOrgContext();
+  const { userId, organization } = context;
+  const { costing } = await commercialScope(context);
 
   try {
+    const protectedFields = new Set(["organizationId", "id", "createdAt", "updatedAt", "invoiceId", "linkedOrderId", "status", "sheetNumber"]);
+    if (!data || typeof data !== "object" || Object.keys(data).some(key =>
+      protectedFields.has(key) || !Object.hasOwn(Prisma.CostingSheetScalarFieldEnum, key))) {
+      return { success: false, error: "Invalid costing fields." };
+    }
+    if (typeof data.conversionRate !== "number" || !Number.isFinite(data.conversionRate) || data.conversionRate <= 0) return {success:false,error:"Enter a positive conversion rate."};
+    if (data.inquiryId !== undefined && (typeof data.inquiryId !== "string" || !await prisma.inquiry.findFirst({
+      where: { id: data.inquiryId, ...inquiryScope(context) },
+      select: { id: true },
+    }))) return { success: false, error: "Inquiry unavailable." };
     let costingSheetId = existingId;
-    let finalSheetNumber = data.sheetNumber || '';
+    let finalSheetNumber = '';
 
     if (existingId) {
       await prisma.costingSheet.update({
-        where: { id: existingId, organizationId: organization.id },
+        where: { id: existingId, ...costing, ...(data.inquiryId ? { inquiryId: data.inquiryId } : {}) },
         data: {
           ...data
         },
@@ -35,6 +50,7 @@ export async function saveCostingSheet(data: any, existingId?: string) {
       const newSheet = await prisma.costingSheet.create({
         data: {
           ...data,
+          ...recordOwner(context, !data.inquiryId),
           sheetNumber: finalSheetNumber,
           organizationId: organization.id,
         },
@@ -58,11 +74,13 @@ export async function saveCostingSheet(data: any, existingId?: string) {
 }
 
 export async function convertCostingToInvoice(costingSheetId: string, useDDP: boolean) {
-  const { userId, organization } = await getOrgContext();
+  const context = await getOrgContext();
+  const { userId, organization } = context;
+  const { costing } = await commercialScope(context);
 
   try {
     const costingSheet = await prisma.costingSheet.findUnique({
-      where: { id: costingSheetId, organizationId: organization.id },
+      where: { id: costingSheetId, ...costing },
     });
 
     if (!costingSheet) {
@@ -112,27 +130,32 @@ export async function convertCostingToInvoice(costingSheetId: string, useDDP: bo
       }
     };
 
-    const newInvoice = await prisma.invoiceRecord.create({
-      data: {
-        organizationId: organization.id,
-        invoiceNumber,
-        buyerName: costingSheet.customerName || "Customer",
-        currency: "USD",
-        lineItems: payload as any,
-        subtotal: total,
-        total: total,
-        notes: `FOB: $${costingSheet.fobPriceUSD?.toFixed(2)} | LDP: $${costingSheet.ldpPriceUSD?.toFixed(2)} | DDP: $${costingSheet.ddpPriceUSD?.toFixed(2)}`,
-        status: "DRAFT",
-      },
-    });
+    const newInvoice = await prisma.$transaction(async tx => {
+      const invoice = await tx.invoiceRecord.create({
+        data: {
+          organizationId: organization.id,
+          invoiceNumber,
+          ...recordOwner(context, !costingSheet.linkedOrderId),
+          orderId: costingSheet.linkedOrderId,
+          buyerName: costingSheet.customerName || "Customer",
+          currency: "USD",
+          lineItems: payload,
+          subtotal: total,
+          total: total,
+          notes: `FOB: $${costingSheet.fobPriceUSD?.toFixed(2)} | LDP: $${costingSheet.ldpPriceUSD?.toFixed(2)} | DDP: $${costingSheet.ddpPriceUSD?.toFixed(2)}`,
+          status: "DRAFT",
+        },
+      });
 
-    await prisma.costingSheet.update({
-      where: { id: costingSheetId },
-      data: {
-        status: "CONVERTED",
-        invoiceId: newInvoice.id,
-      },
-    });
+      await tx.costingSheet.update({
+        where: { id: costingSheetId, ...costing, invoiceId: null, updatedAt: costingSheet.updatedAt },
+        data: {
+          status: "CONVERTED",
+          invoiceId: invoice.id,
+        },
+      });
+      return invoice;
+    }, { isolationLevel: "Serializable" });
 
     revalidatePath("/dashboard/costing");
     revalidatePath("/dashboard/invoices");

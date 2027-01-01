@@ -3,11 +3,16 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
+import { initializeConvertedOrder } from "@/lib/converted-order";
+import { recipientScope, inquiryScope } from "@/lib/order-scope";
+import { inquiryTeamsAvailable } from "@/lib/team-store";
+import { approvesPrices, canAllocate, managesOffice, supervises } from "@/lib/team-access";
 import { prisma } from "@/lib/prisma";
+import { commercialScope } from "@/lib/commercial-scope";
 import { getOrgContext } from "@/lib/auth-helpers";
 import { Incoterm, OrgRole } from "@prisma/client";
 
-export type ActionResponse<T = any> = {
+export type ActionResponse<T = unknown> = {
   success?: boolean;
   data?: T;
   error?: string;
@@ -91,7 +96,7 @@ export async function lookupFactoryByOwnerEmail(ownerEmail: string): Promise<
         ownerEmail: user.email,
       },
     };
-  } catch (err: any) {
+  } catch (err) {
     console.error("lookupFactoryByOwnerEmail error:", err);
     return { error: "Failed to search for factory. Please try again." };
   }
@@ -131,8 +136,8 @@ export async function createOrUpdateDraftInquiry(payload: {
   incoterm?: Incoterm;
   paymentTerms?: string;
   notes?: string;
-  technicalSpecs?: any;
-  commercialRequirements?: any;
+  technicalSpecs?: import("@prisma/client").Prisma.InputJsonValue;
+  commercialRequirements?: import("@prisma/client").Prisma.InputJsonValue;
   styles?: Array<{
     id?: string;
     buyerStyleCode: string;
@@ -148,12 +153,12 @@ export async function createOrUpdateDraftInquiry(payload: {
     quantity: number;
     targetPrice?: number;
     requestedMoq?: number;
-    sizeBreakdown?: any;
-    colorBreakdown?: any;
+    sizeBreakdown?: import("@prisma/client").Prisma.InputJsonValue;
+    colorBreakdown?: import("@prisma/client").Prisma.InputJsonValue;
     packagingRequirements?: string;
     labelRequirements?: string;
     specialInstructions?: string;
-    technicalSpecs?: any;
+    technicalSpecs?: import("@prisma/client").Prisma.InputJsonValue;
   }>;
   attachments?: Array<{
     fileName: string;
@@ -222,7 +227,7 @@ export async function createOrUpdateDraftInquiry(payload: {
 
       await prisma.$transaction(async (tx) => {
         await tx.inquiry.update({
-          where: { id: payload.id },
+          where: { id: payload.id, buyerUserId: session.user.id, updatedAt: existing.updatedAt, status: existing.status },
           data: {
             title: payload.title,
             referenceNumber: payload.referenceNumber,
@@ -245,7 +250,7 @@ export async function createOrUpdateDraftInquiry(payload: {
 
         // Synchronize Recipients
         const existingRecipientOrgIds = new Set(existing.recipients.map((r) => r.supplierOrgId));
-        
+
         // Add newly selected recipients
         for (const orgId of recipientIds) {
           if (!existingRecipientOrgIds.has(orgId)) {
@@ -443,9 +448,9 @@ export async function createOrUpdateDraftInquiry(payload: {
         data: { id: created.id, inquiryNumber: created.inquiryNumber, status: created.status },
       };
     }
-  } catch (err: any) {
+  } catch (err) {
     console.error("createOrUpdateDraftInquiry error:", err);
-    return { error: err.message || "Failed to save draft inquiry." };
+    return { error: "Failed to save draft inquiry." };
   }
 }
 
@@ -470,6 +475,12 @@ export async function submitInquiry(inquiryId: string): Promise<ActionResponse<{
     if (inquiry.buyerUserId !== session.user.id) {
       return { error: "You can only submit your own inquiries." };
     }
+    const profile = await prisma.buyerProfile.findUnique({
+      where: { userId: session.user.id }, select: { id: true, companyName: true },
+    });
+    if (!profile) {
+      return { error: "Complete your buyer profile before submitting an inquiry." };
+    }
     if (inquiry.status !== "DRAFT" && inquiry.status !== "BUYER_CHANGE_REQUESTED") {
       return { error: `Inquiry is already in ${inquiry.status} status.` };
     }
@@ -482,11 +493,13 @@ export async function submitInquiry(inquiryId: string): Promise<ActionResponse<{
       return { error: "Please select at least one factory recipient before submitting." };
     }
 
+    const buyerName = profile.companyName?.trim() || inquiry.buyerName;
     const updated = await prisma.$transaction(async (tx) => {
       const inq = await tx.inquiry.update({
-        where: { id: inquiryId },
+        where: { id: inquiryId, buyerUserId: session.user.id, status: inquiry.status, updatedAt: inquiry.updatedAt },
         data: {
           status: "SUBMITTED",
+          buyerName, buyerProfileId: profile.id,
           submittedAt: new Date(),
         },
       });
@@ -505,7 +518,7 @@ export async function submitInquiry(inquiryId: string): Promise<ActionResponse<{
           inquiryId,
           action: "INQUIRY_SUBMITTED",
           actorUserId: session.user.id,
-          actorName: inquiry.buyerName,
+          actorName: buyerName,
           actorRole: "BUYER",
           details: {
             totalQuantity: inquiry.targetTotalQty,
@@ -524,7 +537,7 @@ export async function submitInquiry(inquiryId: string): Promise<ActionResponse<{
             channel: "IN_APP",
             recipient: recipient.supplierOrg.name,
             eventType: "NEW_INQUIRY_RECEIVED",
-            subject: `New Sourcing RFQ #${inquiry.inquiryNumber} from ${inquiry.buyerName}`,
+            subject: `New Sourcing RFQ #${inquiry.inquiryNumber} from ${buyerName}`,
             success: true,
           },
         });
@@ -541,25 +554,40 @@ export async function submitInquiry(inquiryId: string): Promise<ActionResponse<{
       success: true,
       data: { inquiryNumber: updated.inquiryNumber, recipientCount: inquiry.recipients.length },
     };
-  } catch (err: any) {
+  } catch (err) {
     console.error("submitInquiry error:", err);
-    return { error: err.message || "Failed to submit inquiry." };
+    return { error: "Failed to submit inquiry." };
   }
 }
 
-export async function getBuyerInquiries(): Promise<ActionResponse<any[]>> {
+export async function getBuyerInquiries(params?: import("@/lib/paging").ListParams) {
   const session = await auth();
   if (!session?.user?.id) return { error: "Unauthorized" };
 
   try {
     const email = session.user.email?.toLowerCase();
-    const inquiries = await prisma.inquiry.findMany({
-      where: {
-        OR: [
-          { buyerUserId: session.user.id },
-          ...(email ? [{ buyerEmail: email }] : []),
-        ],
-      },
+    const {pageNumber,textParam,containsText,windowFor}=await import("@/lib/paging");
+    const base={ OR: [{buyerUserId:session.user.id},...(email?[{buyerUserId:null,buyerEmail:email}]:[])] };
+    type Where=import("@prisma/client").Prisma.InquiryWhereInput;
+    const replied={status:{in:["SUBMITTED","ACCEPTED","CHANGES_REQUESTED"]}};
+    const groups:Record<string,Where>={
+      DRAFTS:{status:"DRAFT"},
+      AWAITING_QUOTES:{status:{notIn:["DRAFT","ACCEPTED","CLOSED"]},recipients:{none:replied}},
+      QUOTES_RECEIVED:{status:{notIn:["ACCEPTED","CLOSED"]},recipients:{some:replied}},
+      ACCEPTED:{status:{in:["ACCEPTED","CLOSED"]}},
+    };
+    const q=textParam(params?.q);
+    const match=containsText(q);
+    const tab=textParam(params?.tab);
+    const where:Where={AND:[base,Object.hasOwn(groups,tab)?groups[tab]:{},q?{OR:[
+      {inquiryNumber:match},{title:match},{productCategory:match},{recipients:{some:{supplierOrg:{name:match}}}}
+    ]}:{}]};
+    const count=(filter:Where)=>prisma.inquiry.count({where:{AND:[base,filter]}});
+    const [total,drafts,awaitingQuotes,quotesReceived,accepted,matches]=await Promise.all([
+      count({}),count(groups.DRAFTS),count(groups.AWAITING_QUOTES),count(groups.QUOTES_RECEIVED),count(groups.ACCEPTED),count(where)
+    ]);
+    const inquiries=await prisma.inquiry.findMany({
+      where,...windowFor(pageNumber(params?.page)),
       include: {
         recipients: {
           include: {
@@ -567,6 +595,7 @@ export async function getBuyerInquiries(): Promise<ActionResponse<any[]>> {
               select: { id: true, name: true, location: true, productType: true },
             },
             responses: {
+              where: { approvedAt: { not: null }, status: { in: ["SUBMITTED","ACCEPTED","CHANGES_REQUESTED"] } },
               orderBy: { version: "desc" },
               take: 1,
             },
@@ -577,33 +606,38 @@ export async function getBuyerInquiries(): Promise<ActionResponse<any[]>> {
           select: { id: true, fileName: true, fileType: true, fileSize: true },
         },
       },
-      orderBy: { createdAt: "desc" },
+      orderBy:[{createdAt:"desc"},{id:"desc"}],
     });
 
     const sanitized = inquiries.map((inq) => {
       const recs = inq.recipients || [];
       const respondedCount = recs.filter(
-        (r: any) => r.status === "SUBMITTED" || r.status === "ACCEPTED" || r.status === "CHANGES_REQUESTED"
+        (r) => r.status === "SUBMITTED" || r.status === "ACCEPTED" || r.status === "CHANGES_REQUESTED"
       ).length;
-      const declinedCount = recs.filter((r: any) => r.status === "DECLINED").length;
+      const declinedCount = recs.filter((r) => r.status === "DECLINED").length;
 
       return {
         ...inq,
-        recipients: recs,
+        recipients: recs.map(r => ({
+          id: r.id, supplierOrgId: r.supplierOrgId, supplierOrg: r.supplierOrg, status: r.status,
+          submittedAt: r.submittedAt, responses: r.responses.map(v => ({
+            id: v.id, status: v.status, version: v.version, quotedPrice: v.quotedPrice, currency: v.currency,
+          })),
+        })),
         respondedCount,
         declinedCount,
         totalRecipientsCount: recs.length,
       };
     });
 
-    return { success: true, data: sanitized };
-  } catch (err: any) {
+    return { success: true, data: sanitized,metrics:{total,drafts,awaitingQuotes,quotesReceived,accepted},matches };
+  } catch (err) {
     console.error("getBuyerInquiries error:", err);
-    return { error: err.message || "Failed to load inquiries." };
+    return { error: "Failed to load inquiries." };
   }
 }
 
-export async function getBuyerInquiryById(inquiryId: string): Promise<ActionResponse<any>> {
+export async function getBuyerInquiryById(inquiryId: string) {
   const session = await auth();
   if (!session?.user?.id) return { error: "Unauthorized" };
 
@@ -617,6 +651,7 @@ export async function getBuyerInquiryById(inquiryId: string): Promise<ActionResp
           orderBy: { createdAt: "asc" },
         },
         activityEvents: {
+          where: { action: { in: ["RESPONSE_SUBMITTED_TO_BUYER","CONVERTED_TO_ORDER","BUYER_ACCEPTED","CHANGES_REQUESTED"] } },
           orderBy: { createdAt: "desc" },
         },
         recipients: {
@@ -633,6 +668,7 @@ export async function getBuyerInquiryById(inquiryId: string): Promise<ActionResp
               select: { firstName: true, lastName: true, email: true },
             },
             responses: {
+              where: { approvedAt: { not: null }, status: { in: ["SUBMITTED","ACCEPTED","CHANGES_REQUESTED"] } },
               orderBy: { version: "desc" },
             },
           },
@@ -645,7 +681,7 @@ export async function getBuyerInquiryById(inquiryId: string): Promise<ActionResp
     const email = session.user.email?.toLowerCase();
     const isBuyer =
       inquiry.buyerUserId === session.user.id ||
-      (email && inquiry.buyerEmail.toLowerCase() === email);
+      (!inquiry.buyerUserId && email && inquiry.buyerEmail.toLowerCase() === email);
 
     if (!isBuyer) {
       return { error: "Unauthorized. You can only view your own inquiries." };
@@ -738,9 +774,9 @@ export async function getBuyerInquiryById(inquiryId: string): Promise<ActionResp
         isBuyerPerspective: true,
       },
     };
-  } catch (err: any) {
+  } catch (err) {
     console.error("getBuyerInquiryById error:", err);
-    return { error: err.message || "Failed to load inquiry details." };
+    return { error: "Failed to load inquiry details." };
   }
 }
 
@@ -770,14 +806,14 @@ export async function buyerRequestSupplierChanges(payload: {
     }
 
     const latestResponse = recipient.responses[0];
-    if (!latestResponse) {
+    if (recipient.status !== "SUBMITTED" || !latestResponse?.approvedAt || latestResponse.status !== "SUBMITTED") {
       return { error: "Cannot request changes before the supplier has submitted a response." };
     }
 
     await prisma.$transaction(async (tx) => {
       // 1. Update recipient status to CHANGES_REQUESTED
       await tx.inquiryRecipient.update({
-        where: { id: payload.recipientId },
+        where: { id: payload.recipientId, status: "SUBMITTED", updatedAt: recipient.updatedAt, inquiry: { convertedOrderId: null, status: { notIn: ["ACCEPTED","CLOSED"] } } },
         data: {
           status: "CHANGES_REQUESTED",
         },
@@ -785,7 +821,7 @@ export async function buyerRequestSupplierChanges(payload: {
 
       // 2. Update response record with change notes
       await tx.inquirySupplierResponse.update({
-        where: { id: latestResponse.id },
+        where: { id: latestResponse.id, status: "SUBMITTED", updatedAt: latestResponse.updatedAt },
         data: {
           status: "CHANGES_REQUESTED",
           changeRequestNotes: payload.notes,
@@ -835,9 +871,9 @@ export async function buyerRequestSupplierChanges(payload: {
     revalidatePath(`/dashboard/inquiries/${recipient.inquiryId}`);
 
     return { success: true, data: true };
-  } catch (err: any) {
+  } catch (err) {
     console.error("buyerRequestSupplierChanges error:", err);
-    return { error: err.message || "Failed to submit revision request." };
+    return { error: "Failed to submit revision request." };
   }
 }
 
@@ -854,7 +890,7 @@ export async function buyerAcceptSupplierResponse(payload: {
       include: {
         inquiry: true,
         supplierOrg: true,
-        responses: { where: { id: payload.responseId } },
+        responses: { orderBy: { version: "desc" }, take: 1 },
       },
     });
 
@@ -864,14 +900,14 @@ export async function buyerAcceptSupplierResponse(payload: {
     }
 
     const targetResponse = recipient.responses[0];
-    if (!targetResponse) {
+    if (recipient.status !== "SUBMITTED" || !targetResponse?.approvedAt || targetResponse.status !== "SUBMITTED" || targetResponse.id !== payload.responseId) {
       return { error: "Quotation response not found." };
     }
 
     await prisma.$transaction(async (tx) => {
       // 1. Mark accepted recipient
       await tx.inquiryRecipient.update({
-        where: { id: payload.recipientId },
+        where: { id: payload.recipientId, status: "SUBMITTED", updatedAt: recipient.updatedAt, inquiry: { convertedOrderId: null, status: { notIn: ["ACCEPTED","CLOSED"] } } },
         data: {
           status: "ACCEPTED",
         },
@@ -879,7 +915,7 @@ export async function buyerAcceptSupplierResponse(payload: {
 
       // 2. Mark response accepted
       await tx.inquirySupplierResponse.update({
-        where: { id: payload.responseId },
+        where: { id: payload.responseId, recipientId: recipient.id, status: "SUBMITTED", updatedAt: targetResponse.updatedAt },
         data: {
           status: "ACCEPTED",
         },
@@ -887,7 +923,7 @@ export async function buyerAcceptSupplierResponse(payload: {
 
       // 3. Mark master inquiry ACCEPTED
       await tx.inquiry.update({
-        where: { id: recipient.inquiryId },
+        where: { id: recipient.inquiryId, convertedOrderId: null, status: { notIn: ["ACCEPTED","CLOSED"] } },
         data: {
           status: "ACCEPTED",
           buyerRespondedAt: new Date(),
@@ -929,9 +965,9 @@ export async function buyerAcceptSupplierResponse(payload: {
     revalidatePath(`/dashboard/inquiries/${recipient.inquiryId}`);
 
     return { success: true, data: true };
-  } catch (err: any) {
+  } catch (err) {
     console.error("buyerAcceptSupplierResponse error:", err);
-    return { error: err.message || "Failed to accept quotation." };
+    return { error: "Failed to accept quotation." };
   }
 }
 
@@ -939,33 +975,44 @@ export async function buyerAcceptSupplierResponse(payload: {
 // 2. SUPPLIER / FACTORY ACTIONS & WORKSPACE
 // -------------------------------------------------------------
 
-export async function getFactoryInquiries(params?: {
-  status?: string;
-  assignedUserId?: string;
-  search?: string;
-}): Promise<ActionResponse<any[]>> {
-  const { organization } = await getOrgContext();
-
+export async function getFactoryInquiries(params:import("@/lib/paging").ListParams={}) {
+  const context=await getOrgContext();
+  const {organization}=context;
   try {
-    // 1. Fetch recipient records for this factory
-    const recipientWhere: any = {
-      supplierOrgId: organization.id,
-      inquiry: {
-        status: { not: "DRAFT" },
-      },
+    const {pageNumber,textParam,containsText,windowFor}=await import("@/lib/paging");
+    const q=textParam(params.q ?? params.search);
+    const tab=textParam(params.tab ?? params.status);
+    const assignee=textParam(params.assignedUserId);
+    const assigned=assignee && assignee!=="ALL" ? {assignedUserId:assignee==="UNASSIGNED"?null:assignee}:{};
+    const match=containsText(q);
+    const search=q?{OR:[{inquiryNumber:match},{buyerName:match},{title:match},{productCategory:match},{garmentCategory:match}]}:{};
+    const groups:Record<string,string[]>={
+      IN_PROGRESS:["ASSIGNED","IN_PROGRESS","UNDER_REVIEW","PENDING","VIEWED"],
+      SENT:["SUBMITTED","SENT_TO_BUYER","APPROVED"],CHANGES:["CHANGES_REQUESTED","BUYER_CHANGE_REQUESTED"],
     };
-
-    if (params?.status && params.status !== "ALL") {
-      recipientWhere.status = params.status;
-    }
-
-    if (params?.assignedUserId && params.assignedUserId !== "ALL") {
-      recipientWhere.assignedUserId =
-        params.assignedUserId === "UNASSIGNED" ? null : params.assignedUserId;
-    }
-
-    const recipients = await prisma.inquiryRecipient.findMany({
-      where: recipientWhere,
+    const statuses=Object.hasOwn(groups,tab)?groups[tab]:tab && tab!=="ALL" && tab!=="UNASSIGNED"?[tab]:[];
+    const legacyStatuses=statuses.filter(x=>["SUBMITTED","UNDER_REVIEW","ASSIGNED","IN_PROGRESS","AWAITING_APPROVAL","CHANGES_REQUESTED","APPROVED","SENT_TO_BUYER","BUYER_CHANGE_REQUESTED","ACCEPTED","REJECTED","CLOSED","CANCELLED","OPEN","QUOTED","DECLINED","EXPIRED"].includes(x)) as import("@prisma/client").InquiryStatus[];
+    const recipientBase={...recipientScope(context),inquiry:{status:{not:"DRAFT" as const}}};
+    const legacyBase={organizationId:organization.id,status:{not:"DRAFT" as const},recipients:{none:{}},...inquiryScope(context)};
+    const unassigned=tab==="UNASSIGNED"?{assignedUserId:null}:{};
+    const recipientWhere={AND:[recipientBase,assigned,unassigned,{inquiry:search},statuses.length?{status:{in:statuses}}:{}]};
+    const legacyWhere={AND:[legacyBase,assigned,unassigned,search,statuses.length?{status:{in:legacyStatuses}}:{}]};
+    const [modern,old,modernGroups,oldGroups,unassignedModern,unassignedOld]=await Promise.all([
+      prisma.inquiryRecipient.count({where:recipientWhere}),prisma.inquiry.count({where:legacyWhere}),
+      prisma.inquiryRecipient.groupBy({by:["status"],where:recipientBase,_count:true}),
+      prisma.inquiry.groupBy({by:["status"],where:legacyBase,_count:true}),
+      prisma.inquiryRecipient.count({where:{AND:[recipientBase,{assignedUserId:null,status:{not:"CLOSED"}}]}}),
+      prisma.inquiry.count({where:{AND:[legacyBase,{assignedUserId:null,status:{not:"CLOSED"}}]}}),
+    ]);
+    const counts=[...modernGroups,...oldGroups];
+    const number=(values?:string[])=>counts.reduce((sum,row)=>sum+(!values||values.includes(row.status)?row._count:0),0);
+    const metrics={total:number(),unassigned:unassignedModern+unassignedOld,inProgress:number(groups.IN_PROGRESS),
+      awaitingApproval:number(["AWAITING_APPROVAL"]),changesRequested:number(groups.CHANGES),sentToBuyer:number(groups.SENT),
+      accepted:number(["ACCEPTED"]),declined:number(["DECLINED"])};
+    const {skip,take}=windowFor(pageNumber(params.page));
+    const modernSize=Math.max(0,Math.min(take,modern-skip));
+    const recipients = modernSize===0 ? [] : await prisma.inquiryRecipient.findMany({
+      where:recipientWhere,skip,take:modernSize,
       include: {
         inquiry: {
           include: {
@@ -980,24 +1027,19 @@ export async function getFactoryInquiries(params?: {
           take: 1,
         },
       },
-      orderBy: { createdAt: "desc" },
+      orderBy:[{createdAt:"desc"},{id:"desc"}],
     });
 
     // Also include legacy inquiries where organizationId matches and has no recipient row
-    const legacyInquiries = await prisma.inquiry.findMany({
-      where: {
-        organizationId: organization.id,
-        status: { not: "DRAFT" },
-        recipients: { none: {} },
-        ...(params?.status && params.status !== "ALL" ? { status: params.status as any } : {}),
-      },
+    const legacyInquiries = modernSize===take ? [] : await prisma.inquiry.findMany({
+      where:legacyWhere,skip:Math.max(0,skip-modern),take:take-modernSize,
       include: {
         styles: true,
         assignedUser: {
           select: { id: true, firstName: true, lastName: true, email: true },
         },
       },
-      orderBy: { createdAt: "desc" },
+      orderBy:[{createdAt:"desc"},{id:"desc"}],
     });
 
     const formattedRecipients = recipients.map((r) => ({
@@ -1044,34 +1086,23 @@ export async function getFactoryInquiries(params?: {
       declineReason: null,
     }));
 
-    let allItems = [...formattedRecipients, ...formattedLegacy];
-
-    if (params?.search) {
-      const q = params.search.toLowerCase();
-      allItems = allItems.filter(
-        (item) =>
-          item.inquiryNumber.toLowerCase().includes(q) ||
-          (item.title && item.title.toLowerCase().includes(q)) ||
-          item.buyerName.toLowerCase().includes(q)
-      );
-    }
-
-    return { success: true, data: allItems };
-  } catch (err: any) {
+    return {success:true,data:[...formattedRecipients,...formattedLegacy],metrics,matches:modern+old};
+  } catch (err) {
     console.error("getFactoryInquiries error:", err);
-    return { error: err.message || "Failed to load factory inquiries." };
+    return { error: "Failed to load factory inquiries." };
   }
 }
 
-export async function getFactoryInquiryWorkspace(inquiryId: string): Promise<ActionResponse<any>> {
-  const { organization, role, user } = await getOrgContext();
+export async function getFactoryInquiryWorkspace(inquiryId: string) {
+  const context = await getOrgContext();
+  const { organization, role, user } = context;
 
   try {
     // 1. Find recipient record for this factory
     let recipient = await prisma.inquiryRecipient.findFirst({
       where: {
-        inquiryId,
-        supplierOrgId: organization.id,
+        inquiryId, inquiry: { status: { not: "DRAFT" } },
+        ...recipientScope(context),
       },
       include: {
         inquiry: {
@@ -1095,7 +1126,7 @@ export async function getFactoryInquiryWorkspace(inquiryId: string): Promise<Act
     // Fallback: If legacy inquiry linked by organizationId directly, ensure recipient exists
     if (!recipient) {
       const directInquiry = await prisma.inquiry.findUnique({
-        where: { id: inquiryId },
+        where: { id: inquiryId, status: { not: "DRAFT" }, organizationId: organization.id, recipients: { none: {} }, ...inquiryScope(context) },
         include: {
           styles: true,
           attachments: true,
@@ -1138,7 +1169,7 @@ export async function getFactoryInquiryWorkspace(inquiryId: string): Promise<Act
     // Mark as viewed if first view
     if (!recipient.viewedAt) {
       await prisma.inquiryRecipient.update({
-        where: { id: recipient.id },
+        where: { id: recipient.id, ...recipientScope(context), updatedAt: recipient.updatedAt },
         data: {
           viewedAt: new Date(),
           status: recipient.status === "PENDING" ? "VIEWED" : recipient.status,
@@ -1146,6 +1177,9 @@ export async function getFactoryInquiryWorkspace(inquiryId: string): Promise<Act
       });
     }
 
+    const desk = context.inquiryTeams ? await prisma.inquiryDesk.findFirst({
+      where: { inquiryId, organizationId: organization.id },
+    }) : null;
     // Get supplier activity events
     const activityEvents = await prisma.inquiryActivityEvent.findMany({
       where: {
@@ -1156,8 +1190,9 @@ export async function getFactoryInquiryWorkspace(inquiryId: string): Promise<Act
     });
 
     // Fetch existing costing sheets and quotations belonging to this factory organization
+    const commercial = await commercialScope(context);
     const costingSheets = await prisma.costingSheet.findMany({
-      where: { organizationId: organization.id },
+      where: commercial.costing,
       select: {
         id: true,
         sheetNumber: true,
@@ -1174,7 +1209,7 @@ export async function getFactoryInquiryWorkspace(inquiryId: string): Promise<Act
     });
 
     const quotations = await prisma.quotation.findMany({
-      where: { organizationId: organization.id },
+      where: commercial.quotation,
       include: {
         revisions: {
           include: { slabs: true },
@@ -1189,9 +1224,15 @@ export async function getFactoryInquiryWorkspace(inquiryId: string): Promise<Act
       success: true,
       data: {
         recipientId: recipient.id,
+        teamId: desk?.teamId ?? "",
+        canAssign: supervises(context, desk?.teamId),
         inquiry: recipient.inquiry,
         recipient: {
           id: recipient.id,
+          canReopen: managesOffice(context) && recipient.status === "ACCEPTED" && recipient.responses.length === 0 &&
+            !!await prisma.inquiryRecipient.findFirst({
+              where: legacyRecipient(organization.id, recipient.id), select: { id: true },
+            }),
           status: recipient.status,
           assignedUser: recipient.assignedUser,
           assignedUserId: recipient.assignedUserId,
@@ -1207,27 +1248,31 @@ export async function getFactoryInquiryWorkspace(inquiryId: string): Promise<Act
         costingSheets,
         quotations,
         userRole: role,
-        currentUser: { id: user.id, name: `${user.firstName || ""} ${user.lastName || ""}`.trim() || user.email, role },
+        currentUser: { canApprove: approvesPrices(context), id: user.id, name: `${user.firstName || ""} ${user.lastName || ""}`.trim() || user.email, role },
       },
     };
-  } catch (err: any) {
+  } catch (err) {
     console.error("getFactoryInquiryWorkspace error:", err);
-    return { error: err.message || "Failed to load supplier workspace." };
+    return { error: "Failed to load supplier workspace." };
   }
 }
 
 export async function assignInquiryRecipient(payload: {
   recipientId: string;
   assignedUserId: string;
+  teamId: string;
+  previous: string;
+  previousTeam: string;
 }): Promise<ActionResponse> {
-  const { organization, user, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, user, role } = context;
   if (role !== "OWNER" && role !== "MARKETING_DEPARTMENT") {
     return { error: "Permission denied. Only Owner or Marketing can assign inquiries." };
   }
 
   try {
     const recipient = await prisma.inquiryRecipient.findUnique({
-      where: { id: payload.recipientId },
+      where: { id: payload.recipientId, ...recipientScope(context) },
       include: { inquiry: true },
     });
 
@@ -1235,11 +1280,21 @@ export async function assignInquiryRecipient(payload: {
       return { error: "Recipient inquiry not found." };
     }
 
-    const assignee = await prisma.user.findUnique({
-      where: { id: payload.assignedUserId },
+    const organizationId = organization.id;
+    const inquiryId = recipient.inquiryId;
+    const desk = context.inquiryTeams ? await prisma.inquiryDesk.findFirst({ where: { organizationId, inquiryId } }) : null;
+    if (recipient.inquiry.convertedOrderId || payload.previous !== (recipient.assignedUserId ?? "") ||
+        payload.previousTeam !== (desk?.teamId ?? "") || !canAllocate(context, desk?.teamId ?? null, payload.teamId || null) ||
+        (payload.teamId && !context.inquiryTeams)) return { error: "Assignment unavailable. Refresh this inquiry." };
+    if (!payload.assignedUserId || typeof payload.assignedUserId !== "string" || typeof payload.teamId !== "string")
+      return { error: "Select an employee." };
+    const member = await prisma.orgMembership.findFirst({
+      where: { organizationId, userId: payload.assignedUserId, deletedAt: null, role: { in: ["OWNER","MARKETING_DEPARTMENT"] },
+        user: { deletedAt: null }, ...(payload.teamId ? { teamSeats: { some: { teamId: payload.teamId } } } : {}) },
+      select: { user: { select: { id: true, firstName: true, lastName: true, email: true } } },
     });
-
-    if (!assignee) return { error: "Assignee not found." };
+    if (!member) return { error: "Select an active member of the responsible team." };
+    const assignee = member.user;
 
     const newStatus =
       recipient.status === "PENDING" || recipient.status === "VIEWED"
@@ -1248,7 +1303,7 @@ export async function assignInquiryRecipient(payload: {
 
     await prisma.$transaction(async (tx) => {
       await tx.inquiryRecipient.update({
-        where: { id: payload.recipientId },
+        where: { id: payload.recipientId, supplierOrgId: organizationId, updatedAt: recipient.updatedAt },
         data: {
           assignedUserId: assignee.id,
           assignedAt: new Date(),
@@ -1257,6 +1312,16 @@ export async function assignInquiryRecipient(payload: {
         },
       });
 
+      if (context.inquiryTeams) {
+        if (payload.teamId) await tx.inquiryDesk.upsert({
+          where: { inquiryId_organizationId: { inquiryId, organizationId } },
+          create: { inquiryId, organizationId, teamId: payload.teamId }, update: { teamId: payload.teamId },
+        });
+        else await tx.inquiryDesk.deleteMany({ where: { organizationId, inquiryId } });
+      }
+      if (recipient.inquiry.organizationId === organizationId && !recipient.inquiry.buyerUserId) await tx.inquiry.update({
+        where: { id: inquiryId, organizationId }, data: { assignedUserId: assignee.id },
+      });
       await tx.inquiryActivityEvent.create({
         data: {
           inquiryId: recipient.inquiryId,
@@ -1266,6 +1331,7 @@ export async function assignInquiryRecipient(payload: {
           actorName: `${user.firstName || ""} ${user.lastName || ""}`.trim() || user.email,
           actorRole: role,
           details: {
+            teamId: payload.teamId, previous: payload.previous,
             assignedTo: `${assignee.firstName || ""} ${assignee.lastName || ""}`.trim() || assignee.email,
           },
         },
@@ -1276,15 +1342,16 @@ export async function assignInquiryRecipient(payload: {
     revalidatePath(`/dashboard/inquiries/${recipient.inquiryId}`);
 
     return { success: true, data: true };
-  } catch (err: any) {
+  } catch (err) {
     console.error("assignInquiryRecipient error:", err);
-    return { error: err.message || "Failed to assign inquiry." };
+    return { error: "Failed to assign inquiry." };
   }
 }
 
 export async function saveSupplierResponseDraft(payload: {
   recipientId: string;
   quotedPrice: number;
+  previousRevision: string;
   currency?: string;
   moq?: number;
   leadTimeDays?: number;
@@ -1293,15 +1360,16 @@ export async function saveSupplierResponseDraft(payload: {
   deliveryTerms?: string;
   validityDays?: number;
   supplierNotes?: string;
-  styleQuotes?: any[];
-  internalCosting?: any;
+  styleQuotes?: import("@prisma/client").Prisma.InputJsonObject[];
+  internalCosting?: import("@prisma/client").Prisma.InputJsonValue;
   internalNotes?: string;
-}): Promise<ActionResponse> {
-  const { organization, user } = await getOrgContext();
+}): Promise<ActionResponse<{id:string;revision:string}>> {
+  const context = await getOrgContext();
+  const { organization } = context;
 
   try {
     const recipient = await prisma.inquiryRecipient.findUnique({
-      where: { id: payload.recipientId },
+      where: { id: payload.recipientId, ...recipientScope(context) },
       include: {
         responses: { orderBy: { version: "desc" }, take: 1 },
       },
@@ -1312,21 +1380,27 @@ export async function saveSupplierResponseDraft(payload: {
     }
 
     const latest = recipient.responses[0];
-    const isNewVersionNeeded = latest && latest.status === "SUBMITTED";
+    if (["ACCEPTED","CLOSED","DECLINED","REJECTED"].includes(recipient.status) ||
+        (latest?.updatedAt.toISOString() ?? "") !== payload.previousRevision) return { error: "Refresh this inquiry before editing." };
+    if (!Number.isFinite(payload.quotedPrice) || payload.quotedPrice <= 0 ||
+        !z.string().regex(/^[A-Z]{3}$/).safeParse(payload.currency ?? "USD").success ||
+        (payload.styleQuotes && !z.array(z.object({ styleId: z.string().min(1), status: z.enum(["QUOTED","CANNOT_PRODUCE","AWAITING_MATERIAL"]),
+          unitPrice: z.number().nonnegative() }).refine(row => row.status !== "QUOTED" || row.unitPrice > 0)).safeParse(payload.styleQuotes).success))
+      return { error: "Check the price, currency and style quotations." };
+    const isNewVersionNeeded = latest && latest.status !== "DRAFT";
     const nextVersion = isNewVersionNeeded ? latest.version + 1 : latest?.version || 1;
 
-    await prisma.$transaction(async (tx) => {
-      if (payload.internalNotes !== undefined) {
-        await tx.inquiryRecipient.update({
-          where: { id: payload.recipientId },
-          data: { internalNotes: payload.internalNotes },
-        });
-      }
-
+    const saved = await prisma.$transaction(async (tx) => {
+      await tx.inquiryRecipient.update({
+        where: { id: recipient.id, updatedAt: recipient.updatedAt, ...recipientScope(context),
+          inquiry: { convertedOrderId: null, status: { notIn: ["ACCEPTED","CLOSED"] } } },
+        data: { status: "IN_PROGRESS", internalNotes: payload.internalNotes,
+          ownerApprovedAt: null, ownerApprovedByUserId: null },
+      });
       if (latest && !isNewVersionNeeded) {
         // Update existing draft
-        await tx.inquirySupplierResponse.update({
-          where: { id: latest.id },
+        return tx.inquirySupplierResponse.update({
+          where: { id: latest.id, status: "DRAFT", updatedAt: latest.updatedAt },
           data: {
             quotedPrice: payload.quotedPrice,
             currency: payload.currency || "USD",
@@ -1343,7 +1417,7 @@ export async function saveSupplierResponseDraft(payload: {
         });
       } else {
         // Create new draft response version
-        await tx.inquirySupplierResponse.create({
+        return tx.inquirySupplierResponse.create({
           data: {
             recipientId: recipient.id,
             inquiryId: recipient.inquiryId,
@@ -1367,21 +1441,24 @@ export async function saveSupplierResponseDraft(payload: {
     });
 
     revalidatePath(`/dashboard/inquiries/${recipient.inquiryId}`);
-    return { success: true, data: true };
-  } catch (err: any) {
+    return { success: true, data: { id: saved.id, revision: saved.updatedAt.toISOString() } };
+  } catch (err) {
     console.error("saveSupplierResponseDraft error:", err);
-    return { error: err.message || "Failed to save response draft." };
+    return { error: "Failed to save response draft." };
   }
 }
 
 export async function submitSupplierResponseForApproval(payload: {
   recipientId: string;
+  revision: string;
+  responseId: string;
 }): Promise<ActionResponse> {
-  const { organization, user, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, user, role } = context;
 
   try {
     const recipient = await prisma.inquiryRecipient.findUnique({
-      where: { id: payload.recipientId },
+      where: { id: payload.recipientId, ...recipientScope(context) },
       include: {
         responses: { orderBy: { version: "desc" }, take: 1 },
       },
@@ -1392,13 +1469,13 @@ export async function submitSupplierResponseForApproval(payload: {
     }
 
     const latest = recipient.responses[0];
-    if (!latest || !latest.quotedPrice) {
-      return { error: "Please enter quotation details before submitting for owner approval." };
+    if (!latest || latest.id !== payload.responseId || latest.updatedAt.toISOString() !== payload.revision || latest.status !== "DRAFT" || !latest.quotedPrice || latest.quotedPrice <= 0) {
+      return { error: "Please enter quotation details before submitting for management approval." };
     }
 
     await prisma.$transaction(async (tx) => {
       await tx.inquiryRecipient.update({
-        where: { id: payload.recipientId },
+        where: { id: payload.recipientId, updatedAt: recipient.updatedAt, ...recipientScope(context), inquiry: { convertedOrderId: null, status: { notIn: ["CLOSED","ACCEPTED"] } } },
         data: {
           status: "AWAITING_APPROVAL",
         },
@@ -1422,24 +1499,27 @@ export async function submitSupplierResponseForApproval(payload: {
 
     revalidatePath(`/dashboard/inquiries/${recipient.inquiryId}`);
     return { success: true, data: true };
-  } catch (err: any) {
+  } catch (err) {
     console.error("submitSupplierResponseForApproval error:", err);
-    return { error: err.message || "Failed to submit for approval." };
+    return { error: "Failed to submit for approval." };
   }
 }
 
 export async function approveAndSubmitSupplierResponse(payload: {
   recipientId: string;
   ownerNotes?: string;
+  revision: string;
+  responseId: string;
 }): Promise<ActionResponse> {
-  const { organization, user, role } = await getOrgContext();
-  if (role !== "OWNER") {
-    return { error: "Only factory owners can approve and submit quotations to buyers." };
+  const context = await getOrgContext();
+  const { organization, user, role } = context;
+  if (!approvesPrices(context)) {
+    return { error: "A managing director or marketing head must approve this quotation." };
   }
 
   try {
     const recipient = await prisma.inquiryRecipient.findUnique({
-      where: { id: payload.recipientId },
+      where: { id: payload.recipientId, ...recipientScope(context) },
       include: {
         inquiry: true,
         responses: { orderBy: { version: "desc" }, take: 1 },
@@ -1451,14 +1531,14 @@ export async function approveAndSubmitSupplierResponse(payload: {
     }
 
     const latest = recipient.responses[0];
-    if (!latest || !latest.quotedPrice) {
+    if (!latest || latest.id !== payload.responseId || latest.updatedAt.toISOString() !== payload.revision || latest.status !== "DRAFT" || !latest.quotedPrice || latest.quotedPrice <= 0) {
       return { error: "No quotation response prepared to submit." };
     }
 
     await prisma.$transaction(async (tx) => {
       // 1. Update response status
       await tx.inquirySupplierResponse.update({
-        where: { id: latest.id },
+        where: { id: latest.id, status: "DRAFT", updatedAt: latest.updatedAt },
         data: {
           status: "SUBMITTED",
           submittedAt: new Date(),
@@ -1470,7 +1550,7 @@ export async function approveAndSubmitSupplierResponse(payload: {
 
       // 2. Update recipient status
       await tx.inquiryRecipient.update({
-        where: { id: payload.recipientId },
+        where: { id: payload.recipientId, updatedAt: recipient.updatedAt, ...recipientScope(context), inquiry: { convertedOrderId: null, status: { notIn: ["CLOSED","ACCEPTED"] } } },
         data: {
           status: "SUBMITTED",
           submittedAt: new Date(),
@@ -1481,7 +1561,7 @@ export async function approveAndSubmitSupplierResponse(payload: {
 
       // 3. Update master inquiry status if needed
       await tx.inquiry.update({
-        where: { id: recipient.inquiryId },
+        where: { id: recipient.inquiryId, convertedOrderId: null, status: { notIn: ["ACCEPTED","CLOSED"] } },
         data: {
           status: "SENT_TO_BUYER",
         },
@@ -1495,7 +1575,7 @@ export async function approveAndSubmitSupplierResponse(payload: {
           action: "RESPONSE_SUBMITTED_TO_BUYER",
           actorUserId: user.id,
           actorName: `${user.firstName || ""} ${user.lastName || ""}`.trim() || user.email,
-          actorRole: "OWNER",
+          actorRole: role,
           details: {
             supplierName: organization.name,
             version: latest.version,
@@ -1527,9 +1607,9 @@ export async function approveAndSubmitSupplierResponse(payload: {
     revalidatePath(`/buyer-portal/inquiries/${recipient.inquiryId}`);
 
     return { success: true, data: true };
-  } catch (err: any) {
+  } catch (err) {
     console.error("approveAndSubmitSupplierResponse error:", err);
-    return { error: err.message || "Failed to approve and submit response." };
+    return { error: "Failed to approve and submit response." };
   }
 }
 
@@ -1538,14 +1618,15 @@ export async function declineInquiryRecipient(payload: {
   declineReason: string;
   declineNotes?: string;
 }): Promise<ActionResponse> {
-  const { organization, user, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, user, role } = context;
   if (role !== "OWNER" && role !== "MARKETING_DEPARTMENT") {
     return { error: "Only Owner or Marketing can decline an inquiry." };
   }
 
   try {
     const recipient = await prisma.inquiryRecipient.findUnique({
-      where: { id: payload.recipientId },
+      where: { id: payload.recipientId, ...recipientScope(context) },
       include: { inquiry: true },
     });
 
@@ -1555,7 +1636,8 @@ export async function declineInquiryRecipient(payload: {
 
     await prisma.$transaction(async (tx) => {
       await tx.inquiryRecipient.update({
-        where: { id: payload.recipientId },
+        where: { id: payload.recipientId, ...recipientScope(context), updatedAt: recipient.updatedAt,
+          status: { notIn: ["ACCEPTED", "CLOSED"] }, inquiry: { convertedOrderId: null } },
         data: {
           status: "DECLINED",
           declineReason: payload.declineReason,
@@ -1597,9 +1679,9 @@ export async function declineInquiryRecipient(payload: {
     revalidatePath(`/buyer-portal/inquiries/${recipient.inquiryId}`);
 
     return { success: true, data: true };
-  } catch (err: any) {
+  } catch (err) {
     console.error("declineInquiryRecipient error:", err);
-    return { error: err.message || "Failed to decline inquiry." };
+    return { error: "Failed to decline inquiry." };
   }
 }
 
@@ -1608,7 +1690,7 @@ export async function addInquiryComment(payload: {
   recipientId?: string;
   message: string;
   isInternal?: boolean;
-}): Promise<ActionResponse> {
+}): Promise<ActionResponse<Omit<import("@prisma/client").InquiryComment, "inquiryId" | "authorUserId">>> {
   const session = await auth();
   if (!session?.user?.id) return { error: "Unauthorized" };
 
@@ -1622,23 +1704,30 @@ export async function addInquiryComment(payload: {
     const email = session.user.email?.toLowerCase();
     const isBuyer =
       inquiry.buyerUserId === session.user.id ||
-      (email && inquiry.buyerEmail.toLowerCase() === email);
+      (!inquiry.buyerUserId && email && inquiry.buyerEmail.toLowerCase() === email);
 
     let authorRole = "EMPLOYEE";
     let authorName = session.user.name || session.user.email || "User";
     let isInternal = payload.isInternal ?? false;
 
     if (isBuyer) {
+      if (payload.recipientId && !await prisma.inquiryRecipient.findFirst({
+        where: { id: payload.recipientId, inquiryId: inquiry.id },
+      })) return { error: "Unknown supplier." };
       authorRole = "BUYER";
       authorName = inquiry.buyerName;
       isInternal = false; // Buyers cannot post private factory notes
     } else {
-      const { user, role } = await getOrgContext();
+      const context = await getOrgContext();
+      if (!payload.recipientId || !await prisma.inquiryRecipient.findFirst({
+        where: { id: payload.recipientId, inquiryId: inquiry.id, ...recipientScope(context) },
+      })) return { error: "Inquiry unavailable." };
+      const { user, role } = context;
       authorRole = role;
       authorName = `${user.firstName || ""} ${user.lastName || ""}`.trim() || user.email;
     }
 
-    await prisma.inquiryComment.create({
+    const saved = await prisma.inquiryComment.create({
       data: {
         inquiryId: payload.inquiryId,
         recipientId: payload.recipientId || null,
@@ -1653,10 +1742,60 @@ export async function addInquiryComment(payload: {
     revalidatePath(`/dashboard/inquiries/${payload.inquiryId}`);
     revalidatePath(`/buyer-portal/inquiries/${payload.inquiryId}`);
 
-    return { success: true, data: true };
-  } catch (err: any) {
-    return { error: err.message || "Failed to post comment." };
+    const { id, recipientId, message, createdAt } = saved;
+    return { success: true, data: { id, recipientId, authorName, authorRole, message, createdAt, isInternal } };
+  } catch {
+    return { error: "Failed to post comment." };
   }
+}
+
+function legacyRecipient(organizationId: string, recipientId: string) {
+  return {
+    id: recipientId, supplierOrgId: organizationId, status: "ACCEPTED", responses: { none: {} },
+    inquiry: {
+      organizationId, status: "ACCEPTED" as const, convertedOrderId: null, buyerUserId: { not: null },
+      recipients: { every: { id: recipientId } }, approvalSnapshots: { some: {} },
+      quotations: { none: { convertedOrderId: { not: null } } },
+      activityEvents: { none: { action: "CONVERTED_TO_ORDER" } },
+    },
+  };
+}
+
+// Older single-office inquiries may have a snapshot but no versioned supplier response.
+// Never synthesize an approved price or transfer acceptance to a new quotation.
+export async function reopenLegacyInquiry(recipientId: string): Promise<ActionResponse> {
+  const context = await getOrgContext();
+  if (!managesOffice(context) || !recipientId || typeof recipientId !== "string") {
+    return { error: "Office management is required to reopen this inquiry." };
+  }
+  const organizationId = context.organization.id;
+  const inquiryId = await prisma.$transaction(async tx => {
+    const recipient = await tx.inquiryRecipient.findFirst({
+      where: legacyRecipient(organizationId, recipientId),
+      select: { inquiryId: true, updatedAt: true, inquiry: { select: { updatedAt: true } } },
+    });
+    if (!recipient) return null;
+    const { inquiryId } = recipient;
+    await tx.inquiryRecipient.update({
+      where: { id: recipientId, supplierOrgId: organizationId, updatedAt: recipient.updatedAt, status: "ACCEPTED", responses: { none: {} } },
+      data: { status: "IN_PROGRESS", ownerApprovedAt: null, ownerApprovedByUserId: null, submittedAt: null },
+    });
+    await tx.inquiry.update({
+      where: { id: inquiryId, organizationId, status: "ACCEPTED", convertedOrderId: null, updatedAt: recipient.inquiry.updatedAt },
+      data: { status: "IN_PROGRESS", ownerApprovedAt: null, ownerApprovedByUserId: null, buyerRespondedAt: null },
+    });
+    await tx.inquiryActivityEvent.create({ data: {
+      inquiryId, recipientId, action: "REOPENED_FOR_PRICING", actorUserId: context.user.id,
+      actorRole: context.role, details: { reason: "Missing versioned supplier response. New approval and buyer acceptance required." },
+    } });
+    return inquiryId;
+  }, { isolationLevel: "Serializable" }).catch(() => null);
+  if (!inquiryId) return { error: "This inquiry could not be reopened. Refresh and check the quotation history." };
+  for (const path of ["/dashboard/inquiries", "/buyer-portal/inquiries"]) {
+    revalidatePath(path);
+    revalidatePath(path + "/" + inquiryId);
+  }
+  return { success: true };
 }
 
 export async function convertInquiryToOrder(inquiryId: string, recipientId?: string): Promise<ActionResponse<{ orderId: string }>> {
@@ -1681,58 +1820,76 @@ export async function convertInquiryToOrder(inquiryId: string, recipientId?: str
       return { error: "Inquiry not found." };
     }
 
-    // Find the accepted recipient response
-    const acceptedRecipient = recipientId
-      ? inquiry.recipients.find((r) => r.id === recipientId)
-      : inquiry.recipients.find((r) => r.status === "ACCEPTED" || r.responses.length > 0) || inquiry.recipients[0];
-
-    if (!acceptedRecipient) {
-      return { error: "No accepted supplier response found for this inquiry." };
-    }
-
+    const acceptedRecipient = inquiry.recipients.find(r => (!recipientId || r.id === recipientId) &&
+      r.status === "ACCEPTED");
+    const acceptedResponse = acceptedRecipient?.responses[0];
+    if (!acceptedRecipient || inquiry.convertedOrderId || inquiry.status !== "ACCEPTED") return { error: "Select an accepted inquiry that has not already been converted." };
+    if (!acceptedResponse) return { error: "No accepted supplier response is linked. Contact office management to review the quotation before conversion." };
+    if (
+        !acceptedResponse?.approvedAt || !acceptedResponse.approvedByUserId || !acceptedResponse.quotedPrice ||
+        acceptedResponse.quotedPrice <= 0 || !inquiry.styles.length) return { error: "Check management approval, the quoted price and the inquiry styles before conversion." };
     const supplierOrgId = acceptedRecipient.supplierOrgId;
-    const acceptedResponse = acceptedRecipient.responses[0];
-    const unitPrice = acceptedResponse?.quotedPrice || 0;
-
+    if (acceptedResponse.supplierOrgId !== supplierOrgId || acceptedResponse.inquiryId !== inquiry.id)
+      return { error: "Invalid supplier quotation." };
+    const buyer = inquiry.buyerUserId === session.user.id;
+    if (!buyer) {
+      const ctx = await getOrgContext();
+      if (!await prisma.inquiryRecipient.findFirst({ where: { id: acceptedRecipient.id, ...recipientScope(ctx) } }))
+        return { error: "Inquiry unavailable." };
+    }
+    const prices = z.array(z.object({ styleId: z.string(), status: z.string(), unitPrice: z.number() }))
+      .safeParse(acceptedResponse.styleQuotes ?? []);
+    if (!prices.success || inquiry.styles.some(s => s.quantity <= 0 || (prices.data.length &&
+        !prices.data.some(p => p.styleId === s.id && p.status === "QUOTED" && p.unitPrice > 0))))
+      return { error: "Every style needs a positive quantity and an accepted price." };
+    if (new Set(prices.data.map(p => p.styleId)).size !== prices.data.length) return { error: "Duplicate style quotation." };
+    const unitPrice = acceptedResponse.quotedPrice;
+    const teams = await inquiryTeamsAvailable();
     const count = await prisma.order.count({ where: { organizationId: supplierOrgId } });
     const orderNumber = `PO-${new Date().getFullYear()}-${(count + 1).toString().padStart(4, "0")}`;
 
     const order = await prisma.$transaction(async (tx) => {
-      const delivery =
-        inquiry.requiredExFactoryDate ||
-        inquiry.targetDeliveryDate ||
-        new Date(Date.now() + 60 * 86400000);
+      const assignee = acceptedRecipient.assignedUserId;
+      const assignment = teams ? await tx.inquiryDesk.findFirst({ where: { inquiryId, organizationId: supplierOrgId } }) : null;
+      if (assignee && !await tx.orgMembership.findFirst({ where: { userId: assignee, organizationId: supplierOrgId,
+        role: { in: ["OWNER","MARKETING_DEPARTMENT"] }, deletedAt: null, user: { deletedAt: null },
+        ...(assignment ? { teamSeats: { some: { teamId: assignment.teamId } } } : {}) } }))
+        throw new Error("Reassign the inquiry to an active employee.");
+      const delivery = inquiry.requiredExFactoryDate || inquiry.targetDeliveryDate;
+      if (!delivery) throw new Error("Confirm a delivery date before conversion.");
 
       const newOrder = await tx.order.create({
         data: {
           organizationId: supplierOrgId,
           poNumber: orderNumber,
+          merchandiserUserId: assignee, createdByUserId: session.user.id,
           buyerName: inquiry.buyerName,
           deadline: delivery,
           incoterms: acceptedResponse?.deliveryTerms || inquiry.incoterm || "FOB",
-          portOfLoading: inquiry.destinationPort || "Standard Port",
-          paymentTerms: acceptedResponse?.paymentTerms || inquiry.paymentTerms || "Standard Terms",
+          portOfLoading: null,
+          paymentTerms: acceptedResponse.paymentTerms || inquiry.paymentTerms || null,
         },
       });
 
+      if (assignment) await tx.teamAllocation.create({ data: {
+        organizationId: supplierOrgId, orderId: newOrder.id, teamId: assignment.teamId,
+      } });
       if (inquiry.styles && inquiry.styles.length > 0) {
-        for (let idx = 0; idx < inquiry.styles.length; idx++) {
-          const style = inquiry.styles[idx];
-          await tx.orderLineItem.create({
-            data: {
-              orderId: newOrder.id,
-              organizationId: supplierOrgId,
-              itemCode: style.buyerStyleCode || `ITEM-${idx + 1}`,
-              styleName: style.productName,
-              fabricType: style.fabricType || "Cotton",
-              fabricGsm: style.gsm || 180,
-              color: style.color || "Standard",
-              unitPrice: style.targetPrice || unitPrice,
-              sizeBreakdown: style.sizeBreakdown || { S: 200, M: 400, L: 300, XL: 100 },
-              totalQty: style.quantity || 1000,
-            },
-          });
-        }
+        const pricesByStyle = new Map(prices.data.map(p => [p.styleId, p.unitPrice]));
+        await tx.orderLineItem.createMany({
+          data: inquiry.styles.map((style, idx) => ({
+            orderId: newOrder.id,
+            organizationId: supplierOrgId,
+            itemCode: style.buyerStyleCode || `ITEM-${idx + 1}`,
+            styleName: style.productName,
+            fabricType: style.fabricType || null,
+            fabricGsm: style.gsm || null,
+            color: style.color || null,
+            unitPrice: pricesByStyle.get(style.id) ?? unitPrice,
+            sizeBreakdown: style.sizeBreakdown || {},
+            totalQty: style.quantity,
+          })),
+        });
       }
 
       if (inquiry.buyerUserId) {
@@ -1756,7 +1913,7 @@ export async function convertInquiryToOrder(inquiryId: string, recipientId?: str
       }
 
       await tx.inquiry.update({
-        where: { id: inquiryId },
+        where: { id: inquiryId, status: "ACCEPTED", convertedOrderId: null, recipients: { some: { id: acceptedRecipient.id, updatedAt: acceptedRecipient.updatedAt, status: "ACCEPTED" } } },
         data: {
           convertedOrderId: newOrder.id,
           status: "CLOSED",
@@ -1769,14 +1926,15 @@ export async function convertInquiryToOrder(inquiryId: string, recipientId?: str
           recipientId: acceptedRecipient.id,
           action: "CONVERTED_TO_ORDER",
           actorUserId: session.user.id,
-          actorName: inquiry.buyerName,
-          actorRole: "BUYER",
+          actorName: buyer ? inquiry.buyerName : session.user.name || "Office employee",
+          actorRole: buyer ? "BUYER" : "EMPLOYEE",
           details: { orderId: newOrder.id, orderNumber: newOrder.poNumber },
         },
       });
 
+      await initializeConvertedOrder(tx, newOrder, inquiryId);
       return newOrder;
-    });
+    }, { isolationLevel: "Serializable" });
 
     revalidatePath("/dashboard/orders");
     revalidatePath(`/dashboard/orders/${order.id}`);
@@ -1785,8 +1943,8 @@ export async function convertInquiryToOrder(inquiryId: string, recipientId?: str
     revalidatePath(`/dashboard/inquiries/${inquiryId}`);
 
     return { success: true, data: { orderId: order.id } };
-  } catch (err: any) {
+  } catch (err) {
     console.error("convertInquiryToOrder error:", err);
-    return { error: err.message || "Failed to convert inquiry to order." };
+    return { error: "Failed to convert inquiry to order." };
   }
 }

@@ -3,27 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import {
-  ArrowLeft,
-  CalendarCheck,
-  CheckCircle2,
-  Clock,
-  AlertTriangle,
-  Plus,
-  ArrowRight,
-  TrendingUp,
-  History,
-  ShieldCheck,
-  RefreshCw,
-  PlusCircle,
-  Trash2,
-  FileText,
-  DollarSign,
-  Briefcase,
-  Layers,
-  Sparkles,
-  Info,
-} from "lucide-react";
+import { ArrowLeft, CheckCircle2, Plus, TrendingUp, History, ShieldCheck, RefreshCw, PlusCircle, Trash2, FileText, Briefcase, Info } from "lucide-react";
 import toast from "react-hot-toast";
 import {
   updateQuotationStatus,
@@ -32,13 +12,20 @@ import {
   acceptQuotationAndConvertToOrder,
 } from "@/app/actions/quotation";
 
+function auditState(raw: unknown) {
+  const value = raw && typeof raw === "object" ? raw as Record<string,unknown> : {};
+  return { status: typeof value.status === "string" ? value.status : null, activeRevisionNumber: typeof value.activeRevisionNumber === "number" ? value.activeRevisionNumber : null };
+}
+
 interface QuotationDetailClientProps {
-  quotation: any;
-  auditLogs: any[];
+  canApprove: boolean;
+  quotation: import("@/lib/document-types").QuotationDetail;
+  auditLogs: import("@prisma/client").AuditLog[];
 }
 
 export default function QuotationDetailClient({
   quotation,
+  canApprove,
   auditLogs,
 }: QuotationDetailClientProps) {
   const router = useRouter();
@@ -49,7 +36,7 @@ export default function QuotationDetailClient({
   const [revIncoterm, setRevIncoterm] = useState(quotation.incoterm);
   const [revCurrency, setRevCurrency] = useState(quotation.currency);
   const [revNotes, setRevNotes] = useState("");
-  const [revSlabs, setRevSlabs] = useState<any[]>([
+  const [revSlabs, setRevSlabs] = useState<{minQuantity:number|string;maxQuantity:number|string|null;unitPriceUSD:number|string;marginPct:number|string|null}[]>([
     { minQuantity: 500, maxQuantity: 999, unitPriceUSD: 12.50, marginPct: 0.12 },
   ]);
 
@@ -62,17 +49,17 @@ export default function QuotationDetailClient({
       ? new Date(quotation.targetExFactoryDate).toISOString().split("T")[0]
       : ""
   );
-  const [sizeS, setSizeS] = useState("300");
-  const [sizeM, setSizeM] = useState("400");
-  const [sizeL, setSizeL] = useState("300");
+  const [sizeS, setSizeS] = useState("");
+  const [sizeM, setSizeM] = useState("");
+  const [sizeL, setSizeL] = useState("");
 
   const latestRevision = quotation.revisions[0];
   const activeSlabs = latestRevision?.slabs || [];
 
   // 1. Status Changes
-  const handleStatusChange = async (targetStatus: any) => {
+  const handleStatusChange = async (targetStatus: Parameters<typeof updateQuotationStatus>[2]) => {
     setLoadingAction(targetStatus);
-    const res = await updateQuotationStatus(quotation.id, targetStatus);
+    const res = await updateQuotationStatus(quotation.id, quotation.activeRevisionNumber, targetStatus);
     setLoadingAction(null);
     if (res?.error) {
       toast.error(res.error);
@@ -106,7 +93,7 @@ export default function QuotationDetailClient({
     setRevSlabs(revSlabs.filter((_, idx) => idx !== index));
   };
 
-  const handleSlabChange = (index: number, field: string, value: any) => {
+  const handleSlabChange = (index: number, field: string, value: number | string | null) => {
     const updated = [...revSlabs];
     updated[index] = { ...updated[index], [field]: value };
     setRevSlabs(updated);
@@ -120,15 +107,15 @@ export default function QuotationDetailClient({
     }
     setLoadingAction("createRevision");
     const res = await addQuotationRevision({
-      quotationId: quotation.id,
+      quotationId: quotation.id, expectedRevision: quotation.activeRevisionNumber,
       incoterm: revIncoterm,
       currency: revCurrency,
       notes: revNotes,
       slabs: revSlabs.map((s) => ({
-        minQuantity: parseInt(s.minQuantity) || 0,
-        maxQuantity: s.maxQuantity ? parseInt(s.maxQuantity) : null,
-        unitPriceUSD: parseFloat(s.unitPriceUSD) || 0,
-        marginPct: parseFloat(s.marginPct) || 0.12,
+        minQuantity: parseInt(String(s.minQuantity)) || 0,
+        maxQuantity: s.maxQuantity ? parseInt(String(s.maxQuantity)) : null,
+        unitPriceUSD: parseFloat(String(s.unitPriceUSD)) || 0,
+        marginPct: parseFloat(String(s.marginPct)) || 0.12,
       })),
     });
     setLoadingAction(null);
@@ -159,14 +146,14 @@ export default function QuotationDetailClient({
 
     setLoadingAction("convertOrder");
     const res = await acceptQuotationAndConvertToOrder({
-      quotationId: quotation.id,
+      quotationId: quotation.id, expectedRevision: quotation.activeRevisionNumber,
       selectedSlabId,
       targetExFactoryDate: new Date(targetExFactoryDate).toISOString(),
       buyerPoNumber,
       sizeBreakdown: {
-        S: parseInt(sizeS) || 0,
-        M: parseInt(sizeM) || 0,
-        L: parseInt(sizeL) || 0,
+        S: Number(sizeS),
+        M: Number(sizeM),
+        L: Number(sizeL),
       },
     });
     setLoadingAction(null);
@@ -226,7 +213,8 @@ export default function QuotationDetailClient({
 
         {/* Dynamic Contextual Action Buttons */}
         <div className="flex items-center gap-2">
-          {quotation.status === "DRAFT" && (
+          {!canApprove && ["DRAFT", "REVISED", "NEGOTIATING"].includes(quotation.status) && <span className="text-sm text-slate-600">Management approval required</span>}
+          {canApprove && ["DRAFT", "REVISED"].includes(quotation.status) && (
             <button
               onClick={() => handleStatusChange("SENT_TO_BUYER")}
               disabled={loadingAction !== null}
@@ -246,7 +234,7 @@ export default function QuotationDetailClient({
             </button>
           )}
 
-          {quotation.status === "NEGOTIATING" && (
+          {canApprove && quotation.status === "NEGOTIATING" && (
             <button
               onClick={() => handleStatusChange("ACCEPTED")}
               disabled={loadingAction !== null}
@@ -297,7 +285,7 @@ export default function QuotationDetailClient({
                 setRevIncoterm(quotation.incoterm);
                 setRevCurrency(quotation.currency);
                 setRevNotes("");
-                setRevSlabs(activeSlabs.map((s: any) => ({
+                setRevSlabs(activeSlabs.map((s) => ({
                   minQuantity: s.minQuantity,
                   maxQuantity: s.maxQuantity,
                   unitPriceUSD: s.unitPriceUSD,
@@ -439,7 +427,7 @@ export default function QuotationDetailClient({
                       </td>
                     </tr>
                   ) : (
-                    activeSlabs.map((slab: any) => (
+                    activeSlabs.map((slab) => (
                       <tr key={slab.id} className="hover:bg-slate-50/50">
                         <td className="px-5 py-4 font-bold text-slate-900">{slab.minQuantity.toLocaleString()}</td>
                         <td className="px-5 py-4 text-slate-600">
@@ -476,7 +464,7 @@ export default function QuotationDetailClient({
               <span>Revision timeline</span>
             </h3>
             <div className="relative border-l border-slate-200 pl-5 ml-2.5 space-y-6 text-xs">
-              {quotation.revisions.map((rev: any) => (
+              {quotation.revisions.map((rev) => (
                 <div key={rev.id} className="relative">
                   {/* Point */}
                   <span className="absolute -left-[26px] top-1.5 flex h-3 w-3 items-center justify-center rounded-full bg-slate-300 ring-4 ring-white" />
@@ -521,18 +509,18 @@ export default function QuotationDetailClient({
                       </td>
                     </tr>
                   ) : (
-                    auditLogs.map((log: any) => (
+                    auditLogs.map((log) => (
                       <tr key={log.id} className="text-slate-600">
                         <td className="py-2.5 font-bold text-slate-800">{log.userEmail || "System"}</td>
                         <td className="py-2.5">{log.action}</td>
                         <td className="py-2.5">
-                          {log.previousState && (log.previousState as any).status && (
-                            <span>{(log.previousState as any).status} &rarr; </span>
+                          {auditState(log.previousState).status && (
+                            <span>{auditState(log.previousState).status} &rarr; </span>
                           )}
-                          {log.newState && (log.newState as any).status ? (
-                            <span className="font-bold text-slate-900">{(log.newState as any).status}</span>
-                          ) : log.newState && (log.newState as any).activeRevisionNumber ? (
-                            <span className="font-bold text-slate-900">Revision {(log.newState as any).activeRevisionNumber}</span>
+                          {auditState(log.newState).status ? (
+                            <span className="font-bold text-slate-900">{auditState(log.newState).status}</span>
+                          ) : auditState(log.newState).activeRevisionNumber ? (
+                            <span className="font-bold text-slate-900">Revision {auditState(log.newState).activeRevisionNumber}</span>
                           ) : (
                             JSON.stringify(log.newState || {})
                           )}
@@ -571,7 +559,7 @@ export default function QuotationDetailClient({
                   <label className="text-xs uppercase font-bold text-slate-500 mb-1.5 block">Incoterm *</label>
                   <select
                     value={revIncoterm}
-                    onChange={(e: any) => setRevIncoterm(e.target.value)}
+                    onChange={(e) => setRevIncoterm(e.target.value as typeof revIncoterm)}
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#8BC53D]/20 focus:border-[#8BC53D]"
                   >
                     <option value="FOB">FOB</option>
@@ -659,7 +647,7 @@ export default function QuotationDetailClient({
                           <input
                             type="number"
                             step="0.01"
-                            value={slab.marginPct}
+                            value={slab.marginPct ?? ""}
                             onChange={(e) => handleSlabChange(idx, "marginPct", e.target.value)}
                             required
                             className="w-20 px-2 py-1 bg-white border border-slate-300 rounded text-xs font-mono text-slate-900"
@@ -726,7 +714,7 @@ export default function QuotationDetailClient({
               <div>
                 <label className="text-xs uppercase font-bold text-slate-500 mb-1.5 block">Select Accepted Price Slabs *</label>
                 <div className="space-y-2">
-                  {activeSlabs.map((slab: any) => (
+                  {activeSlabs.map((slab) => (
                     <label
                       key={slab.id}
                       className={`flex items-center justify-between p-3 border rounded-xl cursor-pointer hover:bg-slate-50 font-mono text-xs ${

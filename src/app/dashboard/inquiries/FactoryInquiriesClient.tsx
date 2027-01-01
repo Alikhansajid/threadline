@@ -1,95 +1,28 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { ServerPager, useListRoute } from "@/components/ServerPager";
 import Link from "next/link";
-import {
-  Inbox,
-  Search,
-  Filter,
-  User,
-  Clock,
-  CheckCircle2,
-  AlertCircle,
-  Building2,
-  ArrowRight,
-  Sparkles,
-  FileText,
-  Calendar,
-  Layers,
-  ChevronRight,
-  XCircle,
-} from "lucide-react";
+import { Inbox, Search, Clock, Building2, ArrowRight, FileText } from "lucide-react";
 
 interface Props {
-  initialInquiries: any[];
+  matches:number; metrics:Record<string,number>;
+  initialInquiries: NonNullable<Awaited<ReturnType<typeof import("@/app/actions/inquiry").getFactoryInquiries>>["data"]>;
   teamMembers: Array<{ id: string; name: string; email: string; role: string }>;
   userRole: string;
 }
 
 export default function FactoryInquiriesClient({
-  initialInquiries,
+  initialInquiries,metrics,matches,
   teamMembers,
-  userRole,
+
 }: Props) {
-  const [inquiries, setInquiries] = useState<any[]>(initialInquiries);
-  const [activeTab, setActiveTab] = useState<string>("ALL");
-  const [assigneeFilter, setAssigneeFilter] = useState<string>("ALL");
-  const [search, setSearch] = useState<string>("");
+  const {params,change,search:setSearch,draft:searchInput,value:search}=useListRoute();
+  const activeTab=params.get("tab")||"ALL";
+  const setActiveTab=(tab:string)=>change({tab,q:searchInput},true);
+  const assigneeFilter=params.get("assignedUserId")||"ALL";
+  const setAssigneeFilter=(assignedUserId:string)=>change({assignedUserId,q:searchInput});
+  const page={visible:initialInquiries,controls:<ServerPager label="inquiries" total={matches}/>};
 
-  const filteredInquiries = useMemo(() => {
-    return inquiries.filter((inq) => {
-      const status = inq.recipientStatus || inq.status;
-
-      // Tab filter
-      if (activeTab === "UNASSIGNED" && inq.assignedUserId) return false;
-      if (
-        activeTab === "IN_PROGRESS" &&
-        !["ASSIGNED", "IN_PROGRESS", "UNDER_REVIEW", "PENDING", "VIEWED"].includes(status)
-      )
-        return false;
-      if (activeTab === "AWAITING_APPROVAL" && status !== "AWAITING_APPROVAL") return false;
-      if (activeTab === "CHANGES" && status !== "CHANGES_REQUESTED" && status !== "BUYER_CHANGE_REQUESTED")
-        return false;
-      if (activeTab === "SENT" && status !== "SUBMITTED" && status !== "SENT_TO_BUYER" && status !== "APPROVED")
-        return false;
-      if (activeTab === "ACCEPTED" && status !== "ACCEPTED") return false;
-      if (activeTab === "DECLINED" && status !== "DECLINED") return false;
-      if (activeTab === "CLOSED" && status !== "CLOSED") return false;
-
-      // Assignee filter
-      if (assigneeFilter !== "ALL") {
-        if (assigneeFilter === "UNASSIGNED" && inq.assignedUserId) return false;
-        if (assigneeFilter !== "UNASSIGNED" && inq.assignedUserId !== assigneeFilter) return false;
-      }
-
-      // Search
-      if (search.trim()) {
-        const q = search.toLowerCase();
-        const matchNum = inq.inquiryNumber?.toLowerCase().includes(q);
-        const matchBuyer = inq.buyerName?.toLowerCase().includes(q);
-        const matchTitle = inq.title?.toLowerCase().includes(q);
-        const matchCategory = inq.productCategory?.toLowerCase().includes(q);
-        if (!matchNum && !matchBuyer && !matchTitle && !matchCategory) return false;
-      }
-
-      return true;
-    });
-  }, [inquiries, activeTab, assigneeFilter, search]);
-
-  const metrics = useMemo(() => {
-    return {
-      total: inquiries.length,
-      unassigned: inquiries.filter((i) => !i.assignedUserId && (i.recipientStatus || i.status) !== "CLOSED").length,
-      inProgress: inquiries.filter((i) =>
-        ["ASSIGNED", "IN_PROGRESS", "UNDER_REVIEW", "PENDING", "VIEWED"].includes(i.recipientStatus || i.status)
-      ).length,
-      awaitingApproval: inquiries.filter((i) => (i.recipientStatus || i.status) === "AWAITING_APPROVAL").length,
-      changesRequested: inquiries.filter((i) => ["CHANGES_REQUESTED", "BUYER_CHANGE_REQUESTED"].includes(i.recipientStatus || i.status)).length,
-      sentToBuyer: inquiries.filter((i) => ["SUBMITTED", "SENT_TO_BUYER", "APPROVED"].includes(i.recipientStatus || i.status)).length,
-      accepted: inquiries.filter((i) => (i.recipientStatus || i.status) === "ACCEPTED").length,
-      declined: inquiries.filter((i) => (i.recipientStatus || i.status) === "DECLINED").length,
-    };
-  }, [inquiries]);
 
   const getStatusBadge = (rawStatus: string) => {
     switch (rawStatus) {
@@ -166,7 +99,7 @@ export default function FactoryInquiriesClient({
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-[#011207] tracking-tight">Buyer Sourcing RFQs &amp; Inquiries</h1>
+          <h1 className="text-2xl font-extrabold text-[#011207] tracking-tight">Buyer inquiries</h1>
           <p className="text-sm text-[#3D5A2B] mt-1">
             Review incoming apparel RFQs, assign merchandising responsibilities, perform internal costings, and submit owner-approved quotations.
           </p>
@@ -210,7 +143,7 @@ export default function FactoryInquiriesClient({
             <input
               type="text"
               placeholder="Search by INQ #, buyer name, style..."
-              value={search}
+              aria-label="Search inquiries" value={searchInput}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full pl-9 pr-4 py-2 rounded-xl text-xs bg-white border border-[#D4E4C1] focus:outline-hidden focus:ring-2 focus:ring-[#8BC53D]/30 focus:border-[#8BC53D] shadow-2xs"
             />
@@ -262,7 +195,8 @@ export default function FactoryInquiriesClient({
       </div>
 
       {/* Inquiry List */}
-      {filteredInquiries.length === 0 ? (
+      {page.controls}
+        {initialInquiries.length === 0 ? (
         <div className="bg-white rounded-3xl border border-[#D4E4C1] p-12 text-center shadow-2xs">
           <div className="w-14 h-14 rounded-2xl bg-[#E2F0CC] text-[#3D5A2B] flex items-center justify-center mx-auto mb-4 border border-[#D4E4C1]">
             <Inbox className="w-7 h-7" />
@@ -276,8 +210,8 @@ export default function FactoryInquiriesClient({
         </div>
       ) : (
         <div className="space-y-3">
-          {filteredInquiries.map((inq) => {
-            const rawStatus = inq.recipientStatus || inq.status;
+          {page.visible.map((inq) => {
+            const rawStatus = inq.recipientStatus;
             const status = getStatusBadge(rawStatus);
             const isAwaitingOwner = rawStatus === "AWAITING_APPROVAL";
             const isAccepted = rawStatus === "ACCEPTED";
@@ -285,7 +219,7 @@ export default function FactoryInquiriesClient({
 
             return (
               <div
-                key={inq.recipientId || inq.id}
+                key={inq.recipientId}
                 className={`bg-white rounded-2xl border transition-all hover:shadow-md p-5 flex flex-col md:flex-row md:items-center justify-between gap-5 ${
                   isAwaitingOwner
                     ? "border-purple-300 ring-1 ring-purple-500/20 bg-purple-50/10"
@@ -327,7 +261,7 @@ export default function FactoryInquiriesClient({
                       </span>
                       <span>•</span>
                       <span>
-                        {inq.stylesCount || inq.styles?.length || 1} Style{(inq.stylesCount || inq.styles?.length || 1) !== 1 ? "s" : ""}
+                        {inq.stylesCount} Style{(inq.stylesCount) !== 1 ? "s" : ""}
                       </span>
                       <span>•</span>
                       <span>Target: {Number(inq.targetTotalQty || 0).toLocaleString()} pcs</span>
@@ -358,7 +292,7 @@ export default function FactoryInquiriesClient({
                   </div>
 
                   <Link
-                    href={`/dashboard/inquiries/${inq.inquiryId || inq.id}`}
+                    href={`/dashboard/inquiries/${inq.inquiryId}`}
                     className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-xs ${
                       isAwaitingOwner
                         ? "bg-purple-700 text-white hover:bg-purple-800 shadow-purple-600/20"

@@ -1,3 +1,5 @@
+import { getOrgContext } from "@/lib/auth-helpers";
+import { orderScope } from "@/lib/order-scope";
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -24,11 +26,13 @@ export default async function NewInvoicePage({
     ? [{ itemCode: "", description: styleNameParam, quantity: qtyParam, unitPrice: priceParam }]
     : undefined;
 
+  const context = await getOrgContext();
+  if (context.isProductionDepartment) redirect("/dashboard");
   const organization = await prisma.organization.findUnique({
     where: { id: session.user.organizationId },
     include: {
       orders: {
-        where: { deletedAt: null },
+        where: orderScope(context),
         include: {
           lineItems: {
             where: { deletedAt: null },
@@ -57,6 +61,8 @@ export default async function NewInvoicePage({
     })),
   }));
 
+  const selected = formattedOrders.find(o=>o.id===params.orderId);
+  if(params.orderId && !selected) return <p role="alert">This order is unavailable. Open an assigned order to create its invoice.</p>;
   const formattedOrg = {
     name: organization.name,
     location: organization.location,
@@ -70,6 +76,7 @@ export default async function NewInvoicePage({
   return (
     <InvoiceForm
       orders={formattedOrders}
+      defaultOrderId={selected?.id}
       organization={formattedOrg}
       nextInvoiceNumber={nextInvoiceNumber}
       defaultBuyerName={buyerNameParam}

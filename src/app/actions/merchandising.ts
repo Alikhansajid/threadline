@@ -1,210 +1,18 @@
 "use server";
+import { pendingGate } from "@/lib/operations";
+import { managesOffice } from "@/lib/team-access";
+import { orderScope, sampleScope } from "@/lib/order-scope";
 
-import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getOrgContext } from "@/lib/auth-helpers";
 import { recordAuditEvent } from "@/app/actions/audit";
 
-// ─── Zod Validation Schemas (Internal) ─────────────────────────────────────────
-
-const CreateInquirySchema = z.object({
-  buyerName: z.string().min(1, "Buyer name is required"),
-  buyerEmail: z.string().email("Invalid buyer email"),
-  styleCode: z.string().min(1, "Style code is required"),
-  styleDescription: z.string().min(1, "Style description is required"),
-  garmentCategory: z.string().min(1, "Garment category is required"),
-  targetDeliveryDate: z.string().nullable().optional(),
-  notes: z.string().nullable().optional(),
-});
-
-const CreateQuotationSchema = z.object({
-  inquiryId: z.string().nullable().optional(),
-  costingSheetId: z.string().nullable().optional(),
-  validUntil: z.string().min(1, "Valid until date is required"),
-  incoterm: z.enum(["FOB", "CIF", "EXW", "CFR", "DDP", "LDP"]).optional(),
-  currency: z.string().optional(),
-  buyerName: z.string().nullable().optional(),
-  buyerEmail: z.string().nullable().optional(),
-  season: z.string().nullable().optional(),
-  styleCode: z.string().nullable().optional(),
-  styleDescription: z.string().nullable().optional(),
-  targetExFactoryDate: z.string().nullable().optional(),
-  slabs: z
-    .array(
-      z.object({
-        minQuantity: z.number().int().positive(),
-        maxQuantity: z.number().int().positive().nullable().optional(),
-        unitPriceUSD: z.number().positive(),
-        marginPct: z.number(),
-      })
-    )
-    .min(1, "At least one pricing slab is required"),
-});
-
-const AddRevisionSchema = z.object({
-  quotationId: z.string().min(1),
-  incoterm: z.enum(["FOB", "CIF", "EXW", "CFR", "DDP", "LDP"]).optional(),
-  currency: z.string().optional(),
-  notes: z.string().nullable().optional(),
-  slabs: z
-    .array(
-      z.object({
-        minQuantity: z.number().int().positive(),
-        maxQuantity: z.number().int().positive().nullable().optional(),
-        unitPriceUSD: z.number().positive(),
-        marginPct: z.number(),
-      })
-    )
-    .min(1),
-});
-
-const ConvertToOrderSchema = z.object({
-  quotationId: z.string().min(1),
-  selectedSlabId: z.string().min(1),
-  targetExFactoryDate: z.string().min(1),
-  buyerPoNumber: z.string().min(1, "Buyer PO number is required"),
-  sizeBreakdown: z.record(z.string(), z.number()).optional(),
-  paymentTerms: z.string().nullable().optional(),
-  shipmentMode: z.string().nullable().optional(),
-});
-
-const CreateSampleSchema = z.object({
-  orderId: z.string().nullable().optional(),
-  inquiryId: z.string().nullable().optional(),
-  styleCode: z.string().min(1),
-  styleName: z.string().min(1),
-  sampleType: z.enum([
-    "PROTO",
-    "FIT",
-    "SIZE_SET",
-    "PP_SAMPLE",
-    "TOP",
-    "SHIPPING_SAMPLE",
-    "SALESMAN",
-    "PHOTO",
-    "WASH_SAMPLE",
-    "LAB_DIP",
-    "STRIKE_OFF",
-    "TRIM_APPROVAL",
-  ]),
-  targetDate: z.string().nullable().optional(),
-  techPackUrl: z.string().nullable().optional(),
-  assignedUserId: z.string().nullable().optional(),
-  buyerName: z.string().nullable().optional(),
-  buyerEmail: z.string().nullable().optional(),
-  notes: z.string().nullable().optional(),
-});
-
-const DispatchSampleSchema = z.object({
-  courierCarrier: z.string().min(1, "Courier carrier is required"),
-  courierAwb: z.string().min(1, "AWB tracking number is required"),
-});
-
-const RejectSampleSchema = z.object({
-  rejectionTags: z.array(z.string()).min(1, "At least one defect tag is required"),
-  feedbackComments: z.string().min(1, "Feedback comments are required"),
-  rejectionAttachments: z.array(z.string()).optional(),
-});
-
-const InitializeTaSchema = z.object({
-  orderId: z.string().min(1),
-  targetExFactoryDate: z.string().min(1),
-  targetPcd: z.string().optional(),
-  templateId: z.string().optional(),
-});
-
-const UpdateMilestoneSchema = z.object({
-  executionId: z.string().min(1),
-  actualDate: z.string().nullable().optional(),
-  revisedDate: z.string().nullable().optional(),
-  status: z.enum(["ON_TRACK", "AT_RISK", "DELAYED", "COMPLETED"]),
-  notes: z.string().nullable().optional(),
-  reason: z.string().nullable().optional(),
-  blockerReason: z.string().nullable().optional(),
-  isBlocked: z.boolean().optional(),
-});
-
-const CascadeMilestoneSchema = z.object({
-  scheduleId: z.string().min(1),
-  fromMilestoneId: z.string().min(1),
-  shiftDays: z.number().int().positive("Shift days must be a positive integer"),
-});
-
-const CreateBOMSchema = z.object({
-  orderId: z.string().nullable().optional(),
-  styleCode: z.string().min(1),
-  styleName: z.string().min(1),
-  totalOrderPcs: z.number().int().positive(),
-  items: z
-    .array(
-      z.object({
-        category: z.enum([
-          "FABRIC",
-          "YARN",
-          "TRIMS_ACCESSORIES",
-          "PACKAGING",
-          "LABEL_HANGTAG",
-        ]),
-        itemName: z.string().min(1),
-        specification: z.string().nullable().optional(),
-        unitOfMeasure: z.string().min(1),
-        consumptionPerPc: z.number().positive(),
-        wastageAllowancePct: z.number().optional(),
-        supplierName: z.string().nullable().optional(),
-        fabricWidthMeters: z.number().optional(),
-        fabricGsm: z.number().optional(),
-        unitPrice: z.number().optional(),
-      })
-    )
-    .min(1, "At least one BOM item is required"),
-});
-
-const UpdateReceiptSchema = z.object({
-  itemId: z.string().min(1),
-  receivedQty: z.number().nonnegative(),
-});
-
-const SavePackingListSchema = z.object({
-  orderId: z.string().min(1),
-  packingType: z.enum(["SOLID_SIZE_SOLID_COLOR", "RATIO_ASSORTED"]).optional(),
-  containerNumber: z.string().nullable().optional(),
-  sealNumber: z.string().nullable().optional(),
-  invoiceNumber: z.string().nullable().optional(),
-});
-
-const AddCartonSlabsSchema = z.object({
-  packingListId: z.string().min(1),
-  cartonSlabs: z
-    .array(
-      z.object({
-        cartonNumberStart: z.number().int().positive(),
-        cartonNumberEnd: z.number().int().positive(),
-        styleCode: z.string().min(1),
-        color: z.string().nullable().optional(),
-        sizeRatioBreakdown: z.record(z.string(), z.number()),
-        grossWeightPerCartonKg: z.number().positive(),
-        netWeightPerCartonKg: z.number().positive(),
-        lengthCm: z.number().positive(),
-        widthCm: z.number().positive(),
-        heightCm: z.number().positive(),
-      })
-    )
-    .min(1),
-});
-
-const GenerateExportPackageSchema = z.object({
-  packingListId: z.string().min(1),
-  commercialInvoiceNo: z.string().min(1),
-  billOfLadingNo: z.string().nullable().optional(),
-  certificateOfOriginNo: z.string().nullable().optional(),
-  customsDocNo: z.string().nullable().optional(),
-});
-
 // ─── 1. Merchandising Dashboard Metrics Aggregator ──────────────────────────
 
 export async function getMerchandisingDashboardMetrics() {
-  const { organization, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, role } = context;
   if (role !== "OWNER" && role !== "MARKETING_DEPARTMENT" && role !== "PRODUCTION_DEPARTMENT") {
     return { error: "Unauthorized access to merchandising metrics" };
   }
@@ -212,7 +20,7 @@ export async function getMerchandisingDashboardMetrics() {
   try {
     const [orders, taSchedules, samples, boms, reqs, packingLists] = await Promise.all([
       prisma.order.findMany({
-        where: { organizationId: organization.id, deletedAt: null },
+        where: { ...orderScope(context) },
         select: {
           id: true,
           poNumber: true,
@@ -225,23 +33,23 @@ export async function getMerchandisingDashboardMetrics() {
         },
       }),
       prisma.orderTaSchedule.findMany({
-        where: { organizationId: organization.id },
+        where: { organizationId: organization.id, order: orderScope(context) },
         select: { id: true, orderId: true, overallStatus: true },
       }),
       prisma.sampleRequest.findMany({
-        where: { organizationId: organization.id },
+        where: sampleScope(context),
         select: { id: true, status: true, sampleType: true, targetDate: true },
       }),
       prisma.styleBOM.findMany({
-        where: { organizationId: organization.id },
+        where: { organizationId: organization.id, OR: [{ order: orderScope(context) }, ...(managesOffice(context) ? [{ orderId: null }] : [])] },
         select: { id: true, status: true, items: { select: { readinessStatus: true, shortageQty: true } } },
       }),
       prisma.materialRequisition.findMany({
-        where: { organizationId: organization.id },
+        where: { organizationId: organization.id, OR: [{ order: orderScope(context) }, ...(managesOffice(context) ? [{ orderId: null }] : [])] },
         select: { id: true, status: true },
       }),
       prisma.packingList.findMany({
-        where: { organizationId: organization.id },
+        where: { organizationId: organization.id, OR: [{ order: orderScope(context) }, ...(managesOffice(context) ? [{ orderId: null }] : [])] },
         select: { id: true, totalCartons: true, totalCbm: true, isValidated: true },
       }),
     ]);
@@ -313,16 +121,17 @@ export async function getMerchandisingDashboardMetrics() {
         },
       },
     };
-  } catch (err: any) {
+  } catch (err) {
     console.error("getMerchandisingDashboardMetrics error:", err);
-    return { error: err.message || "Failed to load merchandising dashboard metrics" };
+    return { error: "Failed to load merchandising dashboard metrics" };
   }
 }
 
 // ─── 2. Command Center ("Needs Attention") Actionable Alert Engine ──────────
 
 export async function getMerchandisingCommandCenterAlerts() {
-  const { organization, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { role } = context;
   if (role !== "OWNER" && role !== "MARKETING_DEPARTMENT" && role !== "PRODUCTION_DEPARTMENT") {
     return { error: "Unauthorized" };
   }
@@ -345,7 +154,7 @@ export async function getMerchandisingCommandCenterAlerts() {
 
     // 1. Fetch Orders with relations
     const orders = await prisma.order.findMany({
-      where: { organizationId: organization.id, deletedAt: null, orderStatus: { not: "COMPLETED" } },
+      where: { ...orderScope(context), orderStatus: { not: "COMPLETED" } },
       include: {
         taSchedule: {
           include: {
@@ -485,20 +294,21 @@ export async function getMerchandisingCommandCenterAlerts() {
     alerts.sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
 
     return { success: true, alerts: alerts.slice(0, 15) };
-  } catch (err: any) {
+  } catch (err) {
     console.error("getMerchandisingCommandCenterAlerts error:", err);
-    return { error: err.message || "Failed to load command center alerts" };
+    return { error: "Failed to load command center alerts" };
   }
 }
 
 // ─── 3. Unified Order 360 Aggregator ────────────────────────────────────────
 
 export async function getOrder360View(orderId: string) {
-  const { organization, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization } = context;
 
   try {
     const order = await prisma.order.findUnique({
-      where: { id: orderId },
+      where: { id: orderId, ...orderScope(context) },
       include: {
         merchandiser: {
           select: { id: true, firstName: true, lastName: true, email: true },
@@ -509,7 +319,7 @@ export async function getOrder360View(orderId: string) {
         lineItems: {
           include: {
             stageProgress: {
-              include: { orderStage: true, loggedBy: true },
+              include: { orderStage: true, loggedBy: { select: {firstName:true,lastName:true,email:true} } },
               orderBy: { loggedAt: "desc" },
             },
           },
@@ -567,7 +377,7 @@ export async function getOrder360View(orderId: string) {
       prisma.quotation.findMany({
         where: {
           organizationId: organization.id,
-          OR: [{ convertedOrderId: order.id }, { buyerName: order.buyerName }],
+          convertedOrderId: order.id,
         },
         include: {
           revisions: {
@@ -579,17 +389,18 @@ export async function getOrder360View(orderId: string) {
       prisma.costingSheet.findMany({
         where: {
           organizationId: organization.id,
-          OR: [{ linkedOrderId: order.id }, { customerName: order.buyerName }],
+          linkedOrderId: order.id,
         },
       }),
-      prisma.auditLog.findMany({
+      managesOffice(context) ? prisma.auditLog.findMany({
         where: {
           organizationId: organization.id,
           entityId: order.id,
+          module: { notIn: ["OPERATIONS", "TEAMS", "SHIPPING"] },
         },
         orderBy: { createdAt: "desc" },
         take: 30,
-      }),
+      }) : [],
     ]);
 
     // Calculate Production Quantities
@@ -637,23 +448,18 @@ export async function getOrder360View(orderId: string) {
     const isPpApproved = ppSample?.status === "APPROVED" || ppSample?.status === "APPROVED_WITH_COMMENTS";
 
     // Overall Production Readiness Score
-    let readinessFactors = 0;
     let readinessScore = 0;
 
     // 1. BOM defined (25%)
-    readinessFactors += 25;
     if (order.styleBoms.length > 0) readinessScore += 25;
 
     // 2. Materials ready (35%)
-    readinessFactors += 35;
     readinessScore += Math.round((materialReadinessScore / 100) * 35);
 
     // 3. PP Sample Approved (25%)
-    readinessFactors += 25;
     if (isPpApproved) readinessScore += 25;
 
     // 4. Cutting Date Confirmed in T&A (15%)
-    readinessFactors += 15;
     const pcdMilestone = order.taSchedule?.executions.find(
       (e) => e.milestoneType === "PLANNED_CUTTING_DATE"
     );
@@ -670,7 +476,7 @@ export async function getOrder360View(orderId: string) {
     const hasValidatedPackingList = order.packingLists.some((p) => p.isValidated);
     const shipmentReadinessPct = (packingComplete ? 50 : Math.round((totalPackedQty / (totalOrderedQty || 1)) * 50)) +
       (hasValidatedPackingList ? 30 : 0) +
-      (order.stages.every((s) => s.isFinal || true) ? 20 : 0);
+      (order.stages.some(s=>s.isFinal) && order.lineItems.length>0 && order.lineItems.every(item=>item.stageProgress.reduce((n,log)=>log.orderStage.isFinal?n+log.quantity:n,0)>=item.totalQty) ? 20 : 0);
 
     return {
       success: true,
@@ -695,9 +501,9 @@ export async function getOrder360View(orderId: string) {
         },
       },
     };
-  } catch (err: any) {
+  } catch (err) {
     console.error("getOrder360View error:", err);
-    return { error: err.message || "Failed to load Order 360 View" };
+    return { error: "Failed to load Order 360 View" };
   }
 }
 
@@ -708,29 +514,37 @@ export async function updateOrderMerchandisingStatus(payload: {
   status: string;
   holdReason?: string | null;
   priority?: string;
-  merchandiserUserId?: string | null;
 }) {
-  const { organization, user, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, user, role } = context;
   if (role !== "OWNER" && role !== "MARKETING_DEPARTMENT") {
     return { error: "Permission denied." };
   }
 
   try {
     const existing = await prisma.order.findUnique({
-      where: { id: payload.orderId },
+      where: { id: payload.orderId, ...orderScope(context) },
     });
 
     if (!existing || existing.organizationId !== organization.id) {
       return { error: "Order not found" };
     }
 
+    if (["IN_PRODUCTION","PACKING"].includes(payload.status) && await prisma.sampleRequest.findFirst({
+      where: { ...pendingGate, organizationId: organization.id, orderId: payload.orderId },
+    })) return { error: "Release the required production samples first." };
+    if (payload.status === "READY_FOR_SHIPMENT" && existing.orderStatus !== payload.status)
+      return { error: "Release through Quality & dispatch." };
+    if (existing.orderStatus === "ON_HOLD" && payload.status !== "ON_HOLD" && !managesOffice(context))
+      return { error: "Management must clear this hold." };
+    if (!["CONFIRMED", "IN_SAMPLING", "MATERIAL_PLANNING", "IN_PRODUCTION", "PACKING", "READY_FOR_SHIPMENT", "ON_HOLD"].includes(payload.status)
+        || existing.orderStatus === "COMPLETED") return { error: "Invalid status. Completion requires recorded dispatch." };
     const updated = await prisma.order.update({
-      where: { id: payload.orderId },
+      where: { id: payload.orderId, ...orderScope(context), orderStatus: existing.orderStatus },
       data: {
         orderStatus: payload.status,
         holdReason: payload.status === "ON_HOLD" ? payload.holdReason || "Operational Review" : null,
         priority: payload.priority || existing.priority,
-        merchandiserUserId: payload.merchandiserUserId !== undefined ? payload.merchandiserUserId : existing.merchandiserUserId,
       },
     });
 
@@ -749,8 +563,8 @@ export async function updateOrderMerchandisingStatus(payload: {
     revalidatePath(`/dashboard/orders/${payload.orderId}`);
     revalidatePath("/dashboard/merchandising");
     return { success: true, order: updated };
-  } catch (err: any) {
-    return { error: err.message || "Failed to update order merchandising status" };
+  } catch {
+    return { error: "Failed to update order merchandising status" };
   }
 }
 
@@ -761,14 +575,15 @@ export async function toggleMilestoneBlocker(payload: {
   isBlocked: boolean;
   blockerReason?: string | null;
 }) {
-  const { organization, user, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, user, role } = context;
   if (role !== "OWNER" && role !== "PRODUCTION_DEPARTMENT" && role !== "MARKETING_DEPARTMENT") {
     return { error: "Permission denied." };
   }
 
   try {
     const milestone = await prisma.milestoneExecution.findUnique({
-      where: { id: payload.executionId },
+      where: { id: payload.executionId, organizationId: organization.id, schedule: { order: orderScope(context) } },
       include: { schedule: true },
     });
 
@@ -777,7 +592,7 @@ export async function toggleMilestoneBlocker(payload: {
     }
 
     const updated = await prisma.milestoneExecution.update({
-      where: { id: payload.executionId },
+      where: { id: payload.executionId, organizationId: organization.id, schedule: { order: orderScope(context) } },
       data: {
         isBlocked: payload.isBlocked,
         blockerReason: payload.isBlocked ? payload.blockerReason || "Blocker reported" : null,
@@ -798,8 +613,8 @@ export async function toggleMilestoneBlocker(payload: {
 
     revalidatePath("/dashboard/merchandising");
     return { success: true, milestone: updated };
-  } catch (err: any) {
-    return { error: err.message || "Failed to toggle milestone blocker" };
+  } catch {
+    return { error: "Failed to toggle milestone blocker" };
   }
 }
 
@@ -809,14 +624,15 @@ export async function updateMilestoneDateWithReason(payload: {
   reason: string;
   responsibleDepartment?: string;
 }) {
-  const { organization, user, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, user, role } = context;
   if (role !== "OWNER" && role !== "PRODUCTION_DEPARTMENT" && role !== "MARKETING_DEPARTMENT") {
     return { error: "Permission denied." };
   }
 
   try {
     const milestone = await prisma.milestoneExecution.findUnique({
-      where: { id: payload.executionId },
+      where: { id: payload.executionId, organizationId: organization.id, schedule: { order: orderScope(context) } },
     });
 
     if (!milestone || milestone.organizationId !== organization.id) {
@@ -828,7 +644,7 @@ export async function updateMilestoneDateWithReason(payload: {
     const varianceDays = Math.round(diffTime / (1000 * 3600 * 24));
 
     // Append to history logs
-    const existingLogs = Array.isArray(milestone.historyLogs) ? (milestone.historyLogs as any[]) : [];
+    const existingLogs = Array.isArray(milestone.historyLogs) ? milestone.historyLogs : [];
     const newLog = {
       changedAt: new Date().toISOString(),
       changedBy: user.email,
@@ -839,7 +655,7 @@ export async function updateMilestoneDateWithReason(payload: {
     };
 
     const updated = await prisma.milestoneExecution.update({
-      where: { id: payload.executionId },
+      where: { id: payload.executionId, organizationId: organization.id, schedule: { order: orderScope(context) } },
       data: {
         revisedDate: newRevisedDate,
         varianceDays,
@@ -862,7 +678,7 @@ export async function updateMilestoneDateWithReason(payload: {
 
     revalidatePath("/dashboard/merchandising");
     return { success: true, milestone: updated };
-  } catch (err: any) {
-    return { error: err.message || "Failed to update milestone date revision" };
+  } catch {
+    return { error: "Failed to update milestone date revision" };
   }
 }

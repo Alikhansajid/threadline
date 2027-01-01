@@ -1,10 +1,13 @@
 "use server";
 
+import { shipmentsReady } from "@/lib/shipments";
+import { orderScope } from "@/lib/order-scope";
+
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { getSubscriptionAccess } from "@/lib/subscription-gate";
-import { notifyBuyersOfOrderUpdate } from "@/app/actions/buyer";
+import { notifyBuyersOfOrderUpdate } from "@/lib/buyer-notifications";
 import { getOrgContext, getOrgContextWithRole } from "@/lib/auth-helpers";
 import { applyVisibilityFiltering } from "@/app/actions/portal";
 
@@ -116,8 +119,32 @@ const updateOrderSchema = z.object({
 
 // ─── Actions ──────────────────────────────────────────────────────────────────
 
+function orderLine(item: z.infer<typeof lineItemSchema>, orderId: string, organizationId: string) {
+  const sizeBreakdown: Record<string, number> = {};
+  let totalQty = 0;
+
+  for (const sizeRow of item.sizes) {
+    const qty = Number(sizeRow.quantity) || 0;
+    sizeBreakdown[sizeRow.label.trim()] = qty;
+    totalQty += qty;
+  }
+  return {
+    orderId,
+    organizationId,
+    itemCode: item.itemCode,
+    styleName: item.styleName,
+    fabricType: item.fabricType || null,
+    fabricGsm: item.fabricGsm ? Number(item.fabricGsm) : null,
+    color: item.color || null,
+    printDetails: item.printDetails || null,
+    unitPrice: item.unitPrice ? Number(item.unitPrice) : null,
+    sizeBreakdown,
+    totalQty,
+  };
+}
+
 export async function createOrder(data: CreateOrderPayload) {
-  const { userId, organization } = await getOrgContext();
+  const { userId, organization, role } = await getOrgContext();
 
   const validation = createOrderSchema.safeParse(data);
   if (!validation.success) {
@@ -147,6 +174,7 @@ export async function createOrder(data: CreateOrderPayload) {
         data: {
           organizationId: organization.id,
           createdByUserId: userId,
+          merchandiserUserId: role === "MARKETING_DEPARTMENT" ? userId : null,
           buyerName: validData.buyerName,
           buyerRepresentative: validData.buyerRepresentative || null,
           poNumber: validData.poNumber || null,
@@ -158,32 +186,9 @@ export async function createOrder(data: CreateOrderPayload) {
         },
       });
 
-      for (const item of validData.lineItems) {
-        const sizeBreakdown: Record<string, number> = {};
-        let totalQty = 0;
-
-        for (const sizeRow of item.sizes) {
-          const qty = Number(sizeRow.quantity) || 0;
-          sizeBreakdown[sizeRow.label.trim()] = qty;
-          totalQty += qty;
-        }
-
-        await tx.orderLineItem.create({
-          data: {
-            orderId: newOrder.id,
-            organizationId: organization.id,
-            itemCode: item.itemCode,
-            styleName: item.styleName,
-            fabricType: item.fabricType || null,
-            fabricGsm: item.fabricGsm ? Number(item.fabricGsm) : null,
-            color: item.color || null,
-            printDetails: item.printDetails || null,
-            unitPrice: item.unitPrice ? Number(item.unitPrice) : null,
-            sizeBreakdown,
-            totalQty,
-          },
-        });
-      }
+      await tx.orderLineItem.createMany({
+        data: validData.lineItems.map(item => orderLine(item, newOrder.id, organization.id)),
+      });
 
       await tx.orderStage.createMany({
         data: validData.stages.map((s) => ({
@@ -213,10 +218,10 @@ export async function createOrder(data: CreateOrderPayload) {
 }
 
 export async function getOrders() {
-  const { organization } = await getOrgContext();
+  const context = await getOrgContext();
 
   const orders = await prisma.order.findMany({
-    where: { organizationId: organization.id, deletedAt: null },
+    where: orderScope(context),
     orderBy: { createdAt: "desc" },
     include: {
       lineItems: {
@@ -232,11 +237,12 @@ export async function getOrders() {
 }
 
 export async function getOrderById(orderId: string) {
-  const { organization, role } = await getOrgContextWithRole();
+  const context = await getOrgContextWithRole();
+  const { organization, role } = context;
 
   const [order, rule] = await Promise.all([
     prisma.order.findUnique({
-      where: { id: orderId },
+      where: { id: orderId, ...orderScope(context) },
       include: {
         stages: {
           orderBy: { sequence: "asc" },
@@ -245,7 +251,7 @@ export async function getOrderById(orderId: string) {
           where: { deletedAt: null },
           include: {
             stageProgress: {
-              include: { orderStage: true, loggedBy: true },
+              include: { orderStage: true, loggedBy: { select: { firstName: true, lastName: true } } },
               orderBy: { loggedAt: "desc" },
             },
           },
@@ -278,7 +284,7 @@ export async function getOrderById(orderId: string) {
     );
     return { error: "Order not found." };
   }
-  
+
   if (order.deletedAt !== null) {
     return { error: "Order not found." };
   }
@@ -288,7 +294,8 @@ export async function getOrderById(orderId: string) {
 }
 
 export async function updateOrder(data: UpdateOrderPayload) {
-  const { organization } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization } = context;
 
   const validation = updateOrderSchema.safeParse(data);
   if (!validation.success) {
@@ -298,7 +305,7 @@ export async function updateOrder(data: UpdateOrderPayload) {
   const validData = validation.data;
 
   const order = await prisma.order.findUnique({
-    where: { id: validData.orderId },
+    where: { id: validData.orderId, ...orderScope(context) },
     include: { lineItems: { include: { stageProgress: true } } },
   });
 
@@ -306,6 +313,7 @@ export async function updateOrder(data: UpdateOrderPayload) {
     return { error: "Order not found." };
   }
 
+  const locked = await shipmentsReady();
   const hasProgress = order.lineItems.some((item) => item.stageProgress.length > 0);
 
   const oldValues = {
@@ -322,7 +330,7 @@ export async function updateOrder(data: UpdateOrderPayload) {
   try {
     await prisma.$transaction(async (tx) => {
       await tx.order.update({
-        where: { id: order.id },
+        where: { id: order.id, ...orderScope(context), ...(locked ? { shipment: null } : {}) },
         data: {
           buyerName: validData.buyerName,
           buyerRepresentative: validData.buyerRepresentative || null,
@@ -340,32 +348,9 @@ export async function updateOrder(data: UpdateOrderPayload) {
           where: { orderId: order.id },
         });
 
-        for (const item of validData.lineItems) {
-          const sizeBreakdown: Record<string, number> = {};
-          let totalQty = 0;
-
-          for (const sizeRow of item.sizes) {
-            const qty = Number(sizeRow.quantity) || 0;
-            sizeBreakdown[sizeRow.label.trim()] = qty;
-            totalQty += qty;
-          }
-
-          await tx.orderLineItem.create({
-            data: {
-              orderId: order.id,
-              organizationId: organization.id,
-              itemCode: item.itemCode,
-              styleName: item.styleName,
-              fabricType: item.fabricType || null,
-              fabricGsm: item.fabricGsm ? Number(item.fabricGsm) : null,
-              color: item.color || null,
-              printDetails: item.printDetails || null,
-              unitPrice: item.unitPrice ? Number(item.unitPrice) : null,
-              sizeBreakdown,
-              totalQty,
-            },
-          });
-        }
+        await tx.orderLineItem.createMany({
+          data: validData.lineItems.map(item => orderLine(item, order.id, organization.id)),
+        });
       }
     });
 
@@ -389,7 +374,7 @@ export async function updateOrder(data: UpdateOrderPayload) {
       changedFields.push({ field: "Delivery Deadline", from: fmt(oldValues.deadline), to: fmt(newDeadline) });
 
     if (changedFields.length > 0) {
-      notifyBuyersOfOrderUpdate(
+      await notifyBuyersOfOrderUpdate(
         order.id,
         changedFields.map((cf) => cf.field)
       ).catch(console.error);
@@ -424,7 +409,7 @@ export async function deleteOrder(orderId: string) {
   try {
     await prisma.$transaction(async (tx) => {
       await tx.order.update({
-        where: { id: orderId, organizationId: organization.id },
+        where: { id: orderId, organizationId: organization.id, ...(await shipmentsReady() ? { shipment: null } : {}) },
         data: { deletedAt: new Date() },
       });
       await tx.orderLineItem.updateMany({
@@ -439,4 +424,32 @@ export async function deleteOrder(orderId: string) {
     console.error("Delete Order Error:", error);
     return { error: "Failed to delete order." };
   }
+}
+
+export async function assignOrder(orderId: string, assignee: string | null, previous: string | null) {
+  const { organization, role, teamsEnabled } = await getOrgContext();
+  if (teamsEnabled) return { error: "Assign this order from Teams & work." };
+  if (role !== "OWNER") return { error: "Only the office owner can assign orders." };
+  if (!z.string().min(1).safeParse(orderId).success ||
+      !z.array(z.string().min(1).nullable()).safeParse([assignee, previous]).success) {
+    return { error: "Invalid assignment." };
+  }
+  if (!(await getSubscriptionAccess(organization.id, organization.subscription)).canAccess) {
+    return { error: "An active subscription is required." };
+  }
+  const updated = await prisma.$transaction(async tx => {
+    if (assignee && !await tx.orgMembership.findFirst({
+      where: { userId: assignee, organizationId: organization.id, role: "MARKETING_DEPARTMENT",
+        deletedAt: null, user: { deletedAt: null } },
+      select: { id: true },
+    })) return false;
+    const result = await tx.order.updateMany({
+      where: { id: orderId, organizationId: organization.id, deletedAt: null, merchandiserUserId: previous },
+      data: { merchandiserUserId: assignee },
+    });
+    return result.count === 1;
+  }, { isolationLevel: "Serializable" });
+  if (!updated) return { error: "Assignment unavailable or changed. Refresh and try again." };
+  revalidatePath("/dashboard", "layout");
+  return { success: true };
 }

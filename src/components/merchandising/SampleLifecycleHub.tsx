@@ -1,133 +1,58 @@
 "use client";
 
+
+import { ServerPager, useListRoute } from "@/components/ServerPager";
 import React, { useState, useEffect } from "react";
-import {
-  Sparkles,
-  Search,
-  Filter,
-  Layers,
-  Plus,
-  CalendarCheck,
-  CheckCircle2,
-  AlertTriangle,
-  Clock,
-  Truck,
-  TrendingUp,
-  RefreshCw,
-  GitCompare,
-  AlertOctagon,
-  ChevronRight,
-  ShieldCheck,
-  User,
-  ArrowRight,
-  ExternalLink,
-} from "lucide-react";
-import { getSampleAnalytics, startSampleDevelopment, logSampleDelivery, releaseSampleToProduction } from "@/app/actions/sample";
+import { Search, Layers, Truck, GitCompare, AlertOctagon, ChevronRight } from "lucide-react";
+import { getSampleAnalytics } from "@/app/actions/sample";
 import { SampleDetailModal } from "./SampleDetailModal";
 import { SampleRevisionCompareModal } from "./SampleRevisionCompareModal";
-import toast from "react-hot-toast";
 
 interface SampleLifecycleHubProps {
-  initialSamples: any[];
-  initialOrders: any[];
-  initialInquiries: any[];
-  onRequestNewSample: () => void;
+  total:number;
+  initialSampleId?: string | null;
+  initialSamples: import("@/lib/document-types").SampleRow[];
+  initialOrders: import("@/lib/document-types").OrderRow[];
+  initialInquiries: import("@prisma/client").Inquiry[];
   onRefreshData?: () => void;
 }
 
 export function SampleLifecycleHub({
-  initialSamples,
-  initialOrders,
-  initialInquiries,
-  onRequestNewSample,
+  initialSamples, initialSampleId,total,
+
   onRefreshData,
 }: SampleLifecycleHubProps) {
-  const [samples, setSamples] = useState<any[]>(initialSamples);
-  const [selectedSampleId, setSelectedSampleId] = useState<string | null>(null);
+  const samples = initialSamples;
+  const [selectedSampleId, setSelectedSampleId] = useState<string | null>(initialSamples.find(s=>s.id===initialSampleId)?.id ?? null);
   const [compareSampleData, setCompareSampleData] = useState<{ sampleId: string; count: number } | null>(null);
 
   // Search and filters
-  const [searchQuery, setSearchQuery] = useState("");
-  const [typeFilter, setTypeFilter] = useState("ALL");
-  const [statusFilter, setStatusFilter] = useState("ALL");
-  const [priorityFilter, setPriorityFilter] = useState("ALL");
+  const {draft:searchQueryInput,search:setQuery,change,params}=useListRoute();
+  const typeFilter=params.get("type")||"ALL";
+  const statusFilter=params.get("status")||"ALL";
+  const setStatusFilter=(status:string)=>change({status,sampleId:"",q:searchQueryInput});
+  const setTypeFilter=(type:string)=>change({type,sampleId:"",q:searchQueryInput});
+  const setSearchQuery=(value:string)=>setQuery(value);
 
   // Analytics
-  const [analytics, setAnalytics] = useState<any>(null);
-  const [loadingAction, setLoadingAction] = useState<string | null>(null);
+  const [analytics, setAnalytics] = useState<Awaited<ReturnType<typeof getSampleAnalytics>> | undefined>(undefined);
 
   useEffect(() => {
-    setSamples(initialSamples);
-    loadAnalytics();
+    let active = true;
+    getSampleAnalytics().then(res => { if (active) setAnalytics(res); }).catch(() => { if (active) setAnalytics(null); });
+    return () => { active = false; };
   }, [initialSamples]);
 
   const loadAnalytics = async () => {
     const res = await getSampleAnalytics();
-    if (res) setAnalytics(res);
-  };
-
-  const handleStartDev = async (sampleId: string) => {
-    setLoadingAction(`dev-${sampleId}`);
-    const res = await startSampleDevelopment(sampleId);
-    setLoadingAction(null);
-    if (res.error) toast.error(res.error);
-    else {
-      toast.success("Sample development in progress!");
-      if (onRefreshData) onRefreshData();
-    }
-  };
-
-  const handleMarkDelivered = async (sampleId: string) => {
-    setLoadingAction(`del-${sampleId}`);
-    const res = await logSampleDelivery(sampleId);
-    setLoadingAction(null);
-    if (res.error) toast.error(res.error);
-    else {
-      toast.success("Delivered! Sample moved to Buyer Review.");
-      if (onRefreshData) onRefreshData();
-    }
-  };
-
-  const handleReleaseProd = async (sampleId: string) => {
-    setLoadingAction(`prod-${sampleId}`);
-    const res = await releaseSampleToProduction(sampleId);
-    setLoadingAction(null);
-    if (res.error) toast.error(res.error);
-    else {
-      toast.success("PP Sample Authorized! Bulk production released.");
-      if (onRefreshData) onRefreshData();
-    }
+    setAnalytics(res);
   };
 
   // Filtered samples
-  const filteredSamples = samples.filter((s) => {
-    const q = searchQuery.toLowerCase();
-    const matchQuery =
-      !q ||
-      (s.sampleNumber && s.sampleNumber.toLowerCase().includes(q)) ||
-      (s.styleCode && s.styleCode.toLowerCase().includes(q)) ||
-      (s.styleName && s.styleName.toLowerCase().includes(q)) ||
-      (s.buyerName && s.buyerName.toLowerCase().includes(q)) ||
-      (s.order?.poNumber && s.order.poNumber.toLowerCase().includes(q)) ||
-      (s.colorway && s.colorway.toLowerCase().includes(q));
-
-    const matchType = typeFilter === "ALL" || s.sampleType === typeFilter;
-    const matchStatus =
-      statusFilter === "ALL" ||
-      (statusFilter === "ACTIVE" && s.status !== "APPROVED" && s.status !== "CANCELLED" && s.status !== "PRODUCTION_RELEASED") ||
-      (statusFilter === "AWAITING_BUYER" && (s.status === "BUYER_REVIEW" || s.status === "UNDER_BUYER_REVIEW" || s.status === "DELIVERED")) ||
-      (statusFilter === "REVISION_REQUIRED" && (s.status === "REVISION_REQUIRED" || s.status === "REJECTED" || s.status === "REJECTED_RESUBMIT")) ||
-      (statusFilter === "APPROVED" && (s.status === "APPROVED" || s.status === "APPROVED_WITH_COMMENTS" || s.status === "PRODUCTION_RELEASED")) ||
-      s.status === statusFilter;
-
-    const matchPriority = priorityFilter === "ALL" || s.priority === priorityFilter;
-
-    return matchQuery && matchType && matchStatus && matchPriority;
-  });
-
-  // Calculate quick alert items
-  const now = Date.now();
-  const alertItems: any[] = [];
+  const filteredSamples=samples;
+  const page={visible:samples,controls:<ServerPager total={total} label="samples"/>};
+  const [now] = useState(() => Date.now());
+  const alertItems: { id: string; title: string; desc: string; severity: string }[] = [];
 
   samples.forEach((s) => {
     if (s.status !== "APPROVED" && s.status !== "CANCELLED" && s.status !== "PRODUCTION_RELEASED") {
@@ -158,42 +83,42 @@ export function SampleLifecycleHub({
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
-      
-      {/* 1. KPI & Analytics Bento */}
+
+      {analytics===null && <p role="status" className="text-sm text-slate-600">Sample totals unavailable. <button type="button" onClick={()=>void loadAnalytics().catch(()=>setAnalytics(null))} className="underline">Retry</button></p>}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
           <span className="text-[11px] font-mono text-slate-400 uppercase block">Active Samples</span>
-          <div className="text-2xl font-extrabold text-slate-900 mt-1">{analytics?.active ?? samples.length}</div>
+          <div className="text-2xl font-extrabold text-slate-900 mt-1">{analytics?.active ?? "\u2014"}</div>
           <span className="text-[10px] text-slate-500 font-mono">In pipeline</span>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
           <span className="text-[11px] font-mono text-slate-400 uppercase block">Awaiting Buyer</span>
-          <div className="text-2xl font-extrabold text-amber-600 mt-1">{analytics?.awaitingBuyer ?? 0}</div>
+          <div className="text-2xl font-extrabold text-amber-600 mt-1">{analytics?.awaitingBuyer ?? "\u2014"}</div>
           <span className="text-[10px] text-slate-500 font-mono">Review gate</span>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
           <span className="text-[11px] font-mono text-slate-400 uppercase block">In Development</span>
-          <div className="text-2xl font-extrabold text-blue-600 mt-1">{analytics?.inDevelopment ?? 0}</div>
+          <div className="text-2xl font-extrabold text-blue-600 mt-1">{analytics?.inDevelopment ?? "\u2014"}</div>
           <span className="text-[10px] text-slate-500 font-mono">Sampling floor</span>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
           <span className="text-[11px] font-mono text-slate-400 uppercase block">Revision Required</span>
-          <div className="text-2xl font-extrabold text-red-600 mt-1">{analytics?.revisionRequired ?? 0}</div>
+          <div className="text-2xl font-extrabold text-red-600 mt-1">{analytics?.revisionRequired ?? "\u2014"}</div>
           <span className="text-[10px] text-slate-500 font-mono">Resubmissions</span>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
           <span className="text-[11px] font-mono text-slate-400 uppercase block">Approved</span>
-          <div className="text-2xl font-extrabold text-emerald-600 mt-1">{analytics?.approved ?? 0}</div>
+          <div className="text-2xl font-extrabold text-emerald-600 mt-1">{analytics?.approved ?? "\u2014"}</div>
           <span className="text-[10px] text-slate-500 font-mono">Ready for bulk</span>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
           <span className="text-[11px] font-mono text-slate-400 uppercase block">Avg Turnaround</span>
-          <div className="text-2xl font-extrabold text-purple-600 mt-1">{analytics?.avgApprovalTimeDays ?? "3.2"}d</div>
+          <div className="text-2xl font-extrabold text-purple-600 mt-1">{analytics?.avgApprovalTimeDays != null ? analytics.avgApprovalTimeDays+"d" : analytics ? "N/A" : "\u2014"}</div>
           <span className="text-[10px] text-slate-500 font-mono">Buyer approval time</span>
         </div>
       </div>
@@ -203,7 +128,7 @@ export function SampleLifecycleHub({
         <div className="bg-amber-50/50 border border-amber-200 rounded-2xl p-4 shadow-xs space-y-2">
           <div className="flex items-center gap-2 text-xs font-bold text-amber-900">
             <AlertOctagon className="w-4 h-4 text-red-600 animate-pulse" />
-            <span>Sampling Command Center — Items Needing Attention Today ({alertItems.length})</span>
+            <span>Samples needing attention ({alertItems.length})</span>
           </div>
           <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
             {alertItems.slice(0, 5).map((alert, idx) => (
@@ -229,7 +154,7 @@ export function SampleLifecycleHub({
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            value={searchQuery}
+            aria-label="Search samples" value={searchQueryInput}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search style code, style name, PO #, buyer, color..."
             className="w-full pl-9 pr-4 py-2 text-xs border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#8BC53D]"
@@ -279,34 +204,22 @@ export function SampleLifecycleHub({
             <option value="TRIM_APPROVAL">Trim &amp; Accessory</option>
           </select>
 
-          <button
-            onClick={onRequestNewSample}
-            className="px-4 py-2 bg-[#8BC53D] hover:bg-[#547F24] text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 shrink-0"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Request Sample</span>
-          </button>
         </div>
       </div>
 
       {/* 4. Interactive Sample Cards Grid */}
+      {page.controls}
       {filteredSamples.length === 0 ? (
         <div className="bg-white rounded-2xl p-12 border border-slate-200 text-center space-y-4 shadow-xs">
           <Layers className="h-12 w-12 text-slate-300 mx-auto" />
           <h3 className="text-base font-bold text-slate-900">No Samples Found</h3>
           <p className="text-slate-500 text-xs max-w-md mx-auto">
-            Try adjusting your search query or filter options, or click &quot;Request Sample&quot; to initialize sample development.
+            Try a different search or filter, or use &quot;Request Sample&quot; above to start a new sample.
           </p>
-          <button
-            onClick={onRequestNewSample}
-            className="bg-[#8BC53D] text-white px-5 py-2.5 rounded-xl font-bold text-xs hover:bg-[#547F24] transition-all"
-          >
-            Request Sample
-          </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredSamples.map((sample) => {
+          {page.visible.map((sample) => {
             const isSampleApproved = sample.status === "APPROVED" || sample.status === "APPROVED_WITH_COMMENTS" || sample.status === "PRODUCTION_RELEASED";
             const isSampleRejected = sample.status === "REVISION_REQUIRED" || sample.status === "REJECTED" || sample.status === "REJECTED_RESUBMIT";
             const latestRev = sample.revisions?.[0];

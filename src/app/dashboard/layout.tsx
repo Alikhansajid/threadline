@@ -1,14 +1,8 @@
+import { dashboardAccess } from "@/lib/dashboard-access";
+import { inquiryScope } from "@/lib/order-scope";
 import { auth, signOut } from "@/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import Link from "next/link";
-import { MapPin, AlertCircle, LogOut, Building2 } from "lucide-react";
-import SidebarNav from "@/components/SidebarNav";
-import { getSubscriptionAccess } from "@/lib/subscription-gate";
-import { SubscriptionProvider } from "@/components/SubscriptionContext";
-import { SubscriptionGate } from "@/components/SubscriptionGate";
-import { MobileSidebar } from "@/components/MobileSidebar";
-import { WorkspaceSwitcher } from "@/components/WorkspaceSwitcher";
 import { DashboardShell } from "@/components/DashboardShell";
 
 export default async function DashboardLayout({
@@ -20,15 +14,16 @@ export default async function DashboardLayout({
   if (!session?.user?.id) redirect("/sign-in");
   const userId = session.user.id;
 
+  const isFactoryMember = session.user.organizationId && session.user.role !== "BUYER";
   const [dbUser, buyerProfile, buyerMembership] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
       select: { firstName: true, lastName: true, imageUrl: true, email: true },
     }),
-    prisma.buyerProfile.findUnique({
-      where: { userId },
+    isFactoryMember ? null : prisma.buyerProfile.findUnique({
+      where: { userId }, select:{userId:true},
     }),
-    session.user.organizationId
+    !isFactoryMember && session.user.organizationId
       ? prisma.orgMembership.findFirst({
           where: {
             userId,
@@ -41,7 +36,6 @@ export default async function DashboardLayout({
   ]);
 
   // Only redirect users who are purely buyers without an active factory role
-  const isFactoryMember = session.user.organizationId && session.user.role !== "BUYER";
   if (!isFactoryMember && (buyerProfile || buyerMembership)) {
     redirect("/buyer-portal");
   }
@@ -50,46 +44,13 @@ export default async function DashboardLayout({
     redirect("/invite-check");
   }
 
-  const userEmail = session.user.email?.toLowerCase();
-  if (userEmail) {
-    const pendingInvite = await prisma.teamInvite.findFirst({
-      where: {
-        invitedEmail: userEmail,
-        status: "PENDING",
-        expiresAt: { gt: new Date() },
-      },
-    });
-
-    if (pendingInvite) {
-      redirect("/invite-check");
-    }
-  }
-
-  const organization = await prisma.organization.findUnique({
-    where: { id: session.user.organizationId },
-    include: {
-      memberships: {
-        where: {
-          userId,
-          deletedAt: null,
-        },
-        take: 1,
-      },
-    },
-  });
-
-  if (!organization || !organization.memberships[0]) {
-    redirect("/invite-check");
-  }
-
-  const membership = organization.memberships[0];
-
-  const subAccess = await getSubscriptionAccess(organization.id);
+  const {ctx,subAccess} = await dashboardAccess();
+  const {organization} = ctx;
 
   // Fetch count of new submitted inquiries for WhatsApp-style notification badge
-  const initialNewInquiryCount = await prisma.inquiry.count({
+  const initialNewInquiryCount = !subAccess.canAccess ? 0 : await prisma.inquiry.count({
     where: {
-      organizationId: organization.id,
+      ...inquiryScope(ctx),
       status: "SUBMITTED",
     },
   });
@@ -107,10 +68,11 @@ export default async function DashboardLayout({
 
   return (
     <DashboardShell
-      role={membership.role}
+      role={ctx.role}
       displayName={displayName}
       initials={initials}
       userImage={userImage}
+      organizationName={organization.name}
       organizationLocation={organization.location}
       subAccess={subAccess}
       initialNewInquiryCount={initialNewInquiryCount}

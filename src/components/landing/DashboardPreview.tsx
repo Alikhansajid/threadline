@@ -1,18 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import {
-  BarChart3,
-  ClipboardList,
-  Clock,
-  MessageSquare,
-  Package,
-  TrendingUp,
-  AlertTriangle,
-  Receipt,
-  Factory,
-  Users,
-} from "lucide-react";
+import { BarChart3, ClipboardList, Clock, MessageSquare, Package, TrendingUp, AlertTriangle, Receipt, Factory } from "lucide-react";
 
 const spring = { type: "spring" as const, stiffness: 260, damping: 20 };
 

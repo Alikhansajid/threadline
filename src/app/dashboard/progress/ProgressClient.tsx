@@ -1,9 +1,13 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { ServerPager, useListRoute } from "@/components/ServerPager";
+import { useState, useMemo } from "react";
 import { logProductionProgress } from "@/app/actions/progress";
-import { CheckCircle2, PlayCircle, Circle, AlertCircle, Loader2, Wrench, Search, Info, X, Calendar } from "lucide-react";
+import { CheckCircle2, Loader2, Wrench, Search, Info } from "lucide-react";
 import { useRouter } from "next/navigation";
+
+type ProgressOrder = Awaited<ReturnType<typeof import("@/app/actions/progress").getActiveOrdersWithLineItems>>["orders"][number];
+type ProgressItem = ProgressOrder["lineItems"][number] & { stages?: OrderStage[]; order?: { stages: OrderStage[] } };
 
 interface OrderStage {
   id: string;
@@ -13,51 +17,49 @@ interface OrderStage {
   isFinal: boolean;
 }
 
-export default function ProgressClient({ 
-  initialOrders, 
-  userMap = {}, 
-  currentUserFullname = "Current User" 
-}: { 
-  initialOrders: any[]; 
-  userMap?: Record<string, string>;
+export default function ProgressClient({
+  initialOrders,total,
+
+  currentUserFullname = "Current User"
+}: {
+  initialOrders: ProgressOrder[]; total:number;
   currentUserFullname?: string;
 }) {
   const router = useRouter();
 
   // Search & Navigation states
-  const [searchTerm, setSearchTerm] = useState("");
-  const [selectedLineItemId, setSelectedLineItemId] = useState<string | null>(null);
-  const [expandedOrders, setExpandedOrders] = useState<Record<string, boolean>>({});
+  const {search:setSearchTerm,draft:searchTermInput}=useListRoute();
+  const [selectedLineItemId, setSelectedLineItemId] = useState<string | null>(() => initialOrders[0]?.lineItems[0]?.id ?? null);
+  const [expandedOrders, setExpandedOrders] = useState<Record<string, boolean>>(() => initialOrders.length ? { [initialOrders[0].id]: true } : {});
   const [isMobilePanelOpen, setIsMobilePanelOpen] = useState(false);
 
   // Yield Report Form States
-  const [selectedStageId, setSelectedStageId] = useState<string>("");
+  const [stageChoice, setSelectedStageId] = useState<string>("");
   const [quantity, setQuantity] = useState<number | "">("");
   const [operatorUnit, setOperatorUnit] = useState("");
   const [defectRate, setDefectRate] = useState<number | "">("");
   const [stageStatus, setStageStatus] = useState("In Progress (Running)");
-  
+
   // Submit, feedback & confirmation overlay states
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showConfirm, setShowConfirm] = useState(false);
   const [toast, setToast] = useState<{ message: string } | null>(null);
 
-  // Expand the first order card automatically on load
-  useEffect(() => {
-    if (initialOrders.length > 0) {
-      setExpandedOrders({ [initialOrders[0].id]: true });
-      if (initialOrders[0].lineItems?.length > 0) {
-        setSelectedLineItemId(initialOrders[0].lineItems[0].id);
-      }
+  const [priorOrders,setPriorOrders]=useState(initialOrders);
+  if(priorOrders!==initialOrders){
+    setPriorOrders(initialOrders);
+    if(!initialOrders.some(order=>order.lineItems.some(item=>item.id===selectedLineItemId))){
+      setSelectedLineItemId(initialOrders[0]?.lineItems[0]?.id??null);
+      setExpandedOrders(initialOrders.length?{[initialOrders[0].id]:true}:{});
+      setSelectedStageId("");setQuantity("");setOperatorUnit("");setDefectRate("");setIsMobilePanelOpen(false);
     }
-  }, [initialOrders]);
-
+  }
   // Find selected item details in nested initialOrders
-  const selectedItem = useMemo(() => {
+  const selectedItem = (() => {
     if (!selectedLineItemId) return null;
     for (const order of initialOrders) {
-      const match = order.lineItems?.find((li: any) => li.id === selectedLineItemId);
+      const match = order.lineItems?.find((li) => li.id === selectedLineItemId);
       if (match) {
         return {
           ...match,
@@ -71,28 +73,21 @@ export default function ProgressClient({
       }
     }
     return null;
-  }, [initialOrders, selectedLineItemId]);
+  })();
 
   const currentOrderStages: OrderStage[] = useMemo(() => selectedItem?.order?.stages || [], [selectedItem]);
 
-  // Set default stage when selected item changes
-  useEffect(() => {
-    if (currentOrderStages.length > 0) {
-      setSelectedStageId(currentOrderStages[0].id);
-    } else {
-      setSelectedStageId("");
-    }
-  }, [selectedLineItemId, currentOrderStages]);
+  const selectedStageId = currentOrderStages.find(stage => stage.id === stageChoice)?.id ?? currentOrderStages[0]?.id ?? "";
 
   // Helper to calculate stage calculations for a line item
-  const calculateStageData = (item: any) => {
+  const calculateStageData = (item: ProgressItem) => {
     const itemStages: OrderStage[] = item.order?.stages || [];
     const cumulative: Record<string, number> = {};
     itemStages.forEach(s => cumulative[s.id] = 0);
-    
-    const latestLogs: Record<string, any> = {};
 
-    item.stageProgress?.forEach((log: any) => {
+    const latestLogs: Record<string, ProgressItem["stageProgress"][number]> = {};
+
+    item.stageProgress?.forEach((log) => {
       const stageId = log.orderStageId;
       if (cumulative[stageId] !== undefined) {
         cumulative[stageId] += log.quantity;
@@ -118,12 +113,12 @@ export default function ProgressClient({
   };
 
   // Helper to calculate active stage and completion for a style row
-  const getStyleActiveStageName = (item: any) => {
+  const getStyleActiveStageName = (item: ProgressItem) => {
     const itemStages: OrderStage[] = item.stages || item.order?.stages || [];
     const cumulative: Record<string, number> = {};
     itemStages.forEach(s => cumulative[s.id] = 0);
-    
-    item.stageProgress?.forEach((log: any) => {
+
+    item.stageProgress?.forEach((log) => {
       if (cumulative[log.orderStageId] !== undefined) {
         cumulative[log.orderStageId] += log.quantity;
       }
@@ -139,49 +134,50 @@ export default function ProgressClient({
     return currentStageName;
   };
 
-  const getStyleProgressPct = (item: any) => {
+  const getStyleProgressPct = (item: ProgressItem) => {
     const itemStages: OrderStage[] = item.stages || item.order?.stages || [];
     const finalStage = itemStages.find(s => s.isFinal);
     if (!finalStage) return 0;
-    
+
     let finalQty = 0;
-    item.stageProgress?.forEach((log: any) => {
+    item.stageProgress?.forEach((log) => {
       if (log.orderStageId === finalStage.id) finalQty += log.quantity;
     });
-    
+
     return item.totalQty > 0 ? Math.round((finalQty / item.totalQty) * 100) : 0;
   };
 
   // Helper to calculate overall progress of an entire order
-  const calculateOrderProgress = (order: any) => {
+  const calculateOrderProgress = (order: ProgressOrder) => {
     let totalOrderQty = 0;
     let totalShippedQty = 0;
-    
-    const finalStage = order.stages?.find((s: any) => s.isFinal);
+
+    const finalStage = order.stages?.find((s) => s.isFinal);
     if (!finalStage) return 0;
-    
-    order.lineItems?.forEach((li: any) => {
+
+    order.lineItems?.forEach((li) => {
       totalOrderQty += li.totalQty;
-      li.stageProgress?.forEach((log: any) => {
+      li.stageProgress?.forEach((log) => {
         if (log.orderStageId === finalStage.id) {
           totalShippedQty += log.quantity;
         }
       });
     });
-    
+
     return totalOrderQty > 0 ? Math.round((totalShippedQty / totalOrderQty) * 100) : 0;
   };
 
   // Helper to compute deadline relative to today
-  const getDeadlineBadge = (deadlineStr: string) => {
+  const getDeadlineBadge = (deadlineStr: Date|null) => {
+    if(!deadlineStr)return {className:"border-slate-200 text-slate-600",text:"Deadline hidden"};
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const deadline = new Date(deadlineStr);
     deadline.setHours(0, 0, 0, 0);
-    
+
     const diffTime = deadline.getTime() - today.getTime();
     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    
+
     if (diffDays < 0) {
       return { text: "Overdue", className: "bg-red-50 text-red-600 border-red-100 font-bold" };
     } else if (diffDays <= 5) {
@@ -196,11 +192,11 @@ export default function ProgressClient({
     if (!selectedItem || !selectedStageId) return 0;
     const stageIndex = currentOrderStages.findIndex(s => s.id === selectedStageId);
     if (stageIndex === -1) return 0;
-    
+
     const stageData = calculateStageData(selectedItem);
     const cumulative = stageData.cumulative;
     const currentCumulative = cumulative[selectedStageId] || 0;
-    
+
     if (stageIndex === 0) {
       return Math.max(0, selectedItem.totalQty - currentCumulative);
     } else {
@@ -214,7 +210,7 @@ export default function ProgressClient({
     if (!selectedItem || !selectedStageId) return "";
     const stageIndex = currentOrderStages.findIndex(s => s.id === selectedStageId);
     if (stageIndex === -1) return "";
-    
+
     if (stageIndex === 0) {
       return `Max: ${maxAllowedQty.toLocaleString()} units (limited by style total)`;
     } else {
@@ -224,20 +220,7 @@ export default function ProgressClient({
   }, [selectedItem, selectedStageId, currentOrderStages, maxAllowedQty]);
 
   // Filter orders based on search query
-  const filteredOrders = useMemo(() => {
-    return initialOrders.filter(order => {
-      const matchOrder = 
-        order.buyerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (order.poNumber && order.poNumber.toLowerCase().includes(searchTerm.toLowerCase()));
-      
-      const matchStyle = order.lineItems?.some((li: any) => 
-        li.styleName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        li.itemCode.toLowerCase().includes(searchTerm.toLowerCase())
-      );
-      
-      return matchOrder || matchStyle;
-    });
-  }, [initialOrders, searchTerm]);
+  const filteredOrders=initialOrders;
 
   // Form Submission
   const handleSubmitYield = async () => {
@@ -272,7 +255,7 @@ export default function ProgressClient({
       setQuantity("");
       setOperatorUnit("");
       setDefectRate("");
-      
+
       // router.refresh triggers Next.js server component data fetch, updating our props
       // while keeping client state (like selected style, expanded cards) preserved!
       router.refresh();
@@ -283,7 +266,7 @@ export default function ProgressClient({
 
   return (
     <div className="flex-grow flex flex-col lg:flex-row gap-6 min-h-0 overflow-hidden relative">
-      
+
       {/* Toast Notification */}
       {toast && (
         <div className="fixed bottom-6 right-6 z-50 bg-emerald-600 text-white px-5 py-3.5 rounded-xl shadow-xl border border-emerald-500 flex items-center gap-3 animate-slide-in-up">
@@ -300,7 +283,7 @@ export default function ProgressClient({
               <Wrench className="h-6 w-6" />
             </div>
             <h4 className="text-lg font-bold text-slate-900 mb-2">Confirm Progress Entry</h4>
-            
+
             <div className="w-full bg-slate-50 border border-slate-200 rounded-xl p-4 text-left text-sm text-slate-600 space-y-2 mb-6">
               <p><strong>Style:</strong> {selectedItem.styleName}</p>
               <p><strong>Stage:</strong> {selectedStageName}</p>
@@ -318,14 +301,14 @@ export default function ProgressClient({
             )}
 
             <div className="flex w-full gap-3">
-              <button 
+              <button
                 onClick={() => { setShowConfirm(false); setError(null); }}
                 disabled={submitting}
                 className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 rounded-xl text-slate-700 font-semibold transition-colors disabled:opacity-50 text-sm border border-slate-200 shadow-sm"
               >
                 Cancel
               </button>
-              <button 
+              <button
                 onClick={handleSubmitYield}
                 disabled={submitting}
                 className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 rounded-xl text-white font-bold transition-colors flex items-center justify-center gap-2 disabled:opacity-50 text-sm shadow-sm"
@@ -339,23 +322,23 @@ export default function ProgressClient({
 
       {/* LEFT COLUMN: Active Orders */}
       <div className="w-full lg:w-[400px] flex flex-col bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm h-full shrink-0">
-        
+
         {/* Search header */}
         <div className="p-4 border-b border-slate-200 bg-slate-50 shrink-0">
           <div className="flex items-center justify-between mb-3">
             <h3 className="font-bold text-slate-900 flex items-center gap-2">
               Active Orders
               <span className="bg-blue-100 text-blue-700 text-xs px-2 py-0.5 rounded-full font-bold">
-                {initialOrders.length}
+                {total}
               </span>
             </h3>
           </div>
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-            <input 
-              type="text" 
-              placeholder="Search buyer, PO, or style..." 
-              value={searchTerm}
+            <input
+              type="text"
+              placeholder="Search buyer, PO, or style..."
+              value={searchTermInput}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full pl-9 pr-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all shadow-sm"
             />
@@ -364,6 +347,7 @@ export default function ProgressClient({
 
         {/* Scroll list of orders */}
         <div className="flex-1 p-4 space-y-4 overflow-y-auto min-h-0 custom-scrollbar">
+          <ServerPager total={total} label="orders"/>
           {filteredOrders.length === 0 ? (
             <div className="text-center py-8 text-slate-400 text-sm">
               No matching active orders.
@@ -372,20 +356,20 @@ export default function ProgressClient({
             filteredOrders.map(order => {
               const isExpanded = !!expandedOrders[order.id];
               const progressPct = calculateOrderProgress(order);
-              const totalUnits = order.lineItems?.reduce((sum: number, li: any) => sum + li.totalQty, 0) || 0;
+              const totalUnits = order.lineItems?.reduce((sum: number, li) => sum + li.totalQty, 0) || 0;
               const deadlineBadge = getDeadlineBadge(order.deadline);
 
               return (
-                <div 
+                <div
                   key={order.id}
                   className={`border rounded-2xl overflow-hidden transition-all duration-200 ${
-                    isExpanded 
-                      ? "border-blue-200 shadow-md ring-1 ring-blue-50" 
+                    isExpanded
+                      ? "border-blue-200 shadow-md ring-1 ring-blue-50"
                       : "border-slate-200 shadow-sm hover:border-slate-300"
                   }`}
                 >
                   {/* Order main card trigger */}
-                  <div 
+                  <div
                     onClick={() => setExpandedOrders(prev => ({ ...prev, [order.id]: !prev[order.id] }))}
                     className="p-4 bg-white cursor-pointer select-none"
                   >
@@ -408,7 +392,7 @@ export default function ProgressClient({
                         <span>{progressPct}% shipped</span>
                       </div>
                       <div className="h-1.5 w-full bg-slate-100 border border-slate-200/50 rounded-full overflow-hidden">
-                        <div 
+                        <div
                           className="h-full bg-blue-600 rounded-full transition-all duration-500"
                           style={{ width: `${progressPct}%` }}
                         />
@@ -423,7 +407,7 @@ export default function ProgressClient({
                   {/* Expanded Style list */}
                   {isExpanded && (
                     <div className="bg-slate-50/50 border-t border-slate-100 p-3 space-y-2">
-                      {order.lineItems?.map((item: any) => {
+                      {order.lineItems?.map((item) => {
                         const styleActiveStage = getStyleActiveStageName(item);
                         const stylePct = getStyleProgressPct(item);
                         const isSelected = item.id === selectedLineItemId;
@@ -433,11 +417,12 @@ export default function ProgressClient({
                             key={item.id}
                             onClick={() => {
                               setSelectedLineItemId(item.id);
+                              setSelectedStageId("");
                               setIsMobilePanelOpen(true);
                             }}
                             className={`w-full flex items-center justify-between p-3 rounded-xl border text-left transition-all ${
-                              isSelected 
-                                ? "bg-blue-50 border-blue-300 text-blue-900 shadow-sm" 
+                              isSelected
+                                ? "bg-blue-50 border-blue-300 text-blue-900 shadow-sm"
                                 : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
                             }`}
                           >
@@ -473,11 +458,11 @@ export default function ProgressClient({
         lg:relative lg:inset-auto lg:h-full lg:rounded-2xl lg:border lg:shadow-sm lg:transform-none lg:z-auto
         ${isMobilePanelOpen ? "translate-y-0" : "translate-y-full lg:translate-y-0"}
       `}>
-        
+
         {/* Mobile Header */}
         <div className="lg:hidden flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50 shrink-0">
           <span className="font-extrabold text-slate-900 text-sm">Log Production Progress</span>
-          <button 
+          <button
             onClick={() => setIsMobilePanelOpen(false)}
             className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 font-bold text-xs"
           >
@@ -510,7 +495,7 @@ export default function ProgressClient({
 
             {/* Scrollable contents */}
             <div className="flex-grow p-6 space-y-6 overflow-y-auto min-h-0 custom-scrollbar">
-              
+
               {/* Horizontal Scroll Stage Cards */}
               <div className="space-y-2">
                 <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
@@ -521,19 +506,19 @@ export default function ProgressClient({
                     const { cumulative, getUnitsAtStage } = calculateStageData(selectedItem);
                     const currentCumulative = cumulative[stage.id] || 0;
                     const pct = selectedItem.totalQty > 0 ? Math.min(100, (currentCumulative / selectedItem.totalQty) * 100) : 0;
-                    
+
                     const isCompleted = currentCumulative >= selectedItem.totalQty;
                     const unitsAtStage = getUnitsAtStage(stage.id, i);
                     const isRunning = unitsAtStage > 0 && !isCompleted;
 
                     return (
-                      <div 
+                      <div
                         key={stage.id}
                         className={`flex-shrink-0 w-44 p-4 rounded-xl border flex flex-col justify-between transition-all duration-200 ${
-                          isRunning 
-                            ? "bg-blue-50/50 border-blue-300 ring-2 ring-blue-50" 
-                            : isCompleted 
-                            ? "bg-emerald-50/30 border-emerald-200" 
+                          isRunning
+                            ? "bg-blue-50/50 border-blue-300 ring-2 ring-blue-50"
+                            : isCompleted
+                            ? "bg-emerald-50/30 border-emerald-200"
                             : "bg-white border-slate-200"
                         }`}
                       >
@@ -561,7 +546,7 @@ export default function ProgressClient({
                               <span>{Math.round(pct)}%</span>
                             </div>
                             <div className="h-1.5 w-full bg-slate-100 border border-slate-200/50 rounded-full overflow-hidden">
-                              <div 
+                              <div
                                 className={`h-full rounded-full ${isCompleted ? "bg-emerald-500" : "bg-blue-600"}`}
                                 style={{ width: `${pct}%` }}
                               />
@@ -570,8 +555,8 @@ export default function ProgressClient({
 
                           {/* Yield math reside location */}
                           <div className={`pt-2 border-t text-center ${
-                            unitsAtStage > 0 
-                              ? "bg-blue-50/50 border-blue-100 text-blue-700" 
+                            unitsAtStage > 0
+                              ? "bg-blue-50/50 border-blue-100 text-blue-700"
                               : "border-slate-100 text-slate-400"
                           } rounded-lg p-1.5`}>
                             <p className="text-[8px] font-bold uppercase tracking-wider">Currently Here</p>
@@ -591,12 +576,12 @@ export default function ProgressClient({
                   Log Stage Output Quantity
                 </h4>
 
-                <form 
+                <form
                   onSubmit={(e) => { e.preventDefault(); setError(null); setShowConfirm(true); }}
                   className="space-y-4"
                 >
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    
+
                     {/* Stage Select */}
                     <div>
                       <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">
@@ -643,7 +628,7 @@ export default function ProgressClient({
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    
+
                     {/* Operator Unit */}
                     <div>
                       <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">
@@ -709,7 +694,7 @@ export default function ProgressClient({
             <div className="w-16 h-16 rounded-full bg-slate-50 flex items-center justify-center border border-slate-100 mb-4 text-slate-300">
               <Info className="h-8 w-8" />
             </div>
-            <p className="text-base font-semibold">Select a style from the left to report production progress.</p>
+            <p className="text-base font-semibold">Select a style to view stage counts and record output.</p>
           </div>
         )}
       </div>

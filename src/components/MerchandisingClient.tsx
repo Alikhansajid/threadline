@@ -1,41 +1,20 @@
 "use client";
+import {WorkspaceDialog} from "@/components/WorkspaceDialog";
 
+import { useSuiteOptions } from "@/components/useSuiteOptions";
+import { ServerPager, useListRoute } from "@/components/ServerPager";
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import {
-  CalendarCheck,
-  CheckCircle2,
-  Clock,
-  AlertTriangle,
-  Plus,
-  ArrowRight,
-  Sparkles,
-  Search,
-  FileText,
-  Boxes,
-  Package,
-  Layers,
-  Truck,
-  Check,
-  X,
-  Loader2,
-  ChevronRight,
-  ChevronDown,
-  TrendingUp,
-  History,
-  ShieldCheck,
-  RefreshCw,
-  Zap,
-  Trash2,
-} from "lucide-react";
+import { CalendarCheck, CheckCircle2, Clock, AlertTriangle, Plus, Sparkles, Search, FileText, Boxes, Package, Layers, X, Loader2, ChevronRight, ChevronDown, History, Trash2, Eye, Printer, FileDown, Pencil } from "lucide-react";
+import { DownloadPackingReportModal } from "@/components/DownloadPackingReportModal";
 import toast from "react-hot-toast";
-import { generateOrderTaSchedule, updateMilestoneProgress } from "@/app/actions/ta";
+
 import { initializeOrderTaSchedule, logMilestoneProgress, applyCascadeShift, updateMilestoneOffset } from "@/app/actions/t-and-a";
-import { createSampleRequest, updateSampleStatus, linkSampleToOrder, dispatchSample, logBuyerReceipt, approveSample, rejectSample } from "@/app/actions/sample";
+import { createSampleRequest, dispatchSample, approveSample, rejectSample } from "@/app/actions/sample";
 import { createInquiry, createQuotation, acceptQuotationAndConvertToOrder } from "@/app/actions/quotation";
-import { generateStyleBOM, generateMaterialRequisitions, updateRequisitionStatus } from "@/app/actions/bom";
-import { createPackingList, addCartonSlabs, validatePackingList, generateExportPackage } from "@/app/actions/export-packing";
+import { generateStyleBOM, generateMaterialRequisitions } from "@/app/actions/bom";
+import { createPackingList, addCartonSlabs } from "@/app/actions/export-packing";
 import { Order360Modal } from "@/components/merchandising/Order360Modal";
 import { CommandCenterAlerts } from "@/components/merchandising/CommandCenterAlerts";
 import { SampleLifecycleHub } from "@/components/merchandising/SampleLifecycleHub";
@@ -43,20 +22,22 @@ import { SampleLifecycleHub } from "@/components/merchandising/SampleLifecycleHu
 type TabType = "orders" | "ta" | "sample" | "quote" | "bom" | "packing" | "audit";
 
 interface MerchandisingClientProps {
-  initialOrders: any[];
-  initialTaSchedules: any[];
-  initialSamples: any[];
-  initialInquiries: any[];
-  initialQuotations: any[];
-  initialBoms: any[];
-  initialRequisitions: any[];
-  initialPackingLists: any[];
-  initialAuditLogs: any[];
-  initialCostingSheets?: any[];
-  initialTaTemplates?: any[];
+  totals:Record<string,number>;
+  initialOrders: import("@/lib/document-types").OrderRow[];
+  initialTaSchedules: import("@/lib/document-types").ScheduleRow[];
+  initialSamples: import("@/lib/document-types").SampleRow[];
+  initialInquiries: import("@prisma/client").Inquiry[];
+  initialQuotations: import("@/lib/document-types").QuoteRow[];
+  initialBoms: import("@/lib/document-types").BomRow[];
+  initialRequisitions: import("@/lib/document-types").ReqRow[];
+  initialPackingLists: import("@/lib/document-types").PackingReport[];
+  canAudit?: boolean;
+  initialAuditLogs: import("@prisma/client").AuditLog[];
+  initialCostingSheets?: import("@prisma/client").CostingSheet[];
+  initialTaTemplates?: import("@/lib/document-types").TemplateRow[];
 }
 
-const DEFAULT_MILESTONES = [
+const DEFAULT_MILESTONES: NonNullable<Parameters<typeof initializeOrderTaSchedule>[0]["customMilestones"]> = [
   { name: "Proto Sample Approval", milestoneType: "PROTO_SAMPLE", daysOffset: -50, anchorReference: "EX_FACTORY" },
   { name: "Lab Dip Approval", milestoneType: "LAB_DIP_SUBMISSION", daysOffset: -40, anchorReference: "EX_FACTORY" },
   { name: "Yarn Booking / Indent", milestoneType: "YARN_BOOKING", daysOffset: -45, anchorReference: "EX_FACTORY" },
@@ -81,37 +62,66 @@ function deserializeNotes(notesStr?: string | null) {
         text: (parsed.text || "") as string,
       };
     }
-  } catch (e) {}
+  } catch {}
   return { anchor: "EX_FACTORY" as const, text: notesStr || "" };
 }
 
-export default function MerchandisingClient({
+export default function MerchandisingClient(props: MerchandisingClientProps) {
+  const params = useSearchParams();
+  const id = params.get("orderId");
+  const context = props.initialOrders.find(o=>o.id===id);
+  if (id && !context) return <p role="alert">This order is unavailable. <Link className="underline" href="/dashboard/orders">Return to orders</Link></p>;
+  if (!context) return <Suite key="all" {...props} />;
+  return <Suite key={context.id} {...props} context={context}
+    initialOrders={[context]}
+    initialTaSchedules={props.initialTaSchedules.filter(r=>r.orderId===id)}
+    initialSamples={props.initialSamples.filter(r=>r.orderId===id)}
+    initialBoms={props.initialBoms.filter(r=>r.orderId===id)}
+    initialPackingLists={props.initialPackingLists.filter(r=>r.orderId===id)}
+    initialQuotations={props.initialQuotations.filter(r=>r.convertedOrderId===id)}
+    initialAuditLogs={props.initialAuditLogs.filter(r=>r.entityId===id)} />;
+}
+
+function Suite({
+  context,totals,
   initialOrders,
   initialTaSchedules,
   initialSamples,
   initialInquiries,
   initialQuotations,
   initialBoms,
-  initialRequisitions,
+
   initialPackingLists,
-  initialAuditLogs,
-  initialCostingSheets = [],
+  canAudit, initialAuditLogs,
   initialTaTemplates = [],
-}: MerchandisingClientProps) {
+}: MerchandisingClientProps & {context?: MerchandisingClientProps["initialOrders"][number]}) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const activeTabParam = (searchParams.get("tab") as TabType) || "ta";
+  const activeTabParam = !canAudit && searchParams.get("tab")==="audit" ? "orders" : (searchParams.get("tab") as TabType) || "ta";
+  const line = context?.lineItems.length===1 ? context.lineItems[0] : undefined;
+  const defaultId = context?.id ?? "";
+  const delivery = context?.deadline ? new Date(context.deadline).toISOString().slice(0,10) : "";
+  const initialStyle = line?.itemCode ?? "";
+  const initialName = line?.styleName ?? "";
 
-  const [activeTab, setActiveTab] = useState<TabType>(activeTabParam);
+  const activeTab:TabType = (["ta","sample","orders","bom","packing","audit","quote"].includes(activeTabParam)?activeTabParam:"orders");
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
   const [expandedScheduleId, setExpandedScheduleId] = useState<string | null>(
     initialTaSchedules[0]?.id || null
   );
 
   // Order 360 Hub & Filter States
-  const [selectedOrder360Id, setSelectedOrder360Id] = useState<string | null>(null);
-  const [orderSearchQuery, setOrderSearchQuery] = useState("");
-  const [orderStatusFilter, setOrderStatusFilter] = useState("ALL");
+  const [selectedOrder360Id, setSelectedOrder360Id] = useState<string | null>(searchParams.get("overview")==="1" ? context?.id ?? null : null);
+  const {draft:recordQueryInput,search:setRecordQuery,value:query,change}=useListRoute();
+  const orderSearchQueryInput=recordQueryInput;
+  const setOrderSearchQuery=setRecordQuery;
+  const orderStatusFilter=searchParams.get("status")||"ALL";
+  const setOrderStatusFilter=(status:string)=>change({status,q:recordQueryInput});
+  const makePage=<T,>(visible:T[],label:string)=>({visible,controls:<ServerPager total={totals.matched} label={label}/>});
+  const schedules=makePage(initialTaSchedules,"schedules");
+  const materials=makePage(initialBoms,"BOMs");
+  const packing=makePage(initialPackingLists,"packing lists");
+  const records=activeTab==="ta"?schedules:activeTab==="bom"?materials:activeTab==="packing"?packing:null;
 
   // Modal Visibility States
   const [showTaModal, setShowTaModal] = useState(false);
@@ -120,25 +130,27 @@ export default function MerchandisingClient({
   const [showQuoteModal, setShowQuoteModal] = useState(false);
   const [showBomModal, setShowBomModal] = useState(false);
   const [showPackingModal, setShowPackingModal] = useState(false);
+  const [packingReportModalTarget, setPackingReportModalTarget] = useState<import("@/lib/document-types").PackingReport | null>(null);
 
   // Custom Sample action modals
-  const [dispatchModalSample, setDispatchModalSample] = useState<any>(null);
-  const [rejectModalSample, setRejectModalSample] = useState<any>(null);
+  const [dispatchModalSample, setDispatchModalSample] = useState<import("@/lib/document-types").QuoteRow | null>(null);
+  const [rejectModalSample, setRejectModalSample] = useState<import("@/lib/document-types").SampleRow | null>(null);
   const [rejectionFiles, setRejectionFiles] = useState<File[]>([]);
   const [rejectionComments, setRejectionComments] = useState<string>("");
   const [rejectionTags, setRejectionTags] = useState<string[]>([]);
-  const [approveModalSample, setApproveModalSample] = useState<any>(null);
-  const [convertModalQuote, setConvertModalQuote] = useState<any>(null);
+  const [approveModalSample, setApproveModalSample] = useState<import("@/lib/document-types").SampleRow | null>(null);
+  const [convertModalQuote, setConvertModalQuote] = useState<import("@/lib/document-types").QuoteRow | null>(null);
 
   // State for quote status filters
-  const [quoteStatusFilter, setQuoteStatusFilter] = useState<string>("all");
+  const quoteStatusFilter=searchParams.get("status")||"all";
+  const setQuoteStatusFilter=(status:string)=>change({status});
 
   // 1. T&A Schedule Form
-  const [taOrderId, setTaOrderId] = useState("");
-  const [taExFactory, setTaExFactory] = useState("");
+  const [taOrderId, setTaOrderId] = useState(defaultId);
+  const [taExFactory, setTaExFactory] = useState(delivery);
   const [taTemplateId, setTaTemplateId] = useState("");
   const [taTargetPcd, setTaTargetPcd] = useState("");
-  const [taMilestones, setTaMilestones] = useState<any[]>([]);
+  const [taMilestones, setTaMilestones] = useState<(typeof DEFAULT_MILESTONES[number] & {id:string})[]>([]);
 
   // T&A Delay & Cascade Modal States
   const [showDelayModal, setShowDelayModal] = useState(false);
@@ -148,28 +160,24 @@ export default function MerchandisingClient({
     name: string;
     plannedDate: string;
     varianceDays: number;
-    downstreamMilestones: any[];
+    downstreamMilestones: {id:string;name:string;currentPlannedDate:Date;projectedDate:Date;varianceDays:number}[];
   } | null>(null);
-  const [delayActualDate, setDelayActualDate] = useState("");
-  const [delayManualDays, setDelayManualDays] = useState(0);
+  const [, setDelayActualDate] = useState("");
+  const [, setDelayManualDays] = useState(0);
   const [delayCascadeScope, setDelayCascadeScope] = useState<"all" | "pcd" | "none">("all");
   const [delayReason, setDelayReason] = useState("Production delays / fabric issue");
 
   // 2. Sample Request Form
-  const [sampleOrderId, setSampleOrderId] = useState("");
-  const [sampleStyleCode, setSampleStyleCode] = useState("");
-  const [sampleStyleName, setSampleStyleName] = useState("");
-  const [sampleType, setSampleType] = useState<any>("PROTO");
-  const [sampleBuyerName, setSampleBuyerName] = useState("");
+  const [sampleOrderId, setSampleOrderId] = useState(defaultId);
+  const [sampleStyleCode, setSampleStyleCode] = useState(initialStyle);
+  const [sampleStyleName, setSampleStyleName] = useState(initialName);
+  const [sampleType, setSampleType] = useState<Parameters<typeof createSampleRequest>[0]["sampleType"]>("PROTO");
+  const [sampleBuyerName, setSampleBuyerName] = useState(context?.buyerName ?? "");
   const [sampleBuyerEmail, setSampleBuyerEmail] = useState("");
   const [sampleTargetDate, setSampleTargetDate] = useState("");
   const [sampleNotes, setSampleNotes] = useState("");
 
   // 3. Inquiry & Quote Form
-  const [inqBuyerName, setInqBuyerName] = useState("");
-  const [inqBuyerEmail, setInqBuyerEmail] = useState("");
-  const [inqStyleCode, setInqStyleCode] = useState("");
-  const [inqStyleDesc, setInqStyleDesc] = useState("");
 
   // Quote Form fields
   const [quoteInquiryId, setQuoteInquiryId] = useState("");
@@ -180,37 +188,42 @@ export default function MerchandisingClient({
   const [quoteStyleDesc, setQuoteStyleDesc] = useState("");
   const [quoteExFactory, setQuoteExFactory] = useState("");
   const [quoteCostingSheetId, setQuoteCostingSheetId] = useState("");
-  const [quoteIncoterm, setQuoteIncoterm] = useState<any>("FOB");
+  const [quoteIncoterm, setQuoteIncoterm] = useState<import("@prisma/client").Incoterm>("FOB");
   const [quoteCurrency, setQuoteCurrency] = useState("USD");
   const [quoteValidUntil, setQuoteValidUntil] = useState("");
-  const [quoteSlabs, setQuoteSlabs] = useState<any[]>([
+  const [quoteSlabs, setQuoteSlabs] = useState<Pick<import("@prisma/client").QuotationSlab,"minQuantity"|"maxQuantity"|"unitPriceUSD"|"marginPct">[]>([
     { minQuantity: 500, maxQuantity: 999, unitPriceUSD: 12.50, marginPct: 0.12 },
   ]);
 
   // 4. BOM Form
-  const [bomOrderId, setBomOrderId] = useState("");
-  const [bomStyleCode, setBomStyleCode] = useState("");
-  const [bomStyleName, setBomStyleName] = useState("");
-  const [bomPcs, setBomPcs] = useState("1000");
+  const [bomOrderId,setBomOrderId] = useState(defaultId);
+  const [bomStyleCode, setBomStyleCode] = useState(initialStyle);
+  const [bomStyleName, setBomStyleName] = useState(initialName);
+  const [bomPcs, setBomPcs] = useState(line ? String(line.totalQty) : "");
   const [fabricConsumption, setFabricConsumption] = useState("0.25"); // kg per pc
   const [dyeingWastagePct, setDyeingWastagePct] = useState("5"); // 5%
 
   // 5. Packing Form
-  const [packingOrderId, setPackingOrderId] = useState("");
-  const [containerNo, setContainerNo] = useState("");
-  const [sealNo, setSealNo] = useState("");
+  const [packingOrderId, setPackingOrderId] = useState(defaultId);
+  const [containerNo] = useState("");
+  const [sealNo] = useState("");
   const [cartonStart, setCartonStart] = useState("1");
   const [cartonEnd, setCartonEnd] = useState("50");
-  const [pcsPerBox, setPcsPerBox] = useState("20");
   const [boxL, setBoxL] = useState("60");
   const [boxW, setBoxW] = useState("40");
   const [boxH, setBoxH] = useState("40");
-  const [boxGrossKg, setBoxGrossKg] = useState("12.5");
-  const [boxNetKg, setBoxNetKg] = useState("11.0");
+  const [boxGrossKg] = useState("12.5");
+  const [boxNetKg] = useState("11.0");
 
+  const picker=useSuiteOptions("orders",!context && (showTaModal||showSampleModal||showBomModal||showPackingModal),
+    showTaModal?taOrderId:showSampleModal?sampleOrderId:showBomModal?bomOrderId:packingOrderId);
+  const inquiries=useSuiteOptions("inquiries",showSampleModal||showQuoteModal,quoteInquiryId);
+  const costing=useSuiteOptions("costings",showQuoteModal,quoteCostingSheetId);
+  const choices=context?[context]:picker.choices;
   const handleTabChange = (tab: TabType) => {
-    setActiveTab(tab);
-    router.replace(`/dashboard/merchandising?tab=${tab}`);
+    if(tab===activeTab && !searchParams.get("overview"))return;
+
+    router.replace("/dashboard/merchandising?tab="+tab+(context?"&orderId="+context.id:""), {scroll:false});
   };
 
   // ==========================================
@@ -228,10 +241,10 @@ export default function MerchandisingClient({
       setTaMilestones(DEFAULT_MILESTONES.map((m, idx) => ({ ...m, id: `m-${idx}` })));
       return;
     }
-    const template = initialTaTemplates.find((t: any) => t.id === templateId);
+    const template = initialTaTemplates.find((t) => t.id === templateId);
     if (template) {
       setTaMilestones(
-        template.milestones.map((m: any, idx: number) => ({
+        template.milestones.map((m, idx: number) => ({
           id: `m-${idx}`,
           name: m.name,
           milestoneType: m.milestoneType,
@@ -278,8 +291,8 @@ export default function MerchandisingClient({
     else {
       toast.success("Time & Action schedule initialized successfully!");
       setShowTaModal(false);
-      setTaOrderId("");
-      setTaExFactory("");
+      setTaOrderId(defaultId);
+      setTaExFactory(delivery);
       setTaTargetPcd("");
       setTaTemplateId("");
       setTaMilestones([]);
@@ -288,7 +301,7 @@ export default function MerchandisingClient({
   };
 
   // 2. Update Milestone Progress (Trigger Cascading Delay)
-  const handleMilestoneUpdate = async (executionId: string, status: any, actualDate?: string, notes?: string) => {
+  const handleMilestoneUpdate = async (executionId: string, status: string, actualDate?: string, notes?: string) => {
     setLoadingAction(`milestone-${executionId}`);
     const res = await logMilestoneProgress({
       milestoneId: executionId,
@@ -376,7 +389,7 @@ export default function MerchandisingClient({
     });
     setLoadingAction(null);
     if (res && "error" in res) {
-      toast.error(res.error);
+      toast.error(res.error || "Could not update the milestone.");
     } else {
       toast.success("Milestone lead time offset updated!");
       router.refresh();
@@ -404,10 +417,10 @@ export default function MerchandisingClient({
       toast.success("Sample Request created!");
       setShowSampleModal(false);
       // Reset form states
-      setSampleOrderId("");
-      setSampleStyleCode("");
-      setSampleStyleName("");
-      setSampleBuyerName("");
+      setSampleOrderId(defaultId);
+      setSampleStyleCode(initialStyle);
+      setSampleStyleName(initialName);
+      setSampleBuyerName(context?.buyerName ?? "");
       setSampleBuyerEmail("");
       setSampleTargetDate("");
       setSampleNotes("");
@@ -424,17 +437,6 @@ export default function MerchandisingClient({
     else {
       toast.success("Sample Dispatched!");
       setDispatchModalSample(null);
-      router.refresh();
-    }
-  };
-
-  const handleLogReceiptSubmit = async (sampleId: string) => {
-    setLoadingAction(`receipt-${sampleId}`);
-    const res = await logBuyerReceipt(sampleId, new Date());
-    setLoadingAction(null);
-    if (res?.error) toast.error(res.error);
-    else {
-      toast.success("Receipt Logged!");
       router.refresh();
     }
   };
@@ -468,34 +470,16 @@ export default function MerchandisingClient({
   };
 
   // 5. Create Inquiry & Quotation
-  const handleCreateInquiry = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoadingAction("createInq");
-    const res = await createInquiry({
-      buyerName: inqBuyerName,
-      buyerEmail: inqBuyerEmail,
-      styleCode: inqStyleCode,
-      styleDescription: inqStyleDesc,
-      garmentCategory: "Knitwear",
-    });
-    setLoadingAction(null);
-    if (res?.error) toast.error(res.error);
-    else {
-      toast.success("Buyer inquiry created!");
-      setShowInquiryModal(false);
-      router.refresh();
-    }
-  };
 
   const handleCreateQuote = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoadingAction("createQuote");
 
     const parsedSlabs = quoteSlabs.map((s) => ({
-      minQuantity: parseInt(s.minQuantity) || 0,
-      maxQuantity: s.maxQuantity ? parseInt(s.maxQuantity) : null,
-      unitPriceUSD: parseFloat(s.unitPriceUSD) || 0.0,
-      marginPct: parseFloat(s.marginPct) || 0.12,
+      minQuantity: s.minQuantity || 0,
+      maxQuantity: s.maxQuantity ? s.maxQuantity : null,
+      unitPriceUSD: s.unitPriceUSD || 0.0,
+      marginPct: s.marginPct || 0.12,
     }));
 
     if (parsedSlabs.length === 0) {
@@ -539,10 +523,12 @@ export default function MerchandisingClient({
   };
 
   // 6. Convert Quotation to Production Order
-  const handleConvertQuoteToOrder = async (quotationId: string, slabId: string, poNo: string, deadline: string, sizes: any) => {
+  const handleConvertQuoteToOrder = async (quotationId: string, slabId: string, poNo: string, deadline: string, sizes: Record<string,number>) => {
+    if (!convertModalQuote || convertModalQuote.id !== quotationId) return;
     setLoadingAction(`convertQuote-${quotationId}`);
     const res = await acceptQuotationAndConvertToOrder({
       quotationId,
+      expectedRevision: convertModalQuote.activeRevisionNumber,
       selectedSlabId: slabId,
       targetExFactoryDate: new Date(deadline).toISOString(),
       buyerPoNumber: poNo,
@@ -630,7 +616,6 @@ export default function MerchandisingClient({
       const listId = res.packingListId!;
       const end = parseInt(cartonEnd) || 50;
       const start = parseInt(cartonStart) || 1;
-      const boxPcs = parseInt(pcsPerBox) || 20;
 
       await addCartonSlabs({
         packingListId: listId,
@@ -656,43 +641,16 @@ export default function MerchandisingClient({
     }
   };
 
-  const handleValidatePacking = async (packingListId: string) => {
-    setLoadingAction(`valPacking-${packingListId}`);
-    const res = await validatePackingList({ packingListId });
-    setLoadingAction(null);
-    if (res?.error) toast.error(res.error);
-    else {
-      toast.success("Packing List strictly validated against Commercial Invoice!");
-      router.refresh();
-    }
-  };
-
-  const handleGenerateExportDoc = async (packingListId: string) => {
-    setLoadingAction(`expDoc-${packingListId}`);
-    const res = await generateExportPackage({
-      packingListId,
-      commercialInvoiceNo: `INV-${new Date().getFullYear()}-099`,
-      billOfLadingNo: "BL-MAERSK-948201",
-    });
-    setLoadingAction(null);
-    if (res?.error) toast.error(res.error);
-    else {
-      toast.success(`Export Package ${res.packageNumber} generated!`);
-      router.refresh();
-    }
-  };
-
   return (
     <div className="space-y-8 max-w-7xl mx-auto w-full font-sans">
       {/* Top Header */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-200 pb-5">
         <div>
           <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
-            <span>Merchandising Suite</span>
-            <Sparkles className="h-5 w-5 text-[#8BC53D]" />
+            <span>{activeTab==="sample"?"Sample tracking":"Merchandising"}</span>
           </h2>
           <p className="text-slate-500 text-sm mt-1">
-            End-to-end Critical Path T&A, Sample Lifecycle, Quotation Slabs, BOM Indents, and Export CBM Engine.
+            {activeTab==="sample"?"Review revisions, buyer feedback and outstanding approvals.":"Plan milestones and track materials through packing."}
           </p>
         </div>
 
@@ -701,7 +659,7 @@ export default function MerchandisingClient({
           {activeTab === "ta" && (
             <button
               onClick={() => setShowTaModal(true)}
-              className="bg-[#8BC53D] text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 hover:bg-[#547F24] active:scale-95 transition-all shadow-sm cursor-pointer"
+              className="bg-emerald-800 text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 hover:bg-[#547F24] active:scale-95 transition-all shadow-sm cursor-pointer"
             >
               <Plus className="h-4 w-4" />
               <span>Generate T&A Schedule</span>
@@ -710,7 +668,7 @@ export default function MerchandisingClient({
           {activeTab === "sample" && (
             <button
               onClick={() => setShowSampleModal(true)}
-              className="bg-[#8BC53D] text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 hover:bg-[#547F24] active:scale-95 transition-all shadow-sm cursor-pointer"
+              className="bg-emerald-800 text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 hover:bg-[#547F24] active:scale-95 transition-all shadow-sm cursor-pointer"
             >
               <Plus className="h-4 w-4" />
               <span>Request Sample</span>
@@ -727,7 +685,7 @@ export default function MerchandisingClient({
               </button>
               <button
                 onClick={() => setShowQuoteModal(true)}
-                className="bg-[#8BC53D] text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 hover:bg-[#547F24] active:scale-95 transition-all shadow-sm cursor-pointer"
+                className="bg-emerald-800 text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 hover:bg-[#547F24] active:scale-95 transition-all shadow-sm cursor-pointer"
               >
                 <Plus className="h-4 w-4" />
                 <span>Create Quotation</span>
@@ -737,32 +695,47 @@ export default function MerchandisingClient({
           {activeTab === "bom" && (
             <button
               onClick={() => setShowBomModal(true)}
-              className="bg-[#8BC53D] text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 hover:bg-[#547F24] active:scale-95 transition-all shadow-sm cursor-pointer"
+              className="bg-emerald-800 text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 hover:bg-[#547F24] active:scale-95 transition-all shadow-sm cursor-pointer"
             >
               <Plus className="h-4 w-4" />
               <span>Calculate Style BOM</span>
             </button>
           )}
           {activeTab === "packing" && (
-            <button
-              onClick={() => setShowPackingModal(true)}
-              className="bg-[#8BC53D] text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 hover:bg-[#547F24] active:scale-95 transition-all shadow-sm cursor-pointer"
+            <Link
+              href={"/dashboard/merchandising/packing/new"+(context?"?orderId="+context.id:"")}
+              className="bg-emerald-800 text-white px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 hover:bg-[#547F24] active:scale-95 transition-all shadow-sm cursor-pointer"
             >
               <Plus className="h-4 w-4" />
-              <span>Create Packing List</span>
-            </button>
+              <span>New Packing List</span>
+            </Link>
           )}
         </div>
       </div>
 
-      {/* Real-Time Operational Command Center */}
-      <CommandCenterAlerts
-        onOpenOrder360={(id) => setSelectedOrder360Id(id)}
-        onNavigateToTab={(tab) => handleTabChange(tab)}
-      />
+      {context ? <div className="flex flex-wrap items-center gap-3 rounded-xl bg-emerald-950 p-4 text-sm text-white">
+        <Link className="font-semibold hover:underline" href={"/dashboard/orders/"+context.id}>Back to Order 360 / {context.poNumber || "Order"}</Link>
+        <Link className="ml-auto underline" href={"/dashboard/merchandising?tab="+activeTab}>Show all orders</Link>
+      </div> : <details className="rounded-xl border border-slate-200 bg-white p-4">
+        <summary className="cursor-pointer text-sm font-semibold">Merchandising alerts</summary>
+        <CommandCenterAlerts onOpenOrder360={id=>router.push("/dashboard/orders/"+id)} onNavigateToTab={handleTabChange} />
+      </details>}
 
       {/* Navigation Tabs */}
-      <div className="flex items-center gap-1.5 bg-slate-100 p-1.5 rounded-2xl border border-slate-200 shadow-inner overflow-x-auto">
+      <label className="block lg:hidden text-sm font-medium">
+        Merchandising section
+        <select value={activeTab} onChange={e=>handleTabChange(e.target.value as TabType)}
+          className="mt-1.5 w-full rounded-xl border bg-white px-3 py-3 text-base">
+          <option value="orders">Order overview ({totals.orders})</option>
+          <option value="ta">Time &amp; action ({totals.ta})</option>
+          <option value="sample">Samples ({totals.sample})</option>
+          <option value="quote">Quotations ({totals.quote})</option>
+          <option value="bom">Materials ({totals.bom})</option>
+          <option value="packing">Packing ({totals.packing})</option>
+          {canAudit && <option value="audit">Activity</option>}
+        </select>
+      </label>
+      <div className="tl-tabs hidden lg:flex flex-wrap items-center gap-1.5">
         <button
           onClick={() => handleTabChange("orders")}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all shrink-0 cursor-pointer ${
@@ -772,9 +745,9 @@ export default function MerchandisingClient({
           }`}
         >
           <Layers className="h-4 w-4 text-[#8BC53D]" />
-          <span>Orders Hub (Order 360)</span>
+          <span>Order overview</span>
           <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] bg-slate-100 text-slate-600 font-mono">
-            {initialOrders.length}
+            {totals.orders}
           </span>
         </button>
 
@@ -787,9 +760,9 @@ export default function MerchandisingClient({
           }`}
         >
           <CalendarCheck className="h-4 w-4 text-[#8BC53D]" />
-          <span>1. T&A Critical Path</span>
+          <span>Time &amp; action</span>
           <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] bg-slate-100 text-slate-600 font-mono">
-            {initialTaSchedules.length}
+            {totals.ta}
           </span>
         </button>
 
@@ -802,9 +775,9 @@ export default function MerchandisingClient({
           }`}
         >
           <Sparkles className="h-4 w-4 text-[#8BC53D]" />
-          <span>2. Sample Lifecycle</span>
+          <span>Samples</span>
           <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] bg-slate-100 text-slate-600 font-mono">
-            {initialSamples.length}
+            {totals.sample}
           </span>
         </button>
 
@@ -817,9 +790,9 @@ export default function MerchandisingClient({
           }`}
         >
           <FileText className="h-4 w-4 text-[#8BC53D]" />
-          <span>3. Quotation & Slabs</span>
+          <span>Quotations</span>
           <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] bg-slate-100 text-slate-600 font-mono">
-            {initialQuotations.length}
+            {totals.quote}
           </span>
         </button>
 
@@ -832,9 +805,9 @@ export default function MerchandisingClient({
           }`}
         >
           <Boxes className="h-4 w-4 text-[#8BC53D]" />
-          <span>4. BOM & Indents</span>
+          <span>Materials</span>
           <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] bg-slate-100 text-slate-600 font-mono">
-            {initialBoms.length}
+            {totals.bom}
           </span>
         </button>
 
@@ -847,13 +820,13 @@ export default function MerchandisingClient({
           }`}
         >
           <Package className="h-4 w-4 text-[#8BC53D]" />
-          <span>5. Export CBM Engine</span>
+          <span>Packing</span>
           <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] bg-slate-100 text-slate-600 font-mono">
-            {initialPackingLists.length}
+            {totals.packing}
           </span>
         </button>
 
-        <button
+        {canAudit && <button
           onClick={() => handleTabChange("audit")}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all shrink-0 cursor-pointer ${
             activeTab === "audit"
@@ -862,13 +835,21 @@ export default function MerchandisingClient({
           }`}
         >
           <History className="h-4 w-4 text-[#8BC53D]" />
-          <span>Audit Stream</span>
-        </button>
+          <span>Activity</span>
+        </button>}
       </div>
 
       {/* ===================================================== */}
+      {records && <div>
+        <input type="search" value={recordQueryInput} onChange={e=>setRecordQuery(e.target.value)}
+          aria-label="Search merchandising records" placeholder={activeTab==="ta"?"Search PO, buyer or milestone":activeTab==="bom"?"Search PO, style or material":"Search packing list, PO or buyer"}
+          className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm sm:max-w-sm" />
+        {records.controls}
+        {!!query && !records.visible.length && <p className="my-4 text-sm" role="status">No matches. <button onClick={()=>setRecordQuery("")} className="font-semibold underline">Clear search</button></p>}
+      </div>}
       {/* TAB 0: ORDERS HUB & ORDER 360 CONTROL CENTER          */}
       {/* ===================================================== */}
+      {["orders","quote","audit"].includes(activeTab) && <ServerPager total={totals.matched} label={activeTab}/>}
       {activeTab === "orders" && (
         <div className="space-y-6 animate-in fade-in duration-300">
           {/* Order Search & Filters */}
@@ -877,7 +858,7 @@ export default function MerchandisingClient({
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                value={orderSearchQuery}
+                value={orderSearchQueryInput}
                 onChange={(e) => setOrderSearchQuery(e.target.value)}
                 placeholder="Search PO #, style, buyer, brand..."
                 className="w-full pl-9 pr-4 py-2 text-xs border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#8BC53D]"
@@ -912,24 +893,7 @@ export default function MerchandisingClient({
 
           {/* Orders Grid */}
           {(() => {
-            const filtered = initialOrders.filter((order) => {
-              const query = orderSearchQuery.toLowerCase();
-              const matchQuery =
-                !query ||
-                (order.poNumber && order.poNumber.toLowerCase().includes(query)) ||
-                (order.buyerName && order.buyerName.toLowerCase().includes(query)) ||
-                (order.brand && order.brand.toLowerCase().includes(query)) ||
-                order.lineItems?.some((l: any) =>
-                  (l.itemCode && l.itemCode.toLowerCase().includes(query)) ||
-                  (l.styleName && l.styleName.toLowerCase().includes(query))
-                );
-
-              const matchStatus =
-                orderStatusFilter === "ALL" ||
-                order.orderStatus === orderStatusFilter;
-
-              return matchQuery && matchStatus;
-            });
+            const filtered=initialOrders;
 
             if (filtered.length === 0) {
               return (
@@ -946,7 +910,7 @@ export default function MerchandisingClient({
             return (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {filtered.map((order) => {
-                  const totalUnits = order.lineItems?.reduce((sum: number, l: any) => sum + (l.totalQty || 0), 0) || 0;
+                  const totalUnits = order.lineItems?.reduce((sum: number, l) => sum + (l.totalQty || 0), 0) || 0;
                   const poDisplay = order.poNumber || `PO #${order.id.slice(-6).toUpperCase()}`;
                   const isHold = order.orderStatus === "ON_HOLD";
                   const priority = order.priority || "NORMAL";
@@ -1032,14 +996,14 @@ export default function MerchandisingClient({
                           href={`/dashboard/orders/${order.id}`}
                           className="text-xs font-bold text-slate-500 hover:text-slate-900 flex items-center gap-1"
                         >
-                          Floor View <ChevronRight className="w-3.5 h-3.5" />
+                          Order 360 <ChevronRight className="w-3.5 h-3.5" />
                         </Link>
                         <button
                           onClick={() => setSelectedOrder360Id(order.id)}
                           className="px-4 py-2 bg-slate-950 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition-colors flex items-center gap-1.5 shadow-sm cursor-pointer"
                         >
                           <Layers className="w-3.5 h-3.5 text-[#8BC53D]" />
-                          <span>Order 360 View</span>
+                          <span>Detailed overview</span>
                         </button>
                       </div>
                     </div>
@@ -1055,8 +1019,8 @@ export default function MerchandisingClient({
       {selectedOrder360Id && (
         <Order360Modal
           orderId={selectedOrder360Id}
-          onClose={() => setSelectedOrder360Id(null)}
-          onNavigateToTab={(tab) => handleTabChange(tab)}
+          onClose={() => {setSelectedOrder360Id(null); if(context)handleTabChange(activeTab);}}
+          onNavigateToTab={tab=>router.push("/dashboard/merchandising?tab="+tab+"&orderId="+selectedOrder360Id)}
         />
       )}
 
@@ -1074,15 +1038,15 @@ export default function MerchandisingClient({
               </p>
               <button
                 onClick={() => setShowTaModal(true)}
-                className="bg-[#8BC53D] text-white px-5 py-2.5 rounded-xl font-bold text-xs hover:bg-[#547F24] transition-all"
+                className="bg-emerald-800 text-white px-5 py-2.5 rounded-xl font-bold text-xs hover:bg-[#547F24] transition-all"
               >
                 Generate T&amp;A Schedule
               </button>
             </div>
           ) : (
-            initialTaSchedules.map((schedule) => {
+            schedules.visible.map((schedule) => {
               const isExpanded = expandedScheduleId === schedule.id;
-              const completedCount = schedule.executions.filter((m: any) => m.status === "COMPLETED").length;
+              const completedCount = schedule.executions.filter((m) => m.status === "COMPLETED").length;
               const totalCount = schedule.executions.length;
 
               return (
@@ -1095,7 +1059,7 @@ export default function MerchandisingClient({
                     }`}
                   >
                     <div className="flex items-center gap-3.5">
-                      <div className={`p-2 rounded-xl border transition-all ${isExpanded ? "bg-[#8BC53D] text-white border-[#8BC53D]" : "bg-white text-slate-500 border-slate-200"}`}>
+                      <div className={`p-2 rounded-xl border transition-all ${isExpanded ? "bg-emerald-800 text-white border-[#8BC53D]" : "bg-white text-slate-500 border-slate-200"}`}>
                         {isExpanded ? <ChevronDown className="h-5 w-5" /> : <ChevronRight className="h-5 w-5" />}
                       </div>
                       <div>
@@ -1163,7 +1127,7 @@ export default function MerchandisingClient({
                         const elapsed = Math.max(0, Math.round((Date.now() - new Date(schedule.createdAt).getTime()) / (1000 * 3600 * 24)));
                         const remaining = Math.round((new Date(schedule.targetExFactoryDate).getTime() - Date.now()) / (1000 * 3600 * 24));
                         const health = schedule.overallStatus;
-                        
+
                         return (
                           <div className="grid grid-cols-2 md:grid-cols-5 gap-4 p-4 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 shadow-sm">
                             <div className="space-y-0.5">
@@ -1213,11 +1177,11 @@ export default function MerchandisingClient({
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100">
-                            {schedule.executions.map((m: any) => {
+                            {schedule.executions.map((m) => {
                               const isCompleted = m.status === "COMPLETED";
                               const isDelayed = m.status === "DELAYED";
                               const isRisk = m.status === "AT_RISK";
-                              
+
                               // Deserialize anchor reference
                               const deserialized = deserializeNotes(m.notes);
 
@@ -1359,11 +1323,10 @@ export default function MerchandisingClient({
       {/* TAB 2: SAMPLE LIFECYCLE STATE MACHINE                 */}
       {/* ===================================================== */}
       {activeTab === "sample" && (
-        <SampleLifecycleHub
+        <SampleLifecycleHub total={totals.matched} initialSampleId={searchParams.get("sampleId")}
           initialSamples={initialSamples}
           initialOrders={initialOrders}
           initialInquiries={initialInquiries}
-          onRequestNewSample={() => setShowSampleModal(true)}
           onRefreshData={() => router.refresh()}
         />
       )}
@@ -1399,7 +1362,7 @@ export default function MerchandisingClient({
               </p>
               <button
                 onClick={() => setShowQuoteModal(true)}
-                className="bg-[#8BC53D] text-white px-5 py-2.5 rounded-xl font-bold text-xs hover:bg-[#547F24] transition-all cursor-pointer"
+                className="bg-emerald-800 text-white px-5 py-2.5 rounded-xl font-bold text-xs hover:bg-[#547F24] transition-all cursor-pointer"
               >
                 Create Quotation
               </button>
@@ -1521,13 +1484,13 @@ export default function MerchandisingClient({
               </p>
               <button
                 onClick={() => setShowBomModal(true)}
-                className="bg-[#8BC53D] text-white px-5 py-2.5 rounded-xl font-bold text-xs hover:bg-[#547F24] transition-all"
+                className="bg-emerald-800 text-white px-5 py-2.5 rounded-xl font-bold text-xs hover:bg-[#547F24] transition-all"
               >
                 Calculate Style BOM
               </button>
             </div>
           ) : (
-            initialBoms.map((bom) => (
+            materials.visible.map((bom) => (
               <div key={bom.id} className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
                 <div className="flex justify-between items-start border-b border-slate-100 pb-3">
                   <div>
@@ -1539,14 +1502,14 @@ export default function MerchandisingClient({
                     </p>
                   </div>
 
-                  <button
+                  {bom.requisitions?.length ? <Link href={bom.requisitions.some(r=>r.status!=="FULFILLED")?"/dashboard/operations#req-"+bom.requisitions.find(r=>r.status!=="FULFILLED")?.id:"/dashboard/operations#materials"} className="text-sm font-semibold text-emerald-800">View purchase requests</Link> : <button
                     onClick={() => handleGenerateIndents(bom.id)}
                     disabled={loadingAction === `indent-${bom.id}`}
-                    className="bg-[#8BC53D] text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-[#547F24] transition-all flex items-center gap-1.5 cursor-pointer"
+                    className="bg-emerald-800 text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-[#547F24] transition-all flex items-center gap-1.5 cursor-pointer"
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    <span>Generate 4 Split Indents</span>
-                  </button>
+                    <span>Generate purchase requests</span>
+                  </button>}
                 </div>
 
                 {/* BOM Items Table */}
@@ -1562,7 +1525,7 @@ export default function MerchandisingClient({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {bom.items.map((item: any) => (
+                      {bom.items.map((item) => (
                         <tr key={item.id}>
                           <td className="px-4 py-2.5 font-bold text-slate-700">{item.category}</td>
                           <td className="px-4 py-2.5 text-slate-900 font-medium">{item.itemName}</td>
@@ -1592,62 +1555,152 @@ export default function MerchandisingClient({
               <Package className="h-12 w-12 text-slate-300 mx-auto" />
               <h3 className="text-lg font-bold text-slate-900">No Packing Lists Created</h3>
               <p className="text-slate-500 text-sm max-w-md mx-auto">
-                Allocate multi-carton ratio matrices, auto-calculate CBM ($m^3$) and weights, and strictly validate against commercial invoice lines.
+                Allocate multi-carton ratio matrices, auto-calculate CBM (m³) and weights, and strictly validate against commercial invoice lines.
               </p>
-              <button
-                onClick={() => setShowPackingModal(true)}
-                className="bg-[#8BC53D] text-white px-5 py-2.5 rounded-xl font-bold text-xs hover:bg-[#547F24] transition-all"
+              <Link
+                href={"/dashboard/merchandising/packing/new"+(context?"?orderId="+context.id:"")}
+                className="inline-flex items-center gap-2 bg-emerald-800 text-white px-5 py-2.5 rounded-xl font-bold text-xs hover:bg-[#547F24] transition-all shadow-sm"
               >
-                Create Packing List
-              </button>
+                <Plus className="h-4 w-4" />
+                <span>Create Packing List</span>
+              </Link>
             </div>
           ) : (
-            initialPackingLists.map((pkl) => (
-              <div key={pkl.id} className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
-                <div className="flex justify-between items-start border-b border-slate-100 pb-3">
-                  <div>
-                    <div className="flex items-center gap-3">
-                      <span className="font-extrabold text-slate-900 font-mono text-base">{pkl.packingListNumber}</span>
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                          pkl.isValidated ? "bg-[#E2F0CC] text-[#547F24] border-[#D4E4C1]" : "bg-amber-50 text-amber-700 border-amber-200"
-                        }`}
-                      >
-                        {pkl.isValidated ? "STRICTLY VALIDATED" : "PENDING VALIDATION"}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-500 mt-1">
-                      Container #: <strong className="text-slate-800">{pkl.containerNumber || "N/A"}</strong> | Total Cartons:{" "}
-                      <strong className="text-slate-800">{pkl.totalCartons}</strong> | Packed Units:{" "}
-                      <strong className="text-slate-800">{pkl.totalPcsPacked.toLocaleString()} pcs</strong> | Volume:{" "}
-                      <strong className="text-[#547F24] font-mono">{pkl.totalCbm} m³ (CBM)</strong>
-                    </p>
-                  </div>
-
-                  <div className="flex gap-2">
-                    {!pkl.isValidated ? (
-                      <button
-                        onClick={() => handleValidatePacking(pkl.id)}
-                        disabled={loadingAction === `valPacking-${pkl.id}`}
-                        className="bg-[#8BC53D] text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-[#547F24] transition-all flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <ShieldCheck className="h-4 w-4" />
-                        <span>Validate Order Match</span>
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => handleGenerateExportDoc(pkl.id)}
-                        disabled={loadingAction === `expDoc-${pkl.id}`}
-                        className="bg-blue-600 text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-blue-700 transition-all flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <FileText className="h-4 w-4" />
-                        <span>Generate Export Package</span>
-                      </button>
-                    )}
-                  </div>
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              <div className="p-6 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">Export Packing Lists</h3>
+                  <p className="text-xs text-slate-500">Official post-production cargo manifests and carton matrices</p>
                 </div>
+                <Link
+                  href={"/dashboard/merchandising/packing/new"+(context?"?orderId="+context.id:"")}
+                  className="inline-flex items-center gap-2 bg-emerald-800 text-white px-4 py-2 rounded-xl font-bold text-xs hover:bg-[#547F24] transition-all shadow-sm"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>New Packing List</span>
+                </Link>
               </div>
-            ))
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 text-[11px] font-bold uppercase tracking-wider">
+                      <th className="py-3.5 px-4">PL #</th>
+                      <th className="py-3.5 px-4">Order (PO#)</th>
+                      <th className="py-3.5 px-4">Buyer</th>
+                      <th className="py-3.5 px-4 text-right">Cartons</th>
+                      <th className="py-3.5 px-4 text-right">Total Pcs</th>
+                      <th className="py-3.5 px-4 text-right">CBM</th>
+                      <th className="py-3.5 px-4 text-center">Status</th>
+                      <th className="py-3.5 px-4">Date</th>
+                      <th className="py-3.5 px-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {packing.visible.map((pkl) => {
+                      const isFin = pkl.status === "FINALISED";
+                      const dateStr = pkl.packingDate
+                        ? new Date(pkl.packingDate).toLocaleDateString("en-GB", {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          })
+                        : new Date(pkl.createdAt).toLocaleDateString("en-GB", {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          });
+
+                      return (
+                        <tr key={pkl.id} className="hover:bg-slate-50/70 transition-colors">
+                          <td className="py-3.5 px-4 font-mono font-bold text-slate-900">
+                            <Link
+                              href={`/dashboard/merchandising/packing/${pkl.id}`}
+                              className="text-blue-600 hover:text-blue-800 hover:underline"
+                            >
+                              {pkl.packingListNumber}
+                            </Link>
+                          </td>
+                          <td className="py-3.5 px-4 font-semibold text-slate-800">
+                            {pkl.order?.poNumber
+                              ? `PO#${pkl.order.poNumber}`
+                              : pkl.manualPoNumber
+                              ? `PO#${pkl.manualPoNumber}`
+                              : (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                    Direct / No PO
+                                  </span>
+                                )}
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-600 font-medium">
+                            {pkl.order?.buyerName || pkl.manualBuyerName || pkl.consignee || "—"}
+                          </td>
+                          <td className="py-3.5 px-4 text-right font-mono text-slate-800">
+                            {pkl.totalCartons.toLocaleString()}
+                          </td>
+                          <td className="py-3.5 px-4 text-right font-mono font-bold text-emerald-700">
+                            {pkl.totalPcsPacked.toLocaleString()} pcs
+                          </td>
+                          <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-800">
+                            {Number(pkl.totalCbm).toFixed(3)} m³
+                          </td>
+                          <td className="py-3.5 px-4 text-center">
+                            {isFin ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                                Finalised ✓
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                                Draft
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-500 whitespace-nowrap">
+                            {dateStr}
+                          </td>
+                          <td className="py-3.5 px-4 text-right">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <Link
+                                href={`/dashboard/merchandising/packing/${pkl.id}`}
+                                className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors"
+                                title="View Manifest"
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                              </Link>
+                              {!isFin && (
+                                <Link
+                                  href={`/dashboard/merchandising/packing/${pkl.id}/edit`}
+                                  className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors"
+                                  title="Edit"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </Link>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setPackingReportModalTarget(pkl)}
+                                className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer"
+                                title="Download PDF"
+                              >
+                                <FileDown className="h-3.5 w-3.5 text-emerald-600" />
+                              </button>
+                              <Link
+                                href={`/dashboard/merchandising/packing/${pkl.id}/print`}
+                                className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors"
+                                title="Print"
+                              >
+                                <Printer className="h-3.5 w-3.5" />
+                              </Link>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           )}
         </div>
       )}
@@ -1655,7 +1708,7 @@ export default function MerchandisingClient({
       {/* ===================================================== */}
       {/* TAB 6: AUDIT EVENT STREAM                             */}
       {/* ===================================================== */}
-      {activeTab === "audit" && (
+      {canAudit && activeTab === "audit" && (
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4 animate-in fade-in duration-300">
           <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
             <History className="h-5 w-5 text-[#8BC53D]" />
@@ -1683,11 +1736,11 @@ export default function MerchandisingClient({
       {/* MODAL 1: GENERATE T&A SCHEDULE                        */}
       {/* ===================================================== */}
       {showTaModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+        <WorkspaceDialog title="Schedule" onClose={() => setShowTaModal(false)}>
           <div className="bg-white rounded-2xl border border-slate-200 max-w-4xl w-full p-6 space-y-4 shadow-2xl my-8">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <h3 className="text-lg font-extrabold text-slate-900">Generate Configurable T&amp;A Critical Path</h3>
-              <button onClick={() => setShowTaModal(false)} className="text-slate-400 hover:text-slate-600 transition-colors">
+              <button aria-label="Close" onClick={() => setShowTaModal(false)} className="text-slate-400 hover:text-slate-600 transition-colors">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -1696,14 +1749,19 @@ export default function MerchandisingClient({
               <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                 <div>
                   <label className="text-xs uppercase font-bold text-slate-600 block mb-1">Select Order *</label>
+                  {picker.controls}
                   <select
                     required
                     value={taOrderId}
-                    onChange={(e) => setTaOrderId(e.target.value)}
+                    onChange={(e) => {
+                      setTaOrderId(e.target.value);
+                      const match=choices.find(o=>o.id===e.target.value);
+                      if(match) setTaExFactory(new Date(match.deadline).toISOString().slice(0,10));
+                    }}
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-800"
                   >
                     <option value="">Select Order...</option>
-                    {initialOrders.map((o) => (
+                    {choices.map((o) => (
                       <option key={o.id} value={o.id}>
                         PO #{o.poNumber || "N/A"} - {o.buyerName}
                       </option>
@@ -1741,7 +1799,7 @@ export default function MerchandisingClient({
                   >
                     <option value="">Select Template Type...</option>
                     <option value="custom">Custom Build / Ad-hoc</option>
-                    {initialTaTemplates.map((t: any) => (
+                    {initialTaTemplates.map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.name} ({t.productCategory})
                       </option>
@@ -1821,7 +1879,7 @@ export default function MerchandisingClient({
                                   value={m.milestoneType}
                                   onChange={(e) => {
                                     const updated = [...taMilestones];
-                                    updated[idx].milestoneType = e.target.value;
+                                    updated[idx].milestoneType = e.target.value as typeof m.milestoneType;
                                     setTaMilestones(updated);
                                   }}
                                   className="w-full px-2 py-1 bg-white border border-slate-200 rounded text-[11px]"
@@ -1859,7 +1917,7 @@ export default function MerchandisingClient({
                                   value={m.anchorReference}
                                   onChange={(e) => {
                                     const updated = [...taMilestones];
-                                    updated[idx].anchorReference = e.target.value as any;
+                                    updated[idx].anchorReference = e.target.value as typeof m.anchorReference;
                                     setTaMilestones(updated);
                                   }}
                                   className="px-2 py-1 bg-white border border-slate-200 rounded text-[11px]"
@@ -1932,25 +1990,25 @@ export default function MerchandisingClient({
                 <button
                   type="submit"
                   disabled={loadingAction === "generateTa" || taMilestones.length === 0}
-                  className="px-5 py-2 rounded-xl bg-[#8BC53D] text-white text-xs font-bold hover:bg-[#547F24] transition-all disabled:opacity-50"
+                  className="px-5 py-2 rounded-xl bg-emerald-800 text-white text-xs font-bold hover:bg-[#547F24] transition-all disabled:opacity-50"
                 >
-                  Initialize T&amp;A Schedule
+                  Create schedule
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </WorkspaceDialog>
       )}
 
       {/* ===================================================== */}
       {/* MODAL 2: REQUEST SAMPLE                               */}
       {/* ===================================================== */}
       {showSampleModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+        <WorkspaceDialog title="Sample" onClose={() => setShowSampleModal(false)}>
           <div className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full p-6 space-y-4 shadow-2xl my-8">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
-              <h3 className="text-lg font-extrabold text-slate-900">Request Sample Development</h3>
-              <button onClick={() => setShowSampleModal(false)} className="text-slate-400 hover:text-slate-600 transition-colors">
+              <h3 className="text-lg font-extrabold text-slate-900">Request sample</h3>
+              <button aria-label="Close" onClick={() => setShowSampleModal(false)} className="text-slate-400 hover:text-slate-600 transition-colors">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -1986,7 +2044,7 @@ export default function MerchandisingClient({
                   <label className="text-xs uppercase font-bold text-slate-600 block mb-1">Sample Type *</label>
                   <select
                     value={sampleType}
-                    onChange={(e) => setSampleType(e.target.value as any)}
+                    onChange={(e) => setSampleType(e.target.value as typeof sampleType)}
                     className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-sm text-slate-900"
                   >
                     <option value="DEVELOPMENT_SAMPLE">Development / Initial Sample</option>
@@ -2042,13 +2100,14 @@ export default function MerchandisingClient({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs uppercase font-bold text-slate-600 block mb-1">Link to Inquiry (Pre-PO)</label>
+                  {inquiries.controls}
                   <select
                     value={quoteInquiryId}
                     onChange={(e) => setQuoteInquiryId(e.target.value)}
                     className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-sm"
                   >
                     <option value="">None</option>
-                    {initialInquiries.map((inq) => (
+                    {inquiries.choices.map((inq) => (
                       <option key={inq.id} value={inq.id}>
                         {inq.inquiryNumber} &bull; {inq.styleCode}
                       </option>
@@ -2057,13 +2116,22 @@ export default function MerchandisingClient({
                 </div>
                 <div>
                   <label className="text-xs uppercase font-bold text-slate-600 block mb-1">Link to Order (Post-PO)</label>
+                  {picker.controls}
                   <select
                     value={sampleOrderId}
-                    onChange={(e) => setSampleOrderId(e.target.value)}
+                    onChange={(e) => {
+                      const match=choices.find(o=>o.id===e.target.value);
+                      setSampleOrderId(e.target.value);
+                      if(match){
+                        setSampleBuyerName(match.buyerName);
+                        setSampleStyleCode(match.lineItems.length===1 ? match.lineItems[0].itemCode : "");
+                        setSampleStyleName(match.lineItems.length===1 ? match.lineItems[0].styleName : "");
+                      }
+                    }}
                     className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-sm"
                   >
                     <option value="">None</option>
-                    {initialOrders.map((o) => (
+                    {choices.map((o) => (
                       <option key={o.id} value={o.id}>
                         PO #{o.poNumber || "N/A"} - {o.buyerName}
                       </option>
@@ -2094,21 +2162,21 @@ export default function MerchandisingClient({
                 <button
                   type="submit"
                   disabled={loadingAction === "createSample"}
-                  className="px-5 py-2 rounded-xl bg-[#8BC53D] text-white text-xs font-bold hover:bg-[#547F24] transition-all cursor-pointer"
+                  className="px-5 py-2 rounded-xl bg-emerald-800 text-white text-xs font-bold hover:bg-[#547F24] transition-all cursor-pointer"
                 >
                   Create Request
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </WorkspaceDialog>
       )}
 
       {/* ===================================================== */}
       {/* T&A ENGINE: DELAY RESOLUTION MODAL                    */}
       {/* ===================================================== */}
       {showDelayModal && delayModalData && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+        <WorkspaceDialog title="Delay" onClose={() => setShowDelayModal(false)}>
           <div className="bg-white rounded-2xl border border-slate-200 max-w-2xl w-full p-6 space-y-4 shadow-2xl my-8">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <h3 className="text-lg font-extrabold text-slate-950 flex items-center gap-2">
@@ -2283,18 +2351,59 @@ export default function MerchandisingClient({
               </div>
             </form>
           </div>
-        </div>
+        </WorkspaceDialog>
       )}
 
       {/* ===================================================== */}
       {/* MODAL 3: CREATE QUOTATION WITH SLABS                   */}
       {/* ===================================================== */}
+      {showInquiryModal && (
+        <WorkspaceDialog title="Inquiry" onClose={() => setShowInquiryModal(false)}>
+          <form role="dialog" aria-modal="true" aria-label="New inquiry" className="grid w-full max-w-md gap-4 rounded-xl bg-white p-6"
+            onSubmit={async e => {
+              e.preventDefault();
+              const form = new FormData(e.currentTarget);
+              const field = (name: string) => String(form.get(name) ?? "").trim();
+              setLoadingAction("newInquiry");
+              try {
+                const result = await createInquiry({
+                  buyerName: field("buyerName"), buyerEmail: field("buyerEmail"),
+                  styleCode: field("styleCode"), styleDescription: field("styleDescription"),
+                  garmentCategory: field("garmentCategory"),
+                });
+                if (!result.inquiryId) return toast.error(result.error || "Unable to save inquiry");
+                setQuoteInquiryId(result.inquiryId);
+                setQuoteBuyerName(field("buyerName"));
+                setQuoteBuyerEmail(field("buyerEmail"));
+                setShowInquiryModal(false);
+                router.refresh();
+                setShowQuoteModal(true);
+              } catch {
+                toast.error("Could not save the inquiry. Please retry.");
+              } finally {
+                setLoadingAction(null);
+              }
+            }}>
+            <h2 className="font-bold">New inquiry</h2>
+            {Object.entries({buyerName:"Buyer name", buyerEmail:"Buyer email", styleCode:"Style code",
+              styleDescription:"Style description", garmentCategory:"Garment category"}).map(([name,label]) =>
+              <label key={name} className="text-sm">{label}
+                <input required maxLength={250} type={name === "buyerEmail" ? "email" : "text"} name={name}
+                  className="mt-1 w-full rounded-lg border p-2" />
+              </label>)}
+            <div className="flex justify-end gap-4">
+              <button type="button" disabled={!!loadingAction} onClick={() => setShowInquiryModal(false)}>Cancel</button>
+              <button disabled={!!loadingAction} className="rounded-lg bg-slate-900 px-4 py-2 text-white">Save and quote</button>
+            </div>
+          </form>
+        </WorkspaceDialog>
+      )}
       {showQuoteModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+        <WorkspaceDialog title="Quotation" onClose={() => setShowQuoteModal(false)}>
           <div className="bg-white rounded-2xl border border-slate-200 max-w-2xl w-full p-6 space-y-4 shadow-2xl my-8">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
-              <h3 className="text-lg font-extrabold text-slate-900">Create Multi-Slab Quotation</h3>
-              <button onClick={() => setShowQuoteModal(false)} className="text-slate-400 hover:text-slate-600 transition-colors">
+              <h3 className="text-lg font-extrabold text-slate-900">Create quotation</h3>
+              <button aria-label="Close" onClick={() => setShowQuoteModal(false)} className="text-slate-400 hover:text-slate-600 transition-colors">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -2368,13 +2477,14 @@ export default function MerchandisingClient({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs uppercase font-bold text-slate-600 block mb-1">Link to Inquiry</label>
+                  {inquiries.controls}
                   <select
                     value={quoteInquiryId}
                     onChange={(e) => setQuoteInquiryId(e.target.value)}
                     className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-sm text-slate-900"
                   >
                     <option value="">None</option>
-                    {initialInquiries.map((inq) => (
+                    {inquiries.choices.map((inq) => (
                       <option key={inq.id} value={inq.id}>
                         {inq.inquiryNumber} - {inq.buyerName}
                       </option>
@@ -2383,13 +2493,14 @@ export default function MerchandisingClient({
                 </div>
                 <div>
                   <label className="text-xs uppercase font-bold text-slate-600 block mb-1">Link to Costing Sheet</label>
+                  {costing.controls}
                   <select
                     value={quoteCostingSheetId}
                     onChange={(e) => setQuoteCostingSheetId(e.target.value)}
                     className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-sm text-slate-900"
                   >
                     <option value="">None</option>
-                    {initialCostingSheets.map((cs) => (
+                    {costing.choices.map((cs) => (
                       <option key={cs.id} value={cs.id}>
                         {cs.sheetNumber} - {cs.customerName} &bull; {cs.styleCode || ""}
                       </option>
@@ -2403,7 +2514,7 @@ export default function MerchandisingClient({
                   <label className="text-xs uppercase font-bold text-slate-600 block mb-1">Incoterm *</label>
                   <select
                     value={quoteIncoterm}
-                    onChange={(e) => setQuoteIncoterm(e.target.value as any)}
+                    onChange={(e) => setQuoteIncoterm(e.target.value as typeof quoteIncoterm)}
                     className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-sm"
                   >
                     <option value="FOB">FOB</option>
@@ -2538,30 +2649,50 @@ export default function MerchandisingClient({
                 <button
                   type="submit"
                   disabled={loadingAction === "createQuote"}
-                  className="px-5 py-2 rounded-xl bg-[#8BC53D] text-white text-xs font-bold hover:bg-[#547F24] transition-all cursor-pointer"
+                  className="px-5 py-2 rounded-xl bg-emerald-800 text-white text-xs font-bold hover:bg-[#547F24] transition-all cursor-pointer"
                 >
                   Create Quotation
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </WorkspaceDialog>
       )}
 
       {/* ===================================================== */}
       {/* MODAL 4: CALCULATE STYLE BOM                           */}
       {/* ===================================================== */}
       {showBomModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <WorkspaceDialog title="Materials" onClose={() => setShowBomModal(false)}>
           <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 space-y-4 shadow-2xl">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <h3 className="text-lg font-extrabold text-slate-900">Calculate Style BOM &amp; Fabric</h3>
-              <button onClick={() => setShowBomModal(false)} className="text-slate-400 hover:text-slate-600">
+              <button aria-label="Close" onClick={() => setShowBomModal(false)} className="text-slate-400 hover:text-slate-600">
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             <form onSubmit={handleCreateBom} className="space-y-4 text-left">
+              {picker.controls}
+              <label className="block text-sm font-semibold">Production order
+                <select className="mt-1 block w-full rounded-lg border p-2" value={bomOrderId} onChange={e=>{
+                  const order=choices.find(o=>o.id===e.target.value);
+                  setBomOrderId(e.target.value);
+                  const item=order?.lineItems.length===1 ? order.lineItems[0]:undefined;
+                  setBomStyleCode(item?.itemCode??"");setBomStyleName(item?.styleName??"");setBomPcs(item?String(item.totalQty):"");
+                }}>
+                  <option value="">Standalone BOM</option>
+                  {choices.map(o=><option key={o.id} value={o.id}>{o.poNumber || o.buyerName}</option>)}
+                </select>
+              </label>
+              {bomOrderId && <label className="block text-sm font-semibold">Use order style
+                <select className="mt-1 block w-full rounded-lg border p-2" defaultValue="" key={bomOrderId} onChange={e=>{
+                  const item=choices.find(o=>o.id===bomOrderId)?.lineItems.find(l=>l.id===e.target.value);
+                  if(item){setBomStyleCode(item.itemCode);setBomStyleName(item.styleName);setBomPcs(String(item.totalQty));}
+                }}><option value="">Choose a style to fill in details</option>
+                  {choices.find(o=>o.id===bomOrderId)?.lineItems.map(l=><option key={l.id} value={l.id}>{l.styleName} / {l.itemCode}</option>)}
+                </select>
+              </label>}
               <div>
                 <label className="text-xs uppercase font-bold text-slate-600 block mb-1">Style Code *</label>
                 <input
@@ -2628,25 +2759,25 @@ export default function MerchandisingClient({
                 <button
                   type="submit"
                   disabled={loadingAction === "createBom"}
-                  className="px-5 py-2 rounded-xl bg-[#8BC53D] text-white text-xs font-bold hover:bg-[#547F24] transition-all"
+                  className="px-5 py-2 rounded-xl bg-emerald-800 text-white text-xs font-bold hover:bg-[#547F24] transition-all"
                 >
                   Calculate BOM
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </WorkspaceDialog>
       )}
 
       {/* ===================================================== */}
       {/* MODAL 5: PACKING LIST MATRIX & CBM                     */}
       {/* ===================================================== */}
       {showPackingModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <WorkspaceDialog title="Packing" onClose={() => setShowPackingModal(false)}>
           <div className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full p-6 space-y-4 shadow-2xl">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <h3 className="text-lg font-extrabold text-slate-900">Create Packing List &amp; Calculate CBM</h3>
-              <button onClick={() => setShowPackingModal(false)} className="text-slate-400 hover:text-slate-600">
+              <button aria-label="Close" onClick={() => setShowPackingModal(false)} className="text-slate-400 hover:text-slate-600">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -2654,14 +2785,15 @@ export default function MerchandisingClient({
             <form onSubmit={handleCreatePackingList} className="space-y-4 text-left">
               <div>
                 <label className="text-xs uppercase font-bold text-slate-600 block mb-1">Select Order *</label>
-                <select
+                {picker.controls}
+                  <select
                   required
                   value={packingOrderId}
                   onChange={(e) => setPackingOrderId(e.target.value)}
                   className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-sm font-semibold text-slate-900"
                 >
                   <option value="">Select Order...</option>
-                  {initialOrders.map((o) => (
+                  {choices.map((o) => (
                     <option key={o.id} value={o.id}>
                       PO #{o.poNumber || "N/A"} - {o.buyerName}
                     </option>
@@ -2731,27 +2863,27 @@ export default function MerchandisingClient({
                 <button
                   type="submit"
                   disabled={loadingAction === "createPacking"}
-                  className="px-5 py-2 rounded-xl bg-[#8BC53D] text-white text-xs font-bold hover:bg-[#547F24] transition-all cursor-pointer"
+                  className="px-5 py-2 rounded-xl bg-emerald-800 text-white text-xs font-bold hover:bg-[#547F24] transition-all cursor-pointer"
                 >
                   Create &amp; Calculate CBM
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </WorkspaceDialog>
       )}
 
       {/* ===================================================== */}
       {/* SAMPLE WORKFLOW CUSTOM ACTION MODALS                   */}
       {/* ===================================================== */}
-      
+
       {/* 1. Dispatch Sample Modal */}
       {dispatchModalSample && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <WorkspaceDialog title="Dispatch sample" onClose={() => setDispatchModalSample(null)}>
           <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 space-y-4 shadow-2xl">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <h3 className="text-lg font-extrabold text-slate-900">Dispatch Sample Request</h3>
-              <button onClick={() => setDispatchModalSample(null)} className="text-slate-400 hover:text-slate-600 transition-colors">
+              <button aria-label="Close" onClick={() => setDispatchModalSample(null)} className="text-slate-400 hover:text-slate-600 transition-colors">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -2808,16 +2940,16 @@ export default function MerchandisingClient({
               );
             })()}
           </div>
-        </div>
+        </WorkspaceDialog>
       )}
 
       {/* 2. Approve Sample Confirmation Modal */}
       {approveModalSample && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <WorkspaceDialog title="Approve sample" onClose={() => setApproveModalSample(null)}>
           <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 space-y-4 shadow-2xl">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <h3 className="text-lg font-extrabold text-slate-900">Approve Sample</h3>
-              <button onClick={() => setApproveModalSample(null)} className="text-slate-400 hover:text-slate-600 transition-colors">
+              <button aria-label="Close" onClick={() => setApproveModalSample(null)} className="text-slate-400 hover:text-slate-600 transition-colors">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -2855,16 +2987,16 @@ export default function MerchandisingClient({
               </button>
             </div>
           </div>
-        </div>
+        </WorkspaceDialog>
       )}
 
       {/* 3. Reject & Request Revision Modal */}
       {rejectModalSample && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <WorkspaceDialog title="Reject sample" onClose={() => setRejectModalSample(null)}>
           <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 space-y-4 shadow-2xl">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <h3 className="text-lg font-extrabold text-slate-900">Reject &amp; Request Revision</h3>
-              <button onClick={() => { setRejectModalSample(null); setRejectionFiles([]); setRejectionComments(""); setRejectionTags([]); }} className="text-slate-400 hover:text-slate-600 transition-colors">
+              <button aria-label="Close" onClick={() => { setRejectModalSample(null); setRejectionFiles([]); setRejectionComments(""); setRejectionTags([]); }} className="text-slate-400 hover:text-slate-600 transition-colors">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -2886,8 +3018,8 @@ export default function MerchandisingClient({
                       toast.error("Feedback comments are required.");
                       return;
                     }
-                    
-                    let uploadedUrls: string[] = [];
+
+                    const uploadedUrls: string[] = [];
 
                     if (rejectionFiles && rejectionFiles.length > 0) {
                       setLoadingAction(`reject-${rejectModalSample.id}`); // Set loading during upload
@@ -2895,24 +3027,26 @@ export default function MerchandisingClient({
                         for (let i = 0; i < rejectionFiles.length; i++) {
                           const file = rejectionFiles[i];
                           const res = await fetch("/api/upload/presign", {
+                            signal: AbortSignal.timeout(15000),
                             method: "POST",
                             headers: { "Content-Type": "application/json" },
                             body: JSON.stringify({ filename: file.name, contentType: file.type || "application/octet-stream" }),
                           });
                           if (!res.ok) throw new Error("Failed to get presigned URL");
                           const { signedUrl, publicUrl } = await res.json();
-                          
+
                           const uploadRes = await fetch(signedUrl, {
+                            signal: AbortSignal.timeout(60000),
                             method: "PUT",
                             body: file,
                             headers: { "Content-Type": file.type || "application/octet-stream" }
                           });
                           if (!uploadRes.ok) throw new Error("Upload failed");
-                          
+
                           uploadedUrls.push(publicUrl);
                         }
-                      } catch(err: any) {
-                        toast.error(err.message || "Failed to upload documents");
+                      } catch (err) {
+                        toast.error((err instanceof Error && err.message) || "Failed to upload documents");
                         setLoadingAction(null);
                         return;
                       }
@@ -2987,7 +3121,7 @@ export default function MerchandisingClient({
                         <span className="font-semibold">Click to select files or drag & drop</span>
                       </div>
                     </div>
-                    
+
                     {rejectionFiles.length > 0 && (
                       <div className="mt-3 flex flex-col gap-2">
                         {rejectionFiles.map((file, idx) => (
@@ -3033,19 +3167,19 @@ export default function MerchandisingClient({
               );
             })()}
           </div>
-        </div>
+        </WorkspaceDialog>
       )}
 
       {/* 4. Convert Quotation to Order Modal */}
       {convertModalQuote && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+        <WorkspaceDialog title="Convert quotation" onClose={() => setConvertModalQuote(null)}>
           <div className="bg-white rounded-2xl border border-slate-200 max-w-xl w-full p-6 space-y-4 shadow-2xl my-8">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="h-5 w-5 text-purple-600" />
                 <h3 className="text-lg font-bold text-slate-900">Convert to Production Order</h3>
               </div>
-              <button onClick={() => setConvertModalQuote(null)} className="text-slate-400 hover:text-slate-600 transition-colors">
+              <button aria-label="Close" onClick={() => setConvertModalQuote(null)} className="text-slate-400 hover:text-slate-600 transition-colors">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -3057,9 +3191,9 @@ export default function MerchandisingClient({
               let deadline = convertModalQuote.targetExFactoryDate
                 ? new Date(convertModalQuote.targetExFactoryDate).toISOString().split("T")[0]
                 : "";
-              let sizeS = "300";
-              let sizeM = "400";
-              let sizeL = "300";
+              let sizeS = "";
+              let sizeM = "";
+              let sizeL = "";
 
               return (
                 <form
@@ -3079,9 +3213,9 @@ export default function MerchandisingClient({
                     }
 
                     handleConvertQuoteToOrder(convertModalQuote.id, selectedSlab, poNo, deadline, {
-                      S: parseInt(sizeS) || 0,
-                      M: parseInt(sizeM) || 0,
-                      L: parseInt(sizeL) || 0,
+                      S: Number(sizeS),
+                      M: Number(sizeM),
+                      L: Number(sizeL),
                     });
                   }}
                   className="space-y-4 text-left"
@@ -3089,7 +3223,7 @@ export default function MerchandisingClient({
                   <div>
                     <label className="text-xs uppercase font-bold text-slate-500 mb-1.5 block">Select Accepted Price Slabs *</label>
                     <div className="space-y-2">
-                      {slabs.map((slab: any) => (
+                      {slabs.map((slab) => (
                         <label
                           key={slab.id}
                           className="flex items-center justify-between p-3 border border-slate-200 rounded-xl cursor-pointer hover:bg-slate-50 font-mono text-xs"
@@ -3186,7 +3320,15 @@ export default function MerchandisingClient({
               );
             })()}
           </div>
-        </div>
+        </WorkspaceDialog>
+      )}
+      {/* Download Packing Report Modal */}
+      {packingReportModalTarget && (
+        <DownloadPackingReportModal
+          isOpen={Boolean(packingReportModalTarget)}
+          onClose={() => setPackingReportModalTarget(null)}
+          packingList={packingReportModalTarget}
+        />
       )}
     </div>
   );

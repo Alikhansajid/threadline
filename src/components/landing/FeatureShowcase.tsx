@@ -2,24 +2,7 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import {
-  MessageSquare,
-  Calculator,
-  FileText,
-  Package,
-  CalendarClock,
-  Layers,
-  Factory,
-  ClipboardList,
-  Truck,
-  Receipt,
-  Eye,
-  BarChart3,
-  Box,
-  ShoppingBag,
-  ChevronDown,
-  CheckCircle2,
-} from "lucide-react";
+import { Calculator, FileText, Package, CalendarClock, Layers, Factory, ClipboardList, Truck, Receipt, Eye, BarChart3, Box, ChevronDown, CheckCircle2 } from "lucide-react";
 
 const spring = { type: "spring" as const, stiffness: 260, damping: 20 };
 

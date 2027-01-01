@@ -1,7 +1,9 @@
+import { orderScope } from "@/lib/order-scope";
+import { getOrgContext } from "@/lib/auth-helpers";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { getPresignedDownloadUrl, isR2Configured } from "@/lib/r2";
+import { getPresignedDownloadUrl } from "@/lib/r2";
 
 export async function GET(
   req: Request,
@@ -29,16 +31,17 @@ export async function GET(
       return NextResponse.json({ error: "Document not found" }, { status: 404 });
     }
 
-    // Check authorization:
-    // 1. Factory member belonging to the organization that owns the order
-    const isFactoryMember = session.user.organizationId === document.organizationId;
-
-    // 2. Buyer with granted access to this order
-    const userEmail = session.user.email?.toLowerCase();
-    const isAuthorizedBuyer = document.order.buyerAccess.some(
-      (access) =>
-        access.buyerUserId === session.user.id ||
-        (userEmail && access.buyerEmail.toLowerCase() === userEmail)
+    if (document.order.deletedAt || document.order.organizationId !== document.organizationId) {
+      return NextResponse.json({ error: "Document unavailable" }, { status: 404 });
+    }
+    const isFactoryMember = session.user.organizationId === document.organizationId &&
+      !!session.user.role && session.user.role !== "BUYER" && session.user.role !== "PRODUCTION_DEPARTMENT" &&
+      !!await prisma.order.findFirst({
+        where: { id: document.orderId, ...orderScope(await getOrgContext()) }, select: { id: true },
+      });
+    const isAuthorizedBuyer = document.order.buyerAccess.some(access =>
+      access.organizationId === document.organizationId &&
+      access.buyerUserId === session.user.id && access.status === "ACCEPTED"
     );
 
     if (!isFactoryMember && !isAuthorizedBuyer) {
@@ -65,8 +68,8 @@ export async function GET(
 
     // Otherwise redirect browser to download/preview URL
     return NextResponse.redirect(downloadUrl, 307);
-  } catch (error: any) {
+  } catch (error) {
     console.error("Document download error:", error);
-    return NextResponse.json({ error: error.message || "Failed to retrieve document" }, { status: 500 });
+    return NextResponse.json({ error: "Failed to retrieve document" }, { status: 500 });
   }
 }

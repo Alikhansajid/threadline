@@ -1,38 +1,15 @@
 "use client";
+import { ServerPager,useListRoute } from "@/components/ServerPager";
 
+import { confirmAction } from "@/lib/confirm-action";
+import Wordmark from "@/components/Wordmark";
 import { useState, useEffect, useTransition, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { saveBuyerProfileAction, acceptSharedOrder, declineSharedOrder } from "@/app/actions/buyer";
 import { signOut } from "next-auth/react";
 import { toast } from "react-hot-toast";
-import {
-  Building2,
-  MapPin,
-  ChevronDown,
-  ChevronUp,
-  Clock,
-  RefreshCw,
-  ShoppingBag,
-  LogOut,
-  Edit3,
-  X,
-  CheckCircle2,
-  Loader2,
-  Phone,
-  Globe,
-  User as UserIcon,
-  Package,
-  Hexagon,
-  Sparkles,
-  Search,
-  Filter,
-  ArrowRight,
-  ExternalLink,
-  SlidersHorizontal,
-  Check,
-  ShieldCheck,
-} from "lucide-react";
+import { Building2, MapPin, ChevronDown, ChevronUp, Clock, RefreshCw, LogOut, Edit3, X, CheckCircle2, Loader2, Phone, Globe, User as UserIcon, Package, Sparkles, Search, Filter, ArrowRight, SlidersHorizontal, Check } from "lucide-react";
 import { relativeTime } from "@/lib/relativeTime";
 import { recordBuyerView } from "@/app/actions/recordBuyerView";
 import { PortalToggle } from "@/components/PortalToggle";
@@ -47,8 +24,21 @@ const FILTER_OPTIONS = [
   { id: "overdue", label: "Overdue", icon: Clock, color: "text-red-500", badge: "Overdue" },
 ];
 
+type FactoryInfo = Pick<import("@prisma/client").Organization,"id" | "name" | "location">;
+type SharedOrder = Pick<import("@prisma/client").Order,"id"|"buyerName"|"poNumber"|"deadline"|"updatedAt"> & {
+  stages:{id:string;name:string;color:string}[];
+  lineItems:{id:string;styleName:string;itemCode:string|null;totalQty:number;stageProgress:{orderStageId:string;quantity:number}[]}[];
+};
+type PendingShare = {
+  id: string; organization: FactoryInfo;
+  order: Pick<SharedOrder,"poNumber" | "buyerName" | "deadline"> & {
+    lineItems: Pick<SharedOrder["lineItems"][number],"totalQty" | "styleName">[]
+  };
+};
+type Groups = Record<string, { org: FactoryInfo; items: { order: SharedOrder }[] }>;
+
 interface Props {
-  groupedByOrg: any;
+  groupedByOrg: Groups;
   buyerProfile: {
     id: string;
     userId: string;
@@ -61,9 +51,9 @@ interface Props {
     location: string;
     businessType: string;
   };
-  totalOrders: number;
+  overdue:number;dueSoon:number;totalOrders: number; progressBins:number[];pendingTotal:number;matched:number;
   totalSuppliers: number;
-  pendingOrders?: any[];
+  pendingOrders?: PendingShare[];
   hasFactoryOrg?: boolean;
   userRole?: string | null;
   orgName?: string;
@@ -74,13 +64,13 @@ export default function BuyerPortalClient({
   buyerProfile,
   totalOrders,
   totalSuppliers,
-  pendingOrders = [],
+  pendingOrders = [],overdue,dueSoon,progressBins,pendingTotal,matched,
   hasFactoryOrg,
   userRole,
   orgName,
 }: Props) {
   const router = useRouter();
-  const [pendingShares, setPendingShares] = useState<any[]>(pendingOrders);
+  const pendingShares=pendingOrders;
   const [respondingAccessId, setRespondingAccessId] = useState<string | null>(null);
 
   const handleAcceptSharedOrder = async (accessId: string) => {
@@ -89,25 +79,24 @@ export default function BuyerPortalClient({
       const res = await acceptSharedOrder(accessId);
       if (res.error) throw new Error(res.error);
       toast.success("Order accepted! Refreshing pipeline...");
-      setPendingShares((prev) => prev.filter((p) => p.id !== accessId));
       router.refresh();
-    } catch (err: any) {
-      toast.error(err.message || "Failed to accept order");
+    } catch (err) {
+      toast.error((err instanceof Error && err.message) || "Failed to accept order");
     } finally {
       setRespondingAccessId(null);
     }
   };
 
   const handleDeclineSharedOrder = async (accessId: string) => {
-    if (!confirm("Are you sure you want to decline this shared order?")) return;
+    if (!await confirmAction("Are you sure you want to decline this shared order?", "Decline order", true)) return;
     setRespondingAccessId(accessId);
     try {
       const res = await declineSharedOrder(accessId);
       if (res.error) throw new Error(res.error);
       toast.success("Shared order declined.");
-      setPendingShares((prev) => prev.filter((p) => p.id !== accessId));
-    } catch (err: any) {
-      toast.error(err.message || "Failed to decline order");
+      router.refresh();
+    } catch (err) {
+      toast.error((err instanceof Error && err.message) || "Failed to decline order");
     } finally {
       setRespondingAccessId(null);
     }
@@ -117,11 +106,9 @@ export default function BuyerPortalClient({
   const [, setTick] = useState(0);
 
   // Search & Filter state
-  const [searchQuery, setSearchQuery] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [filterTimeframe, setFilterTimeframe] = useState<
-    "all" | "completed" | "due-7" | "due-14" | "due-1month" | "due-2month" | "overdue"
-  >("all");
+  const {draft:searchQuery,search:setSearchQuery,change,params}=useListRoute();
+  const filterTimeframe=params.get("view")||"all";
+  const setFilterTimeframe=(view:string)=>change({view});
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const filterDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -155,14 +142,6 @@ export default function BuyerPortalClient({
   const [isPending, startTransition] = useTransition();
   const [modalMessage, setModalMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  // 300ms Debounce for Search Query
-  useEffect(() => {
-    const handler = setTimeout(() => {
-      setDebouncedSearch(searchQuery.trim().toLowerCase());
-    }, 300);
-    return () => clearTimeout(handler);
-  }, [searchQuery]);
-
   const toggleExpand = (orderId: string) => {
     setExpandedOrders((prev) => ({ ...prev, [orderId]: !prev[orderId] }));
   };
@@ -170,13 +149,13 @@ export default function BuyerPortalClient({
   // Record buyer views on mount
   useEffect(() => {
     const allOrderIds: string[] = [];
-    for (const { items } of Object.values(groupedByOrg) as any[]) {
+    for (const { items } of Object.values(groupedByOrg)) {
       for (const { order } of items) {
         allOrderIds.push(order.id);
       }
     }
-    allOrderIds.forEach((id) => recordBuyerView(id));
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    if(allOrderIds.length)void recordBuyerView(allOrderIds);
+  }, [groupedByOrg]);
 
   // Refresh relative time display every 60 seconds
   useEffect(() => {
@@ -216,112 +195,47 @@ export default function BuyerPortalClient({
     });
   };
 
-  // Filter & Search computation
-  const filteredGroupedByOrg = useMemo(() => {
-    const now = new Date();
-    const result: { [orgId: string]: { org: any; items: any[] } } = {};
-
-    for (const [orgId, { org, items }] of Object.entries(groupedByOrg) as any[]) {
-      const matchingItems = items.filter(({ order }: any) => {
-        const poText = (order.poNumber || "").toLowerCase();
-        const orgNameText = (org.name || "").toLowerCase();
-        const buyerNameText = (order.buyerName || "").toLowerCase();
-        const stylesText = order.lineItems
-          ? order.lineItems.map((li: any) => (li.styleName || "").toLowerCase()).join(" ")
-          : "";
-
-        // Search Match
-        const matchesSearch =
-          !debouncedSearch ||
-          poText.includes(debouncedSearch) ||
-          orgNameText.includes(debouncedSearch) ||
-          buyerNameText.includes(debouncedSearch) ||
-          stylesText.includes(debouncedSearch);
-
-        if (!matchesSearch) return false;
-
-        // Progress Calculation
-        const totalUnits = order.lineItems.reduce((acc: number, item: any) => acc + item.totalQty, 0);
-        let completedUnits = 0;
-        order.lineItems.forEach((item: any) => {
-          const finalStage = order.stages[order.stages.length - 1];
-          if (finalStage) {
-            const finalLogs = item.stageProgress.filter((p: any) => p.orderStageId === finalStage.id);
-            const itemDone = finalLogs.reduce((sum: number, l: any) => sum + l.quantity, 0);
-            completedUnits += Math.min(itemDone, item.totalQty);
-          }
-        });
-        const percentComplete = totalUnits > 0 ? Math.round((completedUnits / totalUnits) * 100) : 0;
-        const deadlineDate = new Date(order.deadline);
-        const daysLeft = Math.ceil((deadlineDate.getTime() - now.getTime()) / (1000 * 3600 * 24));
-
-        // Filter Timeframe Match
-        if (filterTimeframe === "completed") return percentComplete === 100;
-        if (filterTimeframe === "overdue") return percentComplete < 100 && daysLeft < 0;
-        if (filterTimeframe === "due-7") return percentComplete < 100 && daysLeft >= 0 && daysLeft <= 7;
-        if (filterTimeframe === "due-14") return percentComplete < 100 && daysLeft >= 0 && daysLeft <= 14;
-        if (filterTimeframe === "due-1month") return percentComplete < 100 && daysLeft >= 0 && daysLeft <= 30;
-        if (filterTimeframe === "due-2month") return percentComplete < 100 && daysLeft >= 0 && daysLeft <= 60;
-
-        return true;
-      });
-
-      if (matchingItems.length > 0) {
-        result[orgId] = { org, items: matchingItems };
-      }
-    }
-
-    return result;
-  }, [groupedByOrg, debouncedSearch, filterTimeframe]);
-
+  const filteredGroupedByOrg=groupedByOrg;
   const displayedOrdersCount = useMemo(() => {
     return Object.values(filteredGroupedByOrg).reduce((acc, { items }) => acc + items.length, 0);
   }, [filteredGroupedByOrg]);
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] text-zinc-900 font-sans relative selection:bg-emerald-500/20 selection:text-emerald-900">
+    <div className="tl-buyer min-h-screen bg-[#FAFAFA] text-zinc-900 font-sans relative selection:bg-emerald-500/20 selection:text-emerald-900">
       {/* Background Grid Pattern */}
       <div className="absolute inset-0 bg-[linear-gradient(to_right,#e5e7eb0a_1px,transparent_1px),linear-gradient(to_bottom,#e5e7eb0a_1px,transparent_1px)] bg-[size:4rem_4rem] pointer-events-none" />
 
       {/* Header Bar */}
       <header className="w-full border-b border-zinc-200/80 bg-white/80 backdrop-blur-md sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-4 flex-wrap">
-          
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 min-h-16 py-2 flex items-center justify-between gap-2 flex-wrap">
+
           {/* Logo & Portal Badge */}
           <div className="flex items-center gap-3">
-            <Link href="/" className="flex items-center gap-3 group">
-              <div className="relative flex items-center justify-center w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 p-[1px] shadow-sm">
-                <div className="w-full h-full bg-white rounded-[11px] flex items-center justify-center">
-                  <img src="/favicon.jpeg" alt="Threadline" className="w-5 h-5 rounded-md object-contain" />
-                </div>
-              </div>
-              <span className="text-xl font-extrabold tracking-tight text-zinc-950 group-hover:text-emerald-600 transition-colors">
-                Threadline
-              </span>
-            </Link>
-            <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">
+            <Wordmark/>
+            <span className="hidden sm:inline text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">
               Buyer Portal
             </span>
 
             {/* Navigation Tabs */}
-            <nav className="flex items-center gap-1 bg-zinc-100/90 p-1 rounded-xl border border-zinc-200/80 ml-6 hidden md:flex">
+            <nav className="items-center gap-1 bg-zinc-100/90 p-1 rounded-xl border border-zinc-200/80 ml-6 hidden xl:flex">
               <Link
                 href="/buyer-portal"
                 className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-white text-zinc-900 shadow-xs border border-zinc-200/70"
               >
-                Orders & Production
+                Production
               </Link>
               <Link
                 href="/buyer-portal/inquiries"
                 className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-zinc-600 hover:text-zinc-950 transition-colors"
               >
-                My Inquiries / RFQs
+                Inquiries
               </Link>
             </nav>
           </div>
 
           {/* Portal Mode Toggle & User Profile Dropdown */}
-          <div className="flex items-center gap-3 ml-auto relative" ref={profileDropdownRef}>
+          <Link href="/buyer-portal/inquiries" className="ml-auto text-xs font-semibold text-emerald-800 xl:hidden">Inquiries</Link>
+          <div className="flex items-center gap-3 xl:ml-auto relative" ref={profileDropdownRef}>
             {hasFactoryOrg && (
               <div className="hidden sm:block">
                 <PortalToggle role={userRole} />
@@ -362,7 +276,7 @@ export default function BuyerPortalClient({
                     {buyerProfile.companyName}
                   </div>
                 </div>
-                
+
                 <div className="p-1.5 space-y-0.5">
                   <button
                     onClick={() => {
@@ -374,9 +288,9 @@ export default function BuyerPortalClient({
                     <Edit3 className="h-4 w-4" />
                     <span>Edit Profile Settings</span>
                   </button>
-                  
+
                   <div className="h-px bg-zinc-100 my-1 mx-2" />
-                  
+
                   <button
                     onClick={() => signOut({ callbackUrl: "/sign-in" })}
                     className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
@@ -392,16 +306,16 @@ export default function BuyerPortalClient({
       </header>
 
       {/* Main Content Area */}
-      <main className="max-w-7xl mx-auto px-6 py-10 space-y-8 relative z-10">
-        
+      <main className="max-w-7xl mx-auto px-4 sm:px-7 py-8 space-y-8 relative z-10">
+
         {/* Title & Toolbar Row */}
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-700 mb-2">
               <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
-              <span>Live Production Telemetry</span>
+              <span>Buyer portal</span>
             </div>
-            <h1 className="text-3xl font-extrabold text-zinc-950 tracking-tight">Active Production Orders</h1>
+            <h1 className="text-3xl font-extrabold text-zinc-950 tracking-tight">Production orders</h1>
             <p className="text-zinc-500 text-sm mt-1 font-mono">
               Showing {displayedOrdersCount} of {totalOrders} order{totalOrders !== 1 ? "s" : ""} across {totalSuppliers}{" "}
               supplier{totalSuppliers !== 1 ? "s" : ""}
@@ -409,19 +323,39 @@ export default function BuyerPortalClient({
           </div>
         </div>
 
+        {totalOrders>0 && <div className="flex flex-wrap gap-2" role="group" aria-label="Delivery priorities">
+          {[["all","All orders",totalOrders],["due-7","Due in 7 days",dueSoon],["overdue","Overdue",overdue]].map(([key,label,count])=><button key={key} type="button" aria-pressed={filterTimeframe===key} className="rounded-full border bg-white px-4 py-2.5 text-sm font-medium aria-pressed:bg-emerald-900 aria-pressed:text-white" onClick={()=>change({view:String(key),q:""})}>{label} &middot; {count}</button>)}
+        </div>}
+        {displayedOrdersCount > 0 && <section className="rounded-2xl border border-emerald-100 bg-white p-5 shadow-sm">
+          <h2 className="font-bold text-emerald-950">Production progress</h2>
+          <p className="text-sm text-slate-500">Visible orders grouped by the share of pieces through the final stage</p>
+          <div className="mt-4 grid grid-cols-5 gap-2 sm:gap-5">
+            {progressBins.map((count,i)=><div key={i} className="text-center text-xs font-medium tabular-nums text-slate-600">
+              <div className="flex h-28 items-end justify-center border-b border-slate-200 pt-6">
+                <div className={"relative w-2/3 max-w-24 rounded-t-lg motion-safe:transition-[height] motion-safe:duration-500 "+(i===4?"bg-emerald-600":"bg-[#10544a]")}
+                  style={{height:100*count/Math.max(1,...progressBins)+"%"}}>
+                  <span className="absolute inset-x-0 bottom-full pb-1 font-bold text-emerald-950">{count}</span>
+                </div>
+              </div>
+              <span className="mt-2 block">{["0-24%","25-49%","50-74%","75-99%","100%"][i]}</span>
+            </div>)}
+          </div>
+        </section>}
+
         {/* ─── INCOMING SHARED ORDERS (PENDING ACCEPTANCE) ─── */}
+        <ServerPager field="pending" total={pendingTotal} label="pending invitations"/>
         {pendingShares.length > 0 && (
           <div className="bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent border-2 border-amber-400/80 rounded-3xl p-6 shadow-sm space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <span className="relative flex h-3 w-3">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
+                  <span className="motion-safe:animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
                   <span className="relative inline-flex rounded-full h-3 w-3 bg-amber-500" />
                 </span>
                 <h2 className="font-extrabold text-zinc-950 text-base tracking-tight flex items-center gap-2">
                   <span>Incoming Order Invitations</span>
                   <span className="bg-amber-100 text-amber-900 text-xs font-mono font-bold px-2.5 py-0.5 rounded-full border border-amber-200">
-                    {pendingShares.length} Awaiting Acceptance
+                    {pendingTotal} Awaiting Acceptance
                   </span>
                 </h2>
               </div>
@@ -432,8 +366,8 @@ export default function BuyerPortalClient({
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {pendingShares.map((share) => {
-                const totalPcs = share.order?.lineItems?.reduce((sum: number, li: any) => sum + li.totalQty, 0) || 0;
-                const styles = share.order?.lineItems?.map((li: any) => li.styleName).filter(Boolean).join(", ") || "Garment Order";
+                const totalPcs = share.order?.lineItems?.reduce((sum: number, li) => sum + li.totalQty, 0) || 0;
+                const styles = share.order?.lineItems?.map((li) => li.styleName).filter(Boolean).join(", ") || "Garment Order";
 
                 return (
                   <div
@@ -506,7 +440,7 @@ export default function BuyerPortalClient({
         {/* Search Bar & Filter Controls */}
         <div className="bg-white border border-zinc-200/90 rounded-3xl p-5 shadow-sm space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-            
+
             {/* Debounced Search Bar */}
             <div className="md:col-span-7 relative">
               <input
@@ -569,7 +503,7 @@ export default function BuyerPortalClient({
                             key={opt.id}
                             type="button"
                             onClick={() => {
-                              setFilterTimeframe(opt.id as any);
+                              setFilterTimeframe(opt.id as typeof filterTimeframe);
                               setIsFilterOpen(false);
                             }}
                             className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm transition-all cursor-pointer group ${
@@ -606,6 +540,7 @@ export default function BuyerPortalClient({
         </div>
 
         {/* Display Filtered Orders */}
+        <ServerPager total={matched} label="shared orders"/>
         {Object.keys(filteredGroupedByOrg).length === 0 ? (
           <div className="bg-white rounded-3xl border border-zinc-200/90 p-12 text-center max-w-lg mx-auto shadow-xl shadow-zinc-200/40 relative overflow-hidden">
             <div className="absolute top-0 left-1/2 -translate-x-1/2 w-48 h-1 bg-gradient-to-r from-transparent via-emerald-500 to-transparent" />
@@ -622,7 +557,7 @@ export default function BuyerPortalClient({
               <button
                 onClick={() => {
                   setSearchQuery("");
-                  setFilterTimeframe("all");
+                  change({view:"",q:""});
                 }}
                 className="mt-5 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs hover:bg-emerald-700 transition-all shadow-sm cursor-pointer"
               >
@@ -632,7 +567,7 @@ export default function BuyerPortalClient({
           </div>
         ) : (
           <div className="space-y-10">
-            {Object.values(filteredGroupedByOrg).map(({ org, items }: any) => (
+            {Object.values(filteredGroupedByOrg).map(({ org, items }) => (
               <div key={org.id} className="space-y-4">
                 {/* Supplier Section Header */}
                 <div className="flex items-center gap-3 pb-3 border-b border-zinc-200">
@@ -657,23 +592,23 @@ export default function BuyerPortalClient({
 
                 {/* Orders Cards Grid */}
                 <div className="space-y-5">
-                  {items.map(({ order }: any) => {
-                    const totalUnits = order.lineItems.reduce((acc: number, item: any) => acc + item.totalQty, 0);
+                  {items.map(({ order }) => {
+                    const totalUnits = order.lineItems.reduce((acc: number, item) => acc + item.totalQty, 0);
 
                     let completedUnits = 0;
-                    order.lineItems.forEach((item: any) => {
+                    order.lineItems.forEach((item) => {
                       const finalStage = order.stages[order.stages.length - 1];
                       if (finalStage) {
-                        const finalLogs = item.stageProgress.filter((p: any) => p.orderStageId === finalStage.id);
-                        const itemDone = finalLogs.reduce((sum: number, l: any) => sum + l.quantity, 0);
+                        const finalLogs = item.stageProgress.filter((p) => p.orderStageId === finalStage.id);
+                        const itemDone = finalLogs.reduce((sum: number, l) => sum + l.quantity, 0);
                         completedUnits += Math.min(itemDone, item.totalQty);
                       }
                     });
 
-                    const percentComplete = totalUnits > 0 ? Math.round((completedUnits / totalUnits) * 100) : 0;
+                    const percentComplete = totalUnits > 0 ? Math.floor((completedUnits / totalUnits) * 100) : 0;
                     const deadlineDate = new Date(order.deadline);
                     const daysLeft = Math.ceil((deadlineDate.getTime() - new Date().getTime()) / (1000 * 3600 * 24));
-                    const isOverdue = daysLeft < 0;
+                    const isOverdue = percentComplete < 100 && daysLeft < 0;
 
                     const isExpanded = !!expandedOrders[order.id];
 
@@ -686,27 +621,23 @@ export default function BuyerPortalClient({
                           {/* Top Row */}
                           <div className="flex flex-wrap items-center justify-between gap-3">
                             <div>
-                              <div className="flex items-center gap-2 mb-1">
+                              <div className="flex flex-wrap items-center gap-2 mb-1">
                                 <span className="font-mono text-xs text-zinc-500 font-bold">
                                   PO #{order.poNumber || "N/A"}
                                 </span>
-                                <span className="relative flex h-2 w-2">
-                                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-                                </span>
-                                <span className="font-mono text-xs text-emerald-600 font-extrabold uppercase tracking-wider">LIVE TELEMETRY</span>
+
                               </div>
-                              
+
                               <Link
                                 href={`/buyer-portal/orders/${order.id}`}
                                 className="font-extrabold text-zinc-900 text-xl tracking-tight hover:text-emerald-600 transition-colors inline-flex items-center gap-2 group-hover:text-emerald-600"
                               >
-                                <span>{order.buyerName}</span>
+                                <span className="break-words min-w-0">{order.buyerName}</span>
                                 <ArrowRight className="h-4 w-4 text-zinc-400 group-hover:text-emerald-600 transition-colors shrink-0" />
                               </Link>
                             </div>
 
-                            <div className="flex items-center gap-3">
+                            <div className="flex flex-wrap items-center gap-3">
                               <span
                                 className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-mono text-xs font-bold uppercase border ${
                                   isOverdue
@@ -714,8 +645,8 @@ export default function BuyerPortalClient({
                                     : "bg-emerald-50 text-emerald-700 border-emerald-200"
                                 }`}
                               >
-                                <Clock className="h-3.5 w-3.5" />
-                                {isOverdue ? "OVERDUE" : `DUE IN ${daysLeft} DAYS`}
+                                {percentComplete===100 ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Clock className="h-3.5 w-3.5" />}
+                                {percentComplete===100 ? "Production complete" : isOverdue ? "OVERDUE" : daysLeft===0 ? "DUE TODAY" : `DUE IN ${daysLeft} ${daysLeft===1?"DAY":"DAYS"}`}
                               </span>
 
                               <Link
@@ -730,8 +661,8 @@ export default function BuyerPortalClient({
 
                           {/* Progress Bar */}
                           <div className="space-y-2">
-                            <div className="flex justify-between text-xs font-semibold">
-                              <span className="text-zinc-600">Overall Production Progress</span>
+                            <div className="flex flex-col gap-1 sm:flex-row sm:justify-between text-xs font-semibold">
+                              <span className="text-zinc-600">Production progress</span>
                               <span className={`font-mono font-bold ${percentComplete > 0 ? 'text-emerald-600' : 'text-zinc-500'}`}>
                                 {percentComplete}% — {completedUnits.toLocaleString()} / {totalUnits.toLocaleString()} units complete
                               </span>
@@ -787,7 +718,7 @@ export default function BuyerPortalClient({
                               </Link>
                             </div>
                             <div className="space-y-4">
-                              {order.lineItems.map((item: any) => (
+                              {order.lineItems.map((item) => (
                                 <div key={item.id} className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm space-y-4">
                                   <div className="flex justify-between items-center flex-wrap gap-2">
                                     <div>
@@ -801,9 +732,9 @@ export default function BuyerPortalClient({
 
                                   {/* Stages breakdown */}
                                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                                    {order.stages.map((stage: any) => {
-                                      const logs = item.stageProgress.filter((p: any) => p.orderStageId === stage.id);
-                                      const stageDone = logs.reduce((sum: number, l: any) => sum + l.quantity, 0);
+                                    {order.stages.map((stage) => {
+                                      const logs = item.stageProgress.filter((p) => p.orderStageId === stage.id);
+                                      const stageDone = logs.reduce((sum: number, l) => sum + l.quantity, 0);
                                       const stagePercent = Math.min(100, Math.round((stageDone / item.totalQty) * 100));
 
                                       const barColor = stagePercent === 100 ? "#10B981" : stagePercent > 0 ? (stage.color || "#10B981") : "#d4d4d8";

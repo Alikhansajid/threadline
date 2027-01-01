@@ -54,7 +54,7 @@ export default function ConvertToInvoiceButton({
             <div className="p-6">
               <h3 className="text-xl font-bold text-slate-900 mb-2">Convert to Invoice</h3>
               <p className="text-slate-600 mb-6">
-                This will create a new invoice pre-filled with this costing's details.
+                This will create a new invoice pre-filled with this costing&apos;s details.
               </p>
 
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3 mb-6">

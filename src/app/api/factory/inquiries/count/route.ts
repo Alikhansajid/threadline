@@ -1,3 +1,7 @@
+import { log } from "@/lib/observability";
+import { cachedCount } from "@/lib/runtime-store";
+import { getOrgContext } from "@/lib/auth-helpers";
+import { inquiryScope } from "@/lib/order-scope";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
@@ -12,22 +16,22 @@ export async function GET() {
     }
 
     const organizationId = session.user.organizationId;
-    if (!organizationId) {
+    if (!organizationId || !await prisma.orgMembership.findFirst({
+      where: { organizationId, userId: session.user.id, deletedAt: null, user: { deletedAt: null },
+        role: { in: ["OWNER", "MARKETING_DEPARTMENT"] } },
+    })) {
       return NextResponse.json({ count: 0 });
     }
 
-    const count = await prisma.inquiry.count({
-      where: {
-        organizationId,
-        status: "SUBMITTED",
-      },
-    });
+    const context = await getOrgContext();
+    const where = { ...inquiryScope(context), status: "SUBMITTED" as const };
+    const count = await cachedCount([context.userId, where], () => prisma.inquiry.count({ where }));
 
     return NextResponse.json({ count });
-  } catch (error: any) {
-    console.error("Fetch inquiry count error:", error);
+  } catch {
+    log("inquiries.count_failed", "error");
     return NextResponse.json(
-      { error: error?.message || "Failed to fetch inquiry count", count: 0 },
+      { error: "Failed to fetch inquiry count", count: 0 },
       { status: 500 }
     );
   }

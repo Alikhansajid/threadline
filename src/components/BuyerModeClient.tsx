@@ -1,48 +1,19 @@
 "use client";
 
+type SharedOrder = import("@prisma/client").Prisma.OrderBuyerAccessGetPayload<{
+  include: {
+    organization: {select:{id:true; name:true; location:true}};
+    order: {include:{stages:true;lineItems:{include:{stageProgress:true}}}};
+  }
+}>;
+
+import {ServerPager,useListRoute} from "@/components/ServerPager";
+import {useRouter} from "next/navigation";
+import { confirmAction } from "@/lib/confirm-action";
 import React, { useState } from "react";
-import {
-  Building2,
-  Package,
-  Clock,
-  AlertCircle,
-  Plus,
-  ExternalLink,
-  Edit2,
-  CheckCircle2,
-  Calendar,
-  DollarSign,
-  MapPin,
-  Mail,
-  Phone,
-  Filter,
-  X,
-  ChevronRight,
-  TrendingUp,
-  History,
-  FileText,
-  Search,
-  Sparkles,
-  Check,
-  FileCheck,
-  Layers,
-  Printer,
-  Download,
-  Receipt,
-  ShieldCheck,
-  Share2,
-} from "lucide-react";
+import { Building2, Package, Clock, AlertCircle, Plus, ExternalLink, Edit2, CheckCircle2, Calendar, MapPin, Mail, Phone, Filter, X, ChevronRight, TrendingUp, History, FileText, Search, Sparkles, Check, FileCheck, Layers, Printer, Download, Receipt, ShieldCheck } from "lucide-react";
 import { toast } from "react-hot-toast";
-import {
-  createExternalFactory,
-  updateExternalFactory,
-  deleteExternalFactory,
-  createExternalOrder,
-  updateExternalOrder,
-  updateExternalOrderStatus,
-  deleteExternalOrder,
-  logExternalTracking,
-} from "@/app/actions/portal";
+import { createExternalFactory, updateExternalFactory, deleteExternalFactory, createExternalOrder, updateExternalOrder, updateExternalOrderStatus, logExternalTracking } from "@/app/actions/portal";
 import {
   acceptSharedOrder,
   declineSharedOrder,
@@ -94,35 +65,42 @@ interface ExternalOrder {
 interface BuyerModeClientProps {
   initialFactories: ExternalFactory[];
   initialOrders: ExternalOrder[];
-  pendingSharedOrders?: any[];
-  acceptedSharedOrders?: any[];
+  stats:{total:number;matched:number;active:number;units:number;due:number;awaiting:number;factories:Record<string,number>};
+  pendingSharedOrders?: SharedOrder[];
+  acceptedSharedOrders?: SharedOrder[];
 }
 
 export function BuyerModeClient({
   initialFactories,
-  initialOrders,
+  initialOrders,stats,
   pendingSharedOrders = [],
   acceptedSharedOrders = [],
 }: BuyerModeClientProps) {
   const [factories, setFactories] = useState<ExternalFactory[]>(initialFactories);
   const [orders, setOrders] = useState<ExternalOrder[]>(initialOrders);
-  const [pendingShares, setPendingShares] = useState<any[]>(pendingSharedOrders);
-  const [acceptedShares, setAcceptedShares] = useState<any[]>(acceptedSharedOrders);
+  const [pendingShares, setPendingShares] = useState(pendingSharedOrders);
+  const [acceptedShares, setAcceptedShares] = useState(acceptedSharedOrders);
   const [orderSourceFilter, setOrderSourceFilter] = useState<"ALL" | "SHARED" | "EXTERNAL">("ALL");
   const [respondingAccessId, setRespondingAccessId] = useState<string | null>(null);
 
   // Selected Shared Order Detail Drawer
-  const [selectedSharedOrder, setSelectedSharedOrder] = useState<any | null>(null);
-  const [sharedOrderDocs, setSharedOrderDocs] = useState<any | null>(null);
+  const [selectedSharedOrder, setSelectedSharedOrder] = useState<SharedOrder | null>(null);
+  const [sharedOrderDocs, setSharedOrderDocs] = useState<NonNullable<Awaited<ReturnType<typeof getOrderInvoicesAndDocs>>["data"]> | null>(null);
   const [loadingDocs, setLoadingDocs] = useState(false);
   const [activeSharedTab, setActiveSharedTab] = useState<"tracking" | "documents">("tracking");
 
   // Invoice Viewer Modal state
-  const [activeInvoice, setActiveInvoice] = useState<any | null>(null);
-  const [activeInvoiceOrg, setActiveInvoiceOrg] = useState<any | null>(null);
+  const [activeInvoice, setActiveInvoice] = useState<import("@prisma/client").InvoiceRecord | null>(null);
+  const [activeInvoiceOrg, setActiveInvoiceOrg] = useState<SharedOrder["organization"] | null>(null);
 
-  const [selectedFactoryFilter, setSelectedFactoryFilter] = useState<string>("ALL");
-  const [searchQuery, setSearchQuery] = useState<string>("");
+  const router=useRouter();
+  const {params,change,value:searchQuery,draft:searchQueryInput,search:setSearchQuery}=useListRoute();
+  const selectedFactoryFilter=params.get("factory")||"ALL";
+  const setSelectedFactoryFilter=(v:string)=>change({factory:v==="ALL"?"":v,q:searchQueryInput});
+  const [source,setSource]=useState(initialOrders);
+  if(source!==initialOrders){
+    setSource(initialOrders);setOrders(initialOrders);setFactories(initialFactories);
+  }
 
   // Modals state
   const [isAddFactoryOpen, setIsAddFactoryOpen] = useState(false);
@@ -145,29 +123,30 @@ export function BuyerModeClient({
         setPendingShares((prev) => prev.filter((p) => p.id !== accessId));
         setAcceptedShares((prev) => [{ ...item, status: "ACCEPTED", acceptedAt: new Date() }, ...prev]);
       }
-    } catch (err: any) {
-      toast.error(err.message || "Failed to accept order");
+    } catch (err) {
+      toast.error((err instanceof Error && err.message) || "Failed to accept order");
     } finally {
       setRespondingAccessId(null);
     }
   };
 
   const handleDeclineSharedOrder = async (accessId: string) => {
-    if (!confirm("Are you sure you want to decline this shared order?")) return;
+    if (!await confirmAction("Are you sure you want to decline this shared order?", "Decline order", true)) return;
     setRespondingAccessId(accessId);
     try {
       const res = await declineSharedOrder(accessId);
       if (res.error) throw new Error(res.error);
       toast.success("Shared order declined.");
       setPendingShares((prev) => prev.filter((p) => p.id !== accessId));
-    } catch (err: any) {
-      toast.error(err.message || "Failed to decline order");
+    } catch (err) {
+      toast.error((err instanceof Error && err.message) || "Failed to decline order");
     } finally {
       setRespondingAccessId(null);
     }
   };
 
-  const handleOpenSharedOrderDetail = async (share: any) => {
+  const handleOpenSharedOrderDetail = async (share: SharedOrder) => {
+    setSharedOrderDocs(null);
     setSelectedSharedOrder(share);
     setActiveSharedTab("tracking");
     setLoadingDocs(true);
@@ -221,54 +200,16 @@ export function BuyerModeClient({
   // ───────────────────────────────────────────────────────────────────────────
   // Computed Metrics
   // ───────────────────────────────────────────────────────────────────────────
-  const activeOrders = orders.filter((o) => o.status !== "COMPLETED");
+
   const sharedUnits = acceptedShares.reduce((acc, s) => {
-    const pcs = s.order?.lineItems?.reduce((sum: number, li: any) => sum + li.totalQty, 0) || 0;
+    const pcs = s.order?.lineItems?.reduce((sum: number, li) => sum + li.totalQty, 0) || 0;
     return acc + pcs;
   }, 0);
-  const totalUnitsOrdered = orders.reduce((sum, o) => sum + (o.totalQty || 0), 0) + sharedUnits;
-  const activeOrdersCount = activeOrders.length + acceptedShares.length;
-
-  const sevenDaysAgo = new Date();
-  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-
-  const awaitingUpdatesCount = activeOrders.filter((o) => {
-    if (!o.trackingEntries || o.trackingEntries.length === 0) return true;
-    const latest = new Date(o.trackingEntries[0].loggedAt);
-    return latest < sevenDaysAgo;
-  }).length;
-
-  const fourteenDaysFromNow = new Date();
-  fourteenDaysFromNow.setDate(fourteenDaysFromNow.getDate() + 14);
-
-  const upcomingDeadlinesCount =
-    activeOrders.filter((o) => {
-      if (!o.deadline) return false;
-      const d = new Date(o.deadline);
-      return d <= fourteenDaysFromNow;
-    }).length +
-    acceptedShares.filter((s) => {
-      if (!s.order?.deadline) return false;
-      const d = new Date(s.order.deadline);
-      return d <= fourteenDaysFromNow;
-    }).length;
-
-  // Filtered external orders
-  const filteredOrders = orders.filter((o) => {
-    if (selectedFactoryFilter !== "ALL" && o.externalFactoryId !== selectedFactoryFilter) {
-      return false;
-    }
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      const matchPo = o.poNumber?.toLowerCase().includes(q);
-      const matchStyle = o.styleDescription.toLowerCase().includes(q);
-      const matchFactory = o.externalFactory.factoryName.toLowerCase().includes(q);
-      if (!matchPo && !matchStyle && !matchFactory) return false;
-    }
-    return true;
-  });
-
-  // Filtered shared orders
+  const totalUnitsOrdered=stats.units+sharedUnits;
+  const activeOrdersCount=stats.active+acceptedShares.length;
+  const awaitingUpdatesCount=stats.awaiting;
+  const upcomingDeadlinesCount=stats.due+acceptedShares.filter(s=>s.order?.deadline && new Date(s.order.deadline).getTime()<=new Date().getTime()+14*86400000).length;
+  const filteredOrders=orders;
   const filteredShares = acceptedShares.filter((s) => {
     if (selectedFactoryFilter !== "ALL" && s.organizationId !== selectedFactoryFilter) {
       return false;
@@ -277,7 +218,7 @@ export function BuyerModeClient({
       const q = searchQuery.toLowerCase();
       const matchPo = s.order?.poNumber?.toLowerCase().includes(q) || s.order?.buyerName?.toLowerCase().includes(q);
       const matchOrg = s.organization?.name?.toLowerCase().includes(q);
-      const matchStyle = s.order?.lineItems?.some((li: any) => li.styleName?.toLowerCase().includes(q));
+      const matchStyle = s.order?.lineItems?.some((li) => li.styleName?.toLowerCase().includes(q));
       if (!matchPo && !matchOrg && !matchStyle) return false;
     }
     return true;
@@ -334,19 +275,21 @@ export function BuyerModeClient({
       } else {
         const res = await createExternalFactory(factoryForm);
         if (res.error) throw new Error(res.error);
-        setFactories((prev) => [res.data, ...prev]);
+        if (!res.data) throw new Error("Factory unavailable.");
+        const created = res.data;
+        setFactories((prev) => [created, ...prev]);
         toast.success("External factory added");
       }
       setIsAddFactoryOpen(false);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to save factory");
+    } catch (err) {
+      toast.error((err instanceof Error && err.message) || "Failed to save factory");
     } finally {
       setLoading(false);
     }
   };
 
   const handleDeleteFactory = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this factory? Associated orders will also be affected.")) {
+    if (!await confirmAction("Are you sure you want to delete this factory? Associated orders will also be affected.", "Delete factory", true)) {
       return;
     }
     setLoading(true);
@@ -354,10 +297,11 @@ export function BuyerModeClient({
       const res = await deleteExternalFactory(id);
       if (res.error) throw new Error(res.error);
       setFactories((prev) => prev.filter((f) => f.id !== id));
+      router.refresh();
       setOrders((prev) => prev.filter((o) => o.externalFactoryId !== id));
       toast.success("Factory deleted");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to delete factory");
+    } catch (err) {
+      toast.error((err instanceof Error && err.message) || "Failed to delete factory");
     } finally {
       setLoading(false);
     }
@@ -444,6 +388,7 @@ export function BuyerModeClient({
 
         const factory = factories.find((f) => f.id === orderForm.externalFactoryId) || editingOrder.externalFactory;
         const updated = { ...editingOrder, ...res.data, externalFactory: factory };
+        router.refresh();
         setOrders((prev) => prev.map((o) => (o.id === editingOrder.id ? updated : o)));
         if (selectedOrderDetail?.id === editingOrder.id) {
           setSelectedOrderDetail(updated);
@@ -466,17 +411,19 @@ export function BuyerModeClient({
         if (res.error) throw new Error(res.error);
 
         const factory = factories.find((f) => f.id === orderForm.externalFactoryId)!;
+        if (!res.data) throw new Error("Order unavailable.");
         const created: ExternalOrder = {
           ...res.data,
           externalFactory: factory,
           trackingEntries: [],
         };
+        router.refresh();
         setOrders((prev) => [created, ...prev]);
         toast.success("External order placed");
       }
       setIsAddOrderOpen(false);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to save order");
+    } catch (err) {
+      toast.error((err instanceof Error && err.message) || "Failed to save order");
     } finally {
       setLoading(false);
     }
@@ -491,6 +438,7 @@ export function BuyerModeClient({
       });
       if (res.error) throw new Error(res.error);
 
+      router.refresh();
       setOrders((prev) =>
         prev.map((o) => (o.id === orderId ? { ...o, status: "COMPLETED" } : o))
       );
@@ -498,8 +446,8 @@ export function BuyerModeClient({
         setSelectedOrderDetail((prev) => (prev ? { ...prev, status: "COMPLETED" } : null));
       }
       toast.success("Order marked as received & completed!");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to update status");
+    } catch (err) {
+      toast.error((err instanceof Error && err.message) || "Failed to update status");
     } finally {
       setLoading(false);
     }
@@ -540,6 +488,7 @@ export function BuyerModeClient({
       if (res.error) throw new Error(res.error);
 
       const newEntry = res.data;
+      if (!newEntry) throw new Error("Tracking entry unavailable.");
       const updatedOrders = orders.map((o) => {
         if (o.id === logTrackingOrder.id) {
           const nextStatus = o.status === "PENDING" ? "IN_PRODUCTION" : o.status;
@@ -552,6 +501,7 @@ export function BuyerModeClient({
         return o;
       });
 
+      router.refresh();
       setOrders(updatedOrders);
       if (selectedOrderDetail?.id === logTrackingOrder.id) {
         const found = updatedOrders.find((o) => o.id === logTrackingOrder.id);
@@ -560,8 +510,8 @@ export function BuyerModeClient({
 
       toast.success("Tracking update recorded");
       setLogTrackingOrder(null);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to log tracking");
+    } catch (err) {
+      toast.error((err instanceof Error && err.message) || "Failed to log tracking");
     } finally {
       setLoading(false);
     }
@@ -668,8 +618,8 @@ export function BuyerModeClient({
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {pendingShares.map((share) => {
-              const totalPcs = share.order?.lineItems?.reduce((sum: number, li: any) => sum + li.totalQty, 0) || 0;
-              const styles = share.order?.lineItems?.map((li: any) => li.styleName).filter(Boolean).join(", ") || "Garment Order";
+              const totalPcs = share.order?.lineItems?.reduce((sum: number, li) => sum + li.totalQty, 0) || 0;
+              const styles = share.order?.lineItems?.map((li) => li.styleName).filter(Boolean).join(", ") || "Garment Order";
 
               return (
                 <div
@@ -828,8 +778,7 @@ export function BuyerModeClient({
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {factories.map((f) => {
-              const factoryOrders = orders.filter((o) => o.externalFactoryId === f.id);
-              const activeCount = factoryOrders.filter((o) => o.status !== "COMPLETED").length;
+              const activeCount=stats.factories[f.id]??0;
               return (
                 <div
                   key={f.id}
@@ -936,7 +885,7 @@ export function BuyerModeClient({
                 onChange={(e) => setSelectedFactoryFilter(e.target.value)}
                 className="bg-transparent font-medium text-slate-700 focus:outline-none cursor-pointer"
               >
-                <option value="ALL">All Factories ({orders.length + acceptedShares.length})</option>
+                <option value="ALL">All Factories ({stats.total + acceptedShares.length})</option>
                 {factories.map((f) => (
                   <option key={f.id} value={f.id}>
                     {f.factoryName}
@@ -951,7 +900,7 @@ export function BuyerModeClient({
               <input
                 type="text"
                 placeholder="Search PO or style..."
-                value={searchQuery}
+                value={searchQueryInput}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-8 pr-3 py-1.5 bg-[#F8FBF4] border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#8BC53D] w-44"
               />
@@ -970,7 +919,7 @@ export function BuyerModeClient({
                 : "text-slate-600 hover:bg-slate-100"
             }`}
           >
-            All Orders ({orders.length + acceptedShares.length})
+            All Orders ({stats.total + acceptedShares.length})
           </button>
           <button
             type="button"
@@ -993,10 +942,11 @@ export function BuyerModeClient({
                 : "text-slate-600 hover:bg-slate-100"
             }`}
           >
-            External Orders ({orders.length})
+            External Orders ({stats.total})
           </button>
         </div>
 
+        {orderSourceFilter!=="SHARED" && <ServerPager total={stats.matched} label="supplier orders"/>}
         {((orderSourceFilter === "ALL" && filteredOrders.length === 0 && filteredShares.length === 0) ||
           (orderSourceFilter === "EXTERNAL" && filteredOrders.length === 0) ||
           (orderSourceFilter === "SHARED" && filteredShares.length === 0)) ? (
@@ -1004,11 +954,11 @@ export function BuyerModeClient({
             <Package className="w-10 h-10 text-slate-300 mx-auto" />
             <h3 className="text-sm font-bold text-slate-800">No orders found</h3>
             <p className="text-xs text-slate-500">
-              {orders.length === 0 && acceptedShares.length === 0
+              {stats.total === 0 && acceptedShares.length === 0
                 ? "Place your first external order or accept a shared factory order to start tracking procurement."
                 : "No orders match the current filter or search criteria."}
             </p>
-            {orders.length === 0 && (
+            {stats.total === 0 && (
               <button
                 type="button"
                 onClick={openAddOrder}
@@ -1039,9 +989,9 @@ export function BuyerModeClient({
                 {(orderSourceFilter === "ALL" || orderSourceFilter === "SHARED") &&
                   filteredShares.map((share) => {
                     const totalPcs =
-                      share.order?.lineItems?.reduce((sum: number, li: any) => sum + li.totalQty, 0) || 0;
+                      share.order?.lineItems?.reduce((sum: number, li) => sum + li.totalQty, 0) || 0;
                     const styles =
-                      share.order?.lineItems?.map((li: any) => li.styleName).filter(Boolean).slice(0, 2).join(", ") ||
+                      share.order?.lineItems?.map((li) => li.styleName).filter(Boolean).slice(0, 2).join(", ") ||
                       "Garment Order";
 
                     return (
@@ -1877,7 +1827,7 @@ export function BuyerModeClient({
                 >
                   <FileText className="w-3.5 h-3.5 text-blue-500" />
                   <span>Invoices & Documentation</span>
-                  {sharedOrderDocs?.invoices?.length > 0 && (
+                  {sharedOrderDocs && sharedOrderDocs.invoices.length > 0 && (
                     <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-blue-100 text-blue-800 font-mono">
                       {sharedOrderDocs.invoices.length}
                     </span>
@@ -1897,7 +1847,7 @@ export function BuyerModeClient({
                       <span className="text-base font-extrabold text-slate-900 mt-0.5 block font-mono">
                         {(
                           selectedSharedOrder.order?.lineItems?.reduce(
-                            (s: number, li: any) => s + li.totalQty,
+                            (s: number, li) => s + li.totalQty,
                             0
                           ) || 0
                         ).toLocaleString()}{" "}
@@ -1935,20 +1885,20 @@ export function BuyerModeClient({
 
                     {selectedSharedOrder.order?.stages && selectedSharedOrder.order.stages.length > 0 ? (
                       <div className="space-y-3">
-                        {selectedSharedOrder.order.stages.map((stage: any, idx: number) => {
+                        {selectedSharedOrder.order.stages.map((stage, idx: number) => {
                           const totalUnits =
                             selectedSharedOrder.order?.lineItems?.reduce(
-                              (s: number, li: any) => s + li.totalQty,
+                              (s: number, li) => s + li.totalQty,
                               0
                             ) || 0;
 
                           const completedUnits =
-                            selectedSharedOrder.order?.lineItems?.reduce((sum: number, li: any) => {
+                            selectedSharedOrder.order?.lineItems?.reduce((sum: number, li) => {
                               const prog = li.stageProgress?.filter(
-                                (sp: any) => sp.stageId === stage.id || sp.orderStageId === stage.id
+                                (sp) => sp.orderStageId === stage.id
                               );
                               const itemCompleted = prog?.reduce(
-                                (pSum: number, p: any) => pSum + (p.unitsCompleted || 0),
+                                (pSum: number, p) => pSum + (p.quantity || 0),
                                 0
                               ) || 0;
                               return sum + itemCompleted;
@@ -2007,7 +1957,7 @@ export function BuyerModeClient({
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 font-medium">
-                          {selectedSharedOrder.order?.lineItems?.map((item: any) => (
+                          {selectedSharedOrder.order?.lineItems?.map((item) => (
                             <tr key={item.id} className="hover:bg-slate-50/50">
                               <td className="px-3 py-2.5">
                                 <div className="font-bold text-slate-900">{item.styleName || "Standard Style"}</div>
@@ -2059,7 +2009,7 @@ export function BuyerModeClient({
                           </div>
                         ) : (
                           <div className="space-y-2">
-                            {sharedOrderDocs.invoices.map((inv: any) => (
+                            {sharedOrderDocs.invoices.map((inv) => (
                               <div
                                 key={inv.id}
                                 className="p-4 rounded-xl border border-slate-200 bg-white hover:border-slate-300 transition-colors flex items-center justify-between gap-4 shadow-xs"
@@ -2130,7 +2080,7 @@ export function BuyerModeClient({
                           </div>
                         ) : (
                           <div className="space-y-2">
-                            {sharedOrderDocs.documents.map((doc: any) => {
+                            {sharedOrderDocs.documents.map((doc) => {
                               const downloadUrl = doc.id
                                 ? `/api/documents/${doc.id}`
                                 : doc.r2Key?.startsWith("http")
@@ -2179,13 +2129,13 @@ export function BuyerModeClient({
                           </h4>
 
                           <div className="space-y-2">
-                            {sharedOrderDocs.packingLists.map((pl: any) => (
+                            {sharedOrderDocs.packingLists.map((pl) => (
                               <div
                                 key={pl.id}
                                 className="p-3 rounded-xl border border-slate-200 bg-white text-xs space-y-1"
                               >
                                 <div className="flex justify-between font-bold text-slate-800">
-                                  <span>Packing List #{pl.packingListNo || pl.id.slice(-6)}</span>
+                                  <span>Packing List #{pl.packingListNumber || pl.id.slice(-6)}</span>
                                   <span>{pl.cartons?.length || 0} Cartons</span>
                                 </div>
                                 <div className="font-mono text-[11px] text-slate-500">

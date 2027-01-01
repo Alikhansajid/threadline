@@ -1,11 +1,11 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { orderScope } from "@/lib/order-scope";
 import { getOrgContext } from "@/lib/auth-helpers";
 import { recordAuditEvent } from "@/app/actions/audit";
 import { revalidatePath } from "next/cache";
 import { TaMilestoneType, TaStatus, OrderTaSchedule, MilestoneExecution, TaTemplate } from "@prisma/client";
-import { z } from "zod";
 
 export type ActionResponse<T> = { success: true; data: T } | { error: string };
 
@@ -23,7 +23,7 @@ function deserializeNotes(notesStr?: string | null) {
         text: (parsed.text || "") as string,
       };
     }
-  } catch (e) {}
+  } catch {}
   return { anchor: "EX_FACTORY" as const, text: notesStr || "" };
 }
 
@@ -40,7 +40,8 @@ export async function createTaTemplate(input: {
     isMandatory: boolean;
   }>;
 }): Promise<ActionResponse<TaTemplate>> {
-  const { organization, user, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, user, role } = context;
   if (role !== "OWNER" && role !== "MARKETING_DEPARTMENT") {
     return { error: "Permission denied." };
   }
@@ -81,8 +82,8 @@ export async function createTaTemplate(input: {
     });
 
     return { success: true, data: template };
-  } catch (err: any) {
-    return { error: err.message || "Failed to create T&A template" };
+  } catch {
+    return { error: "Failed to create T&A template" };
   }
 }
 
@@ -99,7 +100,8 @@ export async function initializeOrderTaSchedule(input: {
     anchorReference: "EX_FACTORY" | "PCD";
   }>;
 }): Promise<ActionResponse<OrderTaSchedule>> {
-  const { organization, user, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, user, role } = context;
   if (role !== "OWNER" && role !== "PRODUCTION_DEPARTMENT" && role !== "MARKETING_DEPARTMENT") {
     return { error: "Permission denied." };
   }
@@ -118,14 +120,15 @@ export async function initializeOrderTaSchedule(input: {
 
   try {
     const order = await prisma.order.findUnique({
-      where: { id: input.orderId },
+      where: { id: input.orderId, ...orderScope(context) },
     });
     if (!order || order.organizationId !== organization.id) {
       return { error: "Order not found or unauthorized." };
     }
 
+    if (input.templateId && !await prisma.taTemplate.findFirst({ where: { id: input.templateId, organizationId: organization.id } })) return { error: "Template unavailable." };
     const existing = await prisma.orderTaSchedule.findUnique({
-      where: { orderId: input.orderId },
+      where: { orderId: input.orderId, organizationId: organization.id },
     });
 
     const schedule = await prisma.$transaction(async (tx) => {
@@ -151,6 +154,7 @@ export async function initializeOrderTaSchedule(input: {
 
         return {
           scheduleId: newSchedule.id,
+          responsibleUserId: order.merchandiserUserId,
           organizationId: organization.id,
           milestoneType: m.milestoneType,
           name: m.name,
@@ -181,8 +185,8 @@ export async function initializeOrderTaSchedule(input: {
 
     revalidatePath("/dashboard/merchandising");
     return { success: true, data: schedule };
-  } catch (err: any) {
-    return { error: err.message || "Failed to initialize schedule." };
+  } catch {
+    return { error: "Failed to initialize schedule." };
   }
 }
 
@@ -205,14 +209,15 @@ export async function logMilestoneProgress(input: {
     requiresCascadePrompt: boolean;
   }>
 > {
-  const { organization, user, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, user, role } = context;
   if (role !== "OWNER" && role !== "PRODUCTION_DEPARTMENT" && role !== "MARKETING_DEPARTMENT") {
     return { error: "Permission denied." };
   }
 
   try {
     const milestone = await prisma.milestoneExecution.findUnique({
-      where: { id: input.milestoneId },
+      where: { id: input.milestoneId, organizationId: organization.id, schedule: { order: orderScope(context) } },
       include: { schedule: { include: { executions: true } } },
     });
 
@@ -245,7 +250,7 @@ export async function logMilestoneProgress(input: {
 
     // Save changes to current milestone
     const updatedMilestone = await prisma.milestoneExecution.update({
-      where: { id: input.milestoneId },
+      where: { id: input.milestoneId, organizationId: organization.id, schedule: { order: orderScope(context) } },
       data: {
         actualDate: actual,
         varianceDays,
@@ -268,7 +273,7 @@ export async function logMilestoneProgress(input: {
 
     if (varianceDays > 0 && finalStatus !== "COMPLETED") {
       const visited = new Set<string>();
-      
+
       const findDownstream = (type: TaMilestoneType) => {
         const dependents = milestone.schedule.executions.filter(
           (e) => e.prerequisiteType === type && e.status !== "COMPLETED" && !visited.has(e.id)
@@ -278,7 +283,7 @@ export async function logMilestoneProgress(input: {
           visited.add(dep.id);
           const currentRefDate = dep.revisedDate || dep.plannedDate;
           const projectedDate = new Date(currentRefDate.getTime() + varianceDays * 24 * 60 * 60 * 1000);
-          
+
           const totalDiff = projectedDate.getTime() - dep.plannedDate.getTime();
           const newVariance = Math.round(totalDiff / (1000 * 3600 * 24));
 
@@ -295,7 +300,7 @@ export async function logMilestoneProgress(input: {
       };
 
       findDownstream(milestone.milestoneType);
-      
+
       if (downstreamMilestones.length > 0) {
         requiresCascadePrompt = true;
       }
@@ -345,8 +350,8 @@ export async function logMilestoneProgress(input: {
         requiresCascadePrompt,
       },
     };
-  } catch (err: any) {
-    return { error: err.message || "Failed to log milestone progress." };
+  } catch {
+    return { error: "Failed to log milestone progress." };
   }
 }
 
@@ -358,7 +363,8 @@ export async function applyCascadeShift(input: {
   affectedMilestoneIds: string[];
   reason: string;
 }): Promise<ActionResponse<{ updatedCount: number }>> {
-  const { organization, user, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, user, role } = context;
   if (role !== "OWNER" && role !== "PRODUCTION_DEPARTMENT" && role !== "MARKETING_DEPARTMENT") {
     return { error: "Permission denied." };
   }
@@ -369,7 +375,7 @@ export async function applyCascadeShift(input: {
 
   try {
     const schedule = await prisma.orderTaSchedule.findUnique({
-      where: { id: input.scheduleId },
+      where: { id: input.scheduleId, organizationId: organization.id, order: orderScope(context) },
       include: { executions: true },
     });
 
@@ -390,7 +396,7 @@ export async function applyCascadeShift(input: {
 
         const currentRefDate = milestone.revisedDate || milestone.plannedDate;
         const newRevisedDate = new Date(currentRefDate.getTime() + input.shiftDays * 24 * 60 * 60 * 1000);
-        
+
         const diffTime = newRevisedDate.getTime() - milestone.plannedDate.getTime();
         const newVariance = Math.round(diffTime / (1000 * 3600 * 24));
 
@@ -447,8 +453,8 @@ export async function applyCascadeShift(input: {
 
     revalidatePath("/dashboard/merchandising");
     return { success: true, data: { updatedCount: input.affectedMilestoneIds.length } };
-  } catch (err: any) {
-    return { error: err.message || "Failed to apply cascade shift." };
+  } catch {
+    return { error: "Failed to apply cascade shift." };
   }
 }
 
@@ -456,14 +462,15 @@ export async function updateMilestoneOffset(payload: {
   milestoneId: string;
   daysOffset: number;
 }) {
-  const { organization, user, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, role } = context;
   if (role !== "OWNER" && role !== "PRODUCTION_DEPARTMENT" && role !== "MARKETING_DEPARTMENT") {
     return { error: "Permission denied." };
   }
 
   try {
     const milestone = await prisma.milestoneExecution.findUnique({
-      where: { id: payload.milestoneId },
+      where: { id: payload.milestoneId, organizationId: organization.id, schedule: { order: orderScope(context) } },
       include: { schedule: true },
     });
 
@@ -481,7 +488,7 @@ export async function updateMilestoneOffset(payload: {
     const newPlannedDate = new Date(anchorDate.getTime() + payload.daysOffset * 24 * 60 * 60 * 1000);
 
     const updated = await prisma.milestoneExecution.update({
-      where: { id: payload.milestoneId },
+      where: { id: payload.milestoneId, organizationId: organization.id, schedule: { order: orderScope(context) } },
       data: {
         daysOffset: payload.daysOffset,
         plannedDate: newPlannedDate,
@@ -490,8 +497,8 @@ export async function updateMilestoneOffset(payload: {
 
     revalidatePath("/dashboard/merchandising");
     return { success: true, data: updated };
-  } catch (err: any) {
-    return { error: err.message || "Failed to update milestone offset." };
+  } catch {
+    return { error: "Failed to update milestone offset." };
   }
 }
 

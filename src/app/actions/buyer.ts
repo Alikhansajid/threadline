@@ -1,28 +1,42 @@
 "use server";
 
 // Re-compiled Prisma Client for BuyerProfile schema updates
+import crypto from "node:crypto";
+import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getOrgContextWithRole } from "@/lib/auth-helpers";
 import { getSubscriptionAccess } from "@/lib/subscription-gate";
 import { sendEmail } from "@/lib/send-email";
 import { OrgRole } from "@prisma/client";
+import { managesOffice } from "@/lib/team-access";
 import { auth } from "@/auth";
 import { revalidatePath } from "next/cache";
+
+async function buyerManager(context: Awaited<ReturnType<typeof getOrgContextWithRole>>, orderId: string) {
+  if (typeof orderId !== "string" || !orderId) return false;
+  if (managesOffice(context)) return true;
+  if (!context.ledTeamIds.length) return false;
+  return !!await prisma.teamAllocation.findFirst({
+    where: { organizationId: context.organization.id, orderId, teamId: { in: context.ledTeamIds },
+      order: { deletedAt: null } },
+  });
+}
 
 export async function inviteBuyerToOrder(data: {
   orderId: string;
   email: string;
   buyerName?: string;
 }) {
-  const { organization, userId, role } = await getOrgContextWithRole();
+  const context = await getOrgContextWithRole();
+  const { organization, userId } = context;
 
   const subAccess = await getSubscriptionAccess(organization.id);
   if (!subAccess.canAccess) {
     return { error: "Your subscription is currently inactive. Please update your billing." };
   }
 
-  if (role !== "OWNER") {
-    return { error: "Only the factory owner can invite buyers to orders." };
+  if (!await buyerManager(context, data.orderId)) {
+    return { error: "Only management or the responsible team leader can invite buyers." };
   }
 
   const order = await prisma.order.findFirst({
@@ -33,7 +47,9 @@ export async function inviteBuyerToOrder(data: {
     return { error: "Order not found." };
   }
 
-  const emailClean = data.email.trim().toLowerCase();
+  const parsed = z.string().trim().toLowerCase().email().max(254).safeParse(data.email);
+  if (!parsed.success) return { error: "Invalid buyer email." };
+  const emailClean = parsed.data;
 
   let existingProfile = await prisma.buyerProfile.findFirst({
     where: { email: emailClean },
@@ -89,7 +105,7 @@ export async function inviteBuyerToOrder(data: {
             <p>Hi ${existingProfile.firstName || "there"},</p>
             <p><strong>${organization.name}</strong> has shared production order <strong>PO #${order.poNumber || order.buyerName}</strong> with your account.</p>
             <p>Review the order details and click <strong>Accept Order</strong> in your Buyer Portal dashboard to begin tracking production milestones and documentation.</p>
-            <a href="${appUrl}/dashboard/buyer-mode" style="display: inline-block; background-color: #8BC53D; color: #011207; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold; margin-top: 16px;">Open Buyer Portal to Accept &rarr;</a>
+            <a href="${appUrl}/buyer-portal" style="display: inline-block; background-color: #8BC53D; color: #011207; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold; margin-top: 16px;">Open Buyer Portal to Accept &rarr;</a>
           </div>
         `,
         organizationId: organization.id,
@@ -103,12 +119,14 @@ export async function inviteBuyerToOrder(data: {
     return { success: true, alreadyRegistered: true };
   }
 
+  const token = crypto.randomBytes(32).toString("hex");
   await prisma.teamInvite.create({
     data: {
       organizationId: organization.id,
       orderId: order.id,
       invitedEmail: emailClean,
       invitedByUserId: userId,
+      tokenHash: crypto.createHash("sha256").update(token).digest("hex"),
       role: OrgRole.BUYER,
       status: "PENDING",
       expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // 30 days
@@ -116,7 +134,7 @@ export async function inviteBuyerToOrder(data: {
   });
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-  const signUpUrl = `${appUrl}/sign-up`;
+  const signUpUrl = `${appUrl}/invite-accept?token=${token}`;
 
   try {
     await sendEmail({
@@ -142,49 +160,13 @@ export async function inviteBuyerToOrder(data: {
   return { success: true, alreadyRegistered: false };
 }
 
-export async function acceptBuyerInvite(
-  inviteId: string,
-  buyerUserId: string,
-  buyerEmail: string
-) {
-  const invite = await prisma.teamInvite.findUnique({
-    where: { id: inviteId },
-    include: { organization: true },
-  });
-
-  if (!invite || invite.status !== "PENDING") return;
-
-  if (invite.orderId) {
-    await prisma.orderBuyerAccess.upsert({
-      where: {
-        orderId_buyerUserId: {
-          orderId: invite.orderId,
-          buyerUserId,
-        },
-      },
-      create: {
-        orderId: invite.orderId,
-        organizationId: invite.organizationId,
-        buyerUserId,
-        buyerEmail,
-        grantedByUserId: invite.invitedByUserId,
-      },
-      update: {},
-    });
-  }
-
-  await prisma.teamInvite.update({
-    where: { id: invite.id },
-    data: { status: "ACCEPTED", acceptedAt: new Date() },
-  });
-}
-
 export async function getBuyerAccessForOrder(orderId: string) {
-  const { organization, role } = await getOrgContextWithRole();
-  if (role !== "OWNER") return { activeAccesses: [], pendingInvites: [] };
+  const context = await getOrgContextWithRole();
+  const { organization } = context;
+  if (!await buyerManager(context, orderId)) return { activeAccesses: [], pendingInvites: [] };
 
   const accesses = await prisma.orderBuyerAccess.findMany({
-    where: { orderId, organizationId: organization.id },
+    where: { orderId, organizationId: organization.id, status: { in: ["PENDING", "ACCEPTED"] } },
     include: {
       buyer: true,
     },
@@ -213,7 +195,7 @@ export async function getBuyerAccessForOrder(orderId: string) {
       phone: a.buyer.phone || "",
       location: a.buyer.location || a.buyer.country || "",
       grantedAt: a.grantedAt.toISOString(),
-      status: "Active" as const,
+      status: a.status === "PENDING" ? "Pending" as const : "Active" as const,
     })),
     pendingInvites: pendingInvites.map((p) => ({
       id: p.id,
@@ -226,125 +208,20 @@ export async function getBuyerAccessForOrder(orderId: string) {
 }
 
 export async function revokeBuyerAccess(orderId: string, buyerUserId: string) {
-  const { role } = await getOrgContextWithRole();
-  if (role !== "OWNER") {
-    return { error: "Only the factory owner can revoke buyer access." };
+  const context = await getOrgContextWithRole();
+  const { organization } = context;
+  if (!await buyerManager(context, orderId)) {
+    return { error: "Only management or the responsible team leader can revoke buyer access." };
   }
 
   try {
-    await prisma.orderBuyerAccess.delete({
-      where: {
-        orderId_buyerUserId: {
-          orderId,
-          buyerUserId,
-        },
-      },
+    const removed = await prisma.orderBuyerAccess.deleteMany({
+      where: { orderId, buyerUserId, organizationId: organization.id },
     });
+    if (!removed.count) return { error: "Buyer share not found." };
     return { success: true };
-  } catch (e: any) {
-    return { error: e.message || "Failed to revoke buyer access." };
-  }
-}
-
-export async function notifyBuyersOfProgress(orderId: string, details?: { stageName?: string }) {
-  try {
-    const accessList = await prisma.orderBuyerAccess.findMany({
-      where: { orderId },
-      include: {
-        buyer: true,
-        order: { select: { poNumber: true, buyerName: true } },
-        organization: { select: { name: true } },
-      },
-    });
-
-    const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
-
-    for (const access of accessList) {
-      const recentNotif = await prisma.notificationLog.findFirst({
-        where: {
-          organizationId: access.organizationId,
-          orderId: access.orderId,
-          recipient: access.buyerEmail,
-          eventType: "PROGRESS_UPDATE",
-          sentAt: { gt: twoHoursAgo },
-        },
-      });
-
-      if (recentNotif) continue;
-
-      const po = access.order.poNumber ? `PO #${access.order.poNumber}` : access.order.buyerName;
-      const stageInfo = details?.stageName ? ` in stage "${details.stageName}"` : "";
-
-      await sendEmail({
-        to: access.buyerEmail,
-        subject: `${access.organization.name} updated production progress for ${po}`,
-        html: `
-          <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px;">
-            <h2 style="color: #0f172a;">Production Progress Update</h2>
-            <p>Hi ${access.buyer.firstName || "there"},</p>
-            <p><strong>${access.organization.name}</strong> just logged new progress for order <strong>${po}</strong>${stageInfo}.</p>
-            <p>Log into your Buyer Portal to view updated metrics and stage progress.</p>
-            <a href="${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/buyer-portal" style="display: inline-block; background-color: #2563eb; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold; margin-top: 16px;">View Order Progress &rarr;</a>
-          </div>
-        `,
-        organizationId: access.organizationId,
-        orderId: access.orderId,
-        eventType: "PROGRESS_UPDATE",
-      });
-    }
-  } catch (e) {
-    console.error("notifyBuyersOfProgress error:", e);
-  }
-}
-
-export async function notifyBuyersOfOrderUpdate(orderId: string, changedFields?: string[]) {
-  try {
-    const accessList = await prisma.orderBuyerAccess.findMany({
-      where: { orderId },
-      include: {
-        buyer: true,
-        order: { select: { poNumber: true, buyerName: true } },
-        organization: { select: { name: true } },
-      },
-    });
-
-    const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
-
-    for (const access of accessList) {
-      const recentNotif = await prisma.notificationLog.findFirst({
-        where: {
-          organizationId: access.organizationId,
-          orderId: access.orderId,
-          recipient: access.buyerEmail,
-          eventType: "ORDER_UPDATED",
-          sentAt: { gt: twoHoursAgo },
-        },
-      });
-
-      if (recentNotif) continue;
-
-      const po = access.order.poNumber ? `PO #${access.order.poNumber}` : access.order.buyerName;
-      const changesText = changedFields && changedFields.length > 0 ? ` (${changedFields.join(", ")})` : "";
-
-      await sendEmail({
-        to: access.buyerEmail,
-        subject: `${access.organization.name} updated details for order ${po}`,
-        html: `
-          <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px;">
-            <h2 style="color: #0f172a;">Order Details Updated</h2>
-            <p>Hi ${access.buyer.firstName || "there"},</p>
-            <p><strong>${access.organization.name}</strong> updated order details for <strong>${po}</strong>${changesText}.</p>
-            <p>Check your Buyer Portal for full updated order details.</p>
-            <a href="${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/buyer-portal" style="display: inline-block; background-color: #2563eb; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold; margin-top: 16px;">View Buyer Portal &rarr;</a>
-          </div>
-        `,
-        organizationId: access.organizationId,
-        orderId: access.orderId,
-        eventType: "ORDER_UPDATED",
-      });
-    }
-  } catch (e) {
-    console.error("notifyBuyersOfOrderUpdate error:", e);
+  } catch {
+    return { error: "Failed to revoke buyer access." };
   }
 }
 
@@ -406,9 +283,9 @@ export async function saveBuyerProfileAction(data: {
 
     revalidatePath("/buyer-portal");
     return { success: true, profile };
-  } catch (error: any) {
+  } catch (error) {
     console.error("Save Buyer Profile Error:", error);
-    return { error: error?.message || "Failed to save buyer profile." };
+    return { error: "Failed to save buyer profile." };
   }
 }
 
@@ -421,162 +298,29 @@ export async function getBuyerProfileAction() {
   });
 }
 
-/**
- * Fetch all orders shared by other Threadline factories to the current buyer.
- * Divides into 'pending' (awaiting buyer acceptance) and 'accepted' (active tracking).
- */
-export async function getSharedOrdersForBuyer() {
-  const session = await auth();
-  if (!session?.user?.id || !session?.user?.email) {
-    return { pending: [], accepted: [] };
-  }
-
-  const userId = session.user.id;
-  const email = session.user.email.toLowerCase();
-
-  // Re-link any access granted to this email address to this userId
-  await prisma.orderBuyerAccess.updateMany({
-    where: { buyerEmail: email, buyerUserId: { not: userId } },
-    data: { buyerUserId: userId },
-  });
-
-  const accesses = await prisma.orderBuyerAccess.findMany({
+async function decideShare(accessId: string, accept: boolean) {
+  const userId = (await auth())?.user?.id;
+  if (!userId) return { error: "Unauthorized" };
+  if (!accessId || typeof accessId !== "string") return { error: "Invalid share." };
+  const result = await prisma.orderBuyerAccess.updateMany({
     where: {
-      OR: [{ buyerUserId: userId }, { buyerEmail: email }],
-      order: { deletedAt: null },
+      id: accessId, buyerUserId: userId, status: "PENDING", order: { deletedAt: null },
     },
-    include: {
-      organization: {
-        select: {
-          id: true,
-          name: true,
-          location: true,
-          productType: true,
-        },
-      },
-      order: {
-        include: {
-          stages: { orderBy: { sequence: "asc" } },
-          lineItems: {
-            where: { deletedAt: null },
-            include: {
-              stageProgress: {
-                include: { orderStage: true },
-                orderBy: { loggedAt: "asc" },
-              },
-            },
-          },
-          documents: { orderBy: { createdAt: "desc" } },
-        },
-      },
-    },
-    orderBy: { grantedAt: "desc" },
+    data: accept
+      ? { status: "ACCEPTED", acceptedAt: new Date(), declinedAt: null }
+      : { status: "DECLINED", declinedAt: new Date(), acceptedAt: null },
   });
-
-  const pending = accesses.filter((a) => a.status === "PENDING");
-  const accepted = accesses.filter((a) => a.status === "ACCEPTED" || !a.status);
-
-  return { pending, accepted };
-}
-
-/**
- * Accept an incoming shared order from another factory.
- */
-export async function acceptSharedOrder(accessId: string) {
-  const session = await auth();
-  if (!session?.user?.id || !session?.user?.email) {
-    return { error: "Unauthorized" };
-  }
-
-  const access = await prisma.orderBuyerAccess.findUnique({
-    where: { id: accessId },
-    include: { order: true, organization: true },
-  });
-
-  if (!access) {
-    return { error: "Shared order access not found" };
-  }
-
-  const userEmail = session.user.email.toLowerCase();
-  if (access.buyerUserId !== session.user.id && access.buyerEmail.toLowerCase() !== userEmail) {
-    return { error: "You are not authorized to accept this order" };
-  }
-
-  // Ensure buyer profile exists for user
-  await prisma.buyerProfile.upsert({
-    where: { userId: session.user.id },
-    create: {
-      userId: session.user.id,
-      email: userEmail,
-      firstName: session.user.firstName || session.user.name?.split(" ")[0] || "Buyer",
-      lastName: session.user.lastName || session.user.name?.split(" ").slice(1).join(" ") || "",
-      companyName: session.user.orgName || "Sourcing Buyer",
-    },
-    update: {},
-  });
-
-  const updated = await prisma.orderBuyerAccess.update({
-    where: { id: accessId },
-    data: {
-      status: "ACCEPTED",
-      acceptedAt: new Date(),
-      buyerUserId: session.user.id,
-    },
-    include: {
-      organization: true,
-      order: {
-        include: {
-          stages: { orderBy: { sequence: "asc" } },
-          lineItems: {
-            include: { stageProgress: { include: { orderStage: true } } },
-          },
-          documents: true,
-        },
-      },
-    },
-  });
-
-  revalidatePath("/dashboard/buyer-mode");
+  if (result.count !== 1) return { error: "This share is no longer pending." };
   revalidatePath("/buyer-portal");
-  revalidatePath(`/buyer-portal/orders/${access.orderId}`);
-
-  return { success: true, data: updated };
-}
-
-/**
- * Decline an incoming shared order from another factory.
- */
-export async function declineSharedOrder(accessId: string) {
-  const session = await auth();
-  if (!session?.user?.id || !session?.user?.email) {
-    return { error: "Unauthorized" };
-  }
-
-  const access = await prisma.orderBuyerAccess.findUnique({
-    where: { id: accessId },
-  });
-
-  if (!access) {
-    return { error: "Shared order access not found" };
-  }
-
-  const userEmail = session.user.email.toLowerCase();
-  if (access.buyerUserId !== session.user.id && access.buyerEmail.toLowerCase() !== userEmail) {
-    return { error: "You are not authorized to decline this order" };
-  }
-
-  await prisma.orderBuyerAccess.update({
-    where: { id: accessId },
-    data: {
-      status: "DECLINED",
-      declinedAt: new Date(),
-    },
-  });
-
-  revalidatePath("/dashboard/buyer-mode");
-  revalidatePath("/buyer-portal");
-
   return { success: true };
+}
+
+export async function acceptSharedOrder(accessId: string) {
+  return decideShare(accessId, true);
+}
+
+export async function declineSharedOrder(accessId: string) {
+  return decideShare(accessId, false);
 }
 
 /**
@@ -590,8 +334,6 @@ export async function getOrderInvoicesAndDocs(orderId: string) {
   }
 
   const userId = session.user.id;
-  const userEmail = session.user.email.toLowerCase();
-
   const [order, buyerAccess] = await Promise.all([
     prisma.order.findUnique({
       where: { id: orderId },
@@ -608,18 +350,19 @@ export async function getOrderInvoicesAndDocs(orderId: string) {
     prisma.orderBuyerAccess.findFirst({
       where: {
         orderId,
-        OR: [{ buyerUserId: userId }, { buyerEmail: userEmail }],
+        buyerUserId: userId,
         status: "ACCEPTED",
       },
     }),
   ]);
 
-  if (!order) {
+  if (!order || order.deletedAt) {
     return { error: "Order not found" };
   }
 
-  const isOwner = session.user.organizationId === order.organizationId;
-  if (!isOwner && !buyerAccess) {
+  const isOwner = session.user.organizationId === order.organizationId && session.user.role === "OWNER" &&
+    (await getOrgContextWithRole()).isOwner;
+  if (!isOwner && buyerAccess?.organizationId !== order.organizationId) {
     return { error: "Access denied to this order's documentation" };
   }
 
@@ -627,10 +370,7 @@ export async function getOrderInvoicesAndDocs(orderId: string) {
   const invoices = await prisma.invoiceRecord.findMany({
     where: {
       organizationId: order.organizationId,
-      OR: [
-        { orderId: order.id },
-        ...(order.poNumber ? [{ poNumber: order.poNumber }] : []),
-      ],
+      orderId: order.id,
     },
     orderBy: { createdAt: "desc" },
   });

@@ -1,15 +1,15 @@
 "use client";
 
+import Wordmark from "@/components/Wordmark";
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, ExternalLink, Hexagon, Loader2, Mail } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Hexagon, Loader2, Mail } from "lucide-react";
 import { sendPasswordReset } from "@/app/actions/user";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const [devResetUrl, setDevResetUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -22,13 +22,10 @@ export default function ForgotPasswordPage() {
       if (res.error) {
         setError(res.error);
       } else {
-        if (res.devResetUrl) {
-          setDevResetUrl(res.devResetUrl);
-        }
         setSubmitted(true);
       }
-    } catch (err: any) {
-      setError(err.message || "Failed to send reset link.");
+    } catch (err) {
+      setError((err instanceof Error && err.message) || "Failed to send reset link.");
     } finally {
       setLoading(false);
     }
@@ -42,16 +39,7 @@ export default function ForgotPasswordPage() {
 
       {/* Main Container */}
       <div className="w-full max-w-md space-y-6 flex flex-col items-center relative z-10">
-        <Link href="/" className="flex items-center gap-3 group">
-          <div className="relative flex items-center justify-center w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 p-[1px] shadow-sm">
-            <div className="w-full h-full bg-white rounded-[11px] flex items-center justify-center">
-              <img src="/favicon.jpeg" alt="Threadline" className="w-5 h-5 rounded-md object-contain" />
-            </div>
-          </div>
-          <span className="text-2xl font-extrabold tracking-tight text-zinc-950 group-hover:text-emerald-600 transition-colors">
-            Threadline
-          </span>
-        </Link>
+        <Wordmark/>
 
         <div className="w-full bg-white border border-zinc-200/90 rounded-3xl p-8 sm:p-10 shadow-xl shadow-zinc-200/50 relative overflow-hidden">
           {/* Top Accent Line */}
@@ -64,38 +52,15 @@ export default function ForgotPasswordPage() {
               </div>
               <div>
                 <h3 className="text-xl font-bold text-zinc-950">Password Reset Generated</h3>
-                <p className="text-xs text-zinc-500 mt-1.5 leading-relaxed font-mono">
-                  Instructions for <span className="font-semibold text-emerald-700">{email}</span> have been generated.
+                <p className="text-sm text-zinc-600 leading-relaxed mt-1.5">
+                  If an account exists, instructions will be sent to <span className="font-semibold text-emerald-700">{email}</span>.
                 </p>
               </div>
-
-              {/* Development Mode Quick Link */}
-              {devResetUrl && (
-                <div className="p-4 bg-emerald-50 border border-emerald-200/80 rounded-2xl text-left space-y-2">
-                  <div className="flex items-center gap-2 text-xs font-bold text-emerald-800">
-                    <span className="relative flex h-2 w-2">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-                    </span>
-                    <span>Local Dev Quick Link</span>
-                  </div>
-                  <p className="text-[11px] text-emerald-900 leading-snug">
-                    No email service API key is set in <code className="bg-emerald-100 px-1 py-0.5 rounded font-mono">.env</code>. You can click below to test setting a new password immediately:
-                  </p>
-                  <Link
-                    href={devResetUrl}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition-all"
-                  >
-                    <span>Open Reset Password Page</span>
-                    <ExternalLink className="h-3.5 w-3.5" />
-                  </Link>
-                </div>
-              )}
 
               <div className="pt-4 border-t border-zinc-100">
                 <Link
                   href="/sign-in"
-                  className="inline-flex items-center gap-2 text-xs font-bold text-emerald-600 hover:text-emerald-700 transition-colors font-mono"
+                  className="inline-flex items-center gap-2 text-xs font-bold text-emerald-600 hover:text-emerald-700 transition-colors"
                 >
                   <ArrowLeft className="h-4 w-4" />
                   <span>Return to Sign In</span>
@@ -106,8 +71,8 @@ export default function ForgotPasswordPage() {
             <>
               <div className="mb-6 space-y-1.5">
                 <h2 className="text-2xl font-bold text-zinc-950 tracking-tight">Forgot password?</h2>
-                <p className="text-xs text-zinc-500 font-mono">
-                  Enter your email address and we'll send you a link to reset your password.
+                <p className="text-sm text-zinc-600 leading-relaxed">
+                  Enter your email address and we&apos;ll send you a link to reset your password.
                 </p>
               </div>
 
@@ -120,15 +85,15 @@ export default function ForgotPasswordPage() {
 
               <form onSubmit={handleSubmit} className="space-y-5">
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-zinc-700">Email Address *</label>
+                  <label htmlFor="recover-email" className="block text-sm font-semibold text-zinc-700">Email Address *</label>
                   <div className="relative">
                     <input
-                      type="email"
+                      id="recover-email" name="email" type="email" autoComplete="email"
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="alikhan@smksons.com"
-                      className="w-full pl-11 pr-4 py-3 text-sm bg-[#FAFAFA] border border-zinc-300 rounded-xl focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 text-zinc-900 placeholder-zinc-400 transition-all shadow-xs"
+                      placeholder="you@company.com"
+                      className="w-full pl-11 pr-4 py-3 text-base bg-[#FAFAFA] border border-zinc-300 rounded-xl focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 text-zinc-900 placeholder-zinc-400 transition-all shadow-xs"
                     />
                     <Mail className="absolute left-4 top-3.5 h-4 w-4 text-zinc-400" />
                   </div>
@@ -156,7 +121,7 @@ export default function ForgotPasswordPage() {
               <div className="mt-8 pt-6 border-t border-zinc-100 text-center">
                 <Link
                   href="/sign-in"
-                  className="inline-flex items-center gap-2 text-xs font-bold text-zinc-500 hover:text-zinc-950 transition-colors font-mono"
+                  className="inline-flex items-center gap-2 text-xs font-bold text-zinc-500 hover:text-zinc-950 transition-colors"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
                   <span>Back to Sign In</span>

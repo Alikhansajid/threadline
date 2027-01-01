@@ -1,25 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import {
-  ChevronLeft,
-  ChevronRight,
-  Pause,
-  Play,
-  Star,
-  Building2,
-  Globe2,
-  CheckCircle2,
-  ShieldCheck,
-  TrendingUp,
-  MessageSquareOff,
-  Clock,
-  Sparkles,
-  Award,
-  ArrowUpRight,
-  Layers,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, Pause, Play, Star, Building2, Globe2, CheckCircle2, ShieldCheck, TrendingUp, MessageSquareOff, Layers } from "lucide-react";
 
 export interface FactoryTestimonial {
   id: string;
@@ -164,7 +147,7 @@ export function TrustedFactoriesSlideshow() {
   const [isPlaying, setIsPlaying] = useState(true);
   const [isHovered, setIsHovered] = useState(false);
   const [direction, setDirection] = useState<"left" | "right">("right");
-  const progressRef = useRef<HTMLDivElement>(null);
+
   const marqueeItems = [...FACTORY_LOGOS, ...FACTORY_LOGOS];
 
   const handleNext = useCallback(() => {
@@ -391,7 +374,7 @@ export function TrustedFactoriesSlideshow() {
 
                   {/* Main Quote */}
                   <blockquote className="text-lg sm:text-2xl font-medium text-zinc-100 leading-snug tracking-tight mb-8 italic">
-                    "{active.quote}"
+                    &quot;{active.quote}&quot;
                   </blockquote>
                 </div>
 

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { LogProgressModal } from "./LogProgressModal";
+import dynamic from "next/dynamic";
+const LogProgressModal = dynamic(()=>import("./LogProgressModal").then(module=>module.LogProgressModal),{loading:()=> <p role="status">Opening progress form...</p>});
 import { PlusCircle } from "lucide-react";
 
 export function LogProgressButton() {
@@ -17,10 +18,10 @@ export function LogProgressButton() {
         <span>Log Progress</span>
       </button>
 
-      <LogProgressModal
+      {isModalOpen && <LogProgressModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-      />
+      />}
     </>
   );
 }

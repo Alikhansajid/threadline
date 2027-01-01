@@ -12,14 +12,14 @@ interface ProductionStage {
   isFinal: boolean;
 }
 
-export function OrderLineItemCard({ orderId, lineItem, stages, readOnly = false }: { orderId: string; lineItem: any; stages: ProductionStage[]; readOnly?: boolean }) {
+export function OrderLineItemCard({ orderId, lineItem, stages, readOnly = false }: { orderId: string; lineItem: import("@prisma/client").OrderLineItem & { stageProgress: import("@prisma/client").StageProgressLog[] }; stages: ProductionStage[]; readOnly?: boolean }) {
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   // Calculate cumulative by stage ID
   const cumulative: Record<string, number> = {};
   stages.forEach(s => cumulative[s.id] = 0);
 
-  lineItem.stageProgress.forEach((log: any) => {
+  lineItem.stageProgress.forEach((log) => {
     if (cumulative[log.orderStageId] !== undefined) {
       cumulative[log.orderStageId] += log.quantity;
     }

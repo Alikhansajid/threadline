@@ -1,12 +1,14 @@
 "use server";
 
+import { orderScope } from "@/lib/order-scope";
+
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { getOrgContextWithRole } from "@/lib/auth-helpers";
 import { deleteFromR2, getPresignedDownloadUrl } from "@/lib/r2";
 import { revalidatePath } from "next/cache";
 
-export type ActionResponse<T = any> = {
+export type ActionResponse<T = unknown> = {
   success?: boolean;
   data?: T;
   error?: string;
@@ -29,10 +31,11 @@ export async function uploadOrderDocument({
     return { error: "Unauthorized" };
   }
 
-  const { organization, role } = await getOrgContextWithRole();
+  const context = await getOrgContextWithRole();
+  const { organization } = context;
 
   const order = await prisma.order.findUnique({
-    where: { id: orderId },
+    where: { id: orderId, ...orderScope(context) },
     select: { id: true, organizationId: true },
   });
 
@@ -68,9 +71,9 @@ export async function uploadOrderDocument({
         downloadUrl,
       },
     };
-  } catch (error: any) {
+  } catch (error) {
     console.error("uploadOrderDocument error:", error);
-    return { error: error.message || "Failed to link document to order." };
+    return { error: "Failed to link document to order." };
   }
 }
 
@@ -83,10 +86,11 @@ export async function deleteOrderDocument(documentId: string): Promise<ActionRes
     return { error: "Unauthorized" };
   }
 
-  const { organization, role } = await getOrgContextWithRole();
+  const context = await getOrgContextWithRole();
+  const { organization } = context;
 
   const document = await prisma.orderDocument.findUnique({
-    where: { id: documentId },
+    where: { id: documentId, order: orderScope(context) },
   });
 
   if (!document || document.organizationId !== organization.id) {
@@ -106,44 +110,8 @@ export async function deleteOrderDocument(documentId: string): Promise<ActionRes
     revalidatePath(`/buyer-portal/orders/${document.orderId}`);
 
     return { success: true, data: true };
-  } catch (error: any) {
+  } catch (error) {
     console.error("deleteOrderDocument error:", error);
-    return { error: error.message || "Failed to delete document." };
-  }
-}
-
-/**
- * Fetch all documents for an order with signed download URLs.
- */
-export async function getOrderDocumentsWithUrls(orderId: string): Promise<ActionResponse<Array<any>>> {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return { error: "Unauthorized" };
-  }
-
-  try {
-    const docs = await prisma.orderDocument.findMany({
-      where: { orderId },
-      orderBy: { uploadedAt: "desc" },
-    });
-
-    const docsWithUrls = await Promise.all(
-      docs.map(async (doc) => {
-        const downloadUrl = await getPresignedDownloadUrl({
-          key: doc.r2Key,
-          downloadFileName: doc.fileName,
-          expiresIn: 3600,
-        });
-        return {
-          ...doc,
-          downloadUrl,
-        };
-      })
-    );
-
-    return { success: true, data: docsWithUrls };
-  } catch (error: any) {
-    console.error("getOrderDocumentsWithUrls error:", error);
-    return { error: error.message || "Failed to retrieve documents." };
+    return { error: "Failed to delete document." };
   }
 }

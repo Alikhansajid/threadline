@@ -9,7 +9,7 @@ export default function VerifyEmailPage() {
           <CheckCircle2 className="h-6 w-6" />
         </div>
         <h2 className="text-xl font-bold text-zinc-950">Email Verification</h2>
-        <p className="text-xs text-zinc-500 font-mono">
+        <p className="text-sm text-zinc-600 leading-relaxed">
           Your account is ready. Please proceed to sign in to access your workspace.
         </p>
         <div className="pt-2">

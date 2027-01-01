@@ -1,3 +1,5 @@
+import { log } from "@/lib/observability";
+import { allowRequest } from "@/lib/runtime-store";
 import { NextResponse } from "next/server";
 import { isR2Configured, getPresignedUploadUrl } from "@/lib/r2";
 import { auth } from "@/auth";
@@ -7,6 +9,9 @@ export async function POST(req: Request) {
     const session = await auth();
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!await allowRequest("upload", session.user.id, 60)) {
+      return NextResponse.json({ error: "Please retry in a minute." }, { status: 429, headers: { "Retry-After": "60" } });
     }
 
     if (!isR2Configured()) {
@@ -41,8 +46,8 @@ export async function POST(req: Request) {
       objectKey: key,
       r2Key: key,
     });
-  } catch (error: any) {
-    console.error("Presign URL Error:", error);
-    return NextResponse.json({ error: error.message || "Failed to generate presigned URL" }, { status: 500 });
+  } catch {
+    log("upload.presign_failed", "error");
+    return NextResponse.json({ error: "Failed to generate presigned URL" }, { status: 500 });
   }
 }

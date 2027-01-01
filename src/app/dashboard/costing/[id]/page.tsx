@@ -1,3 +1,4 @@
+import { commercialScope } from "@/lib/commercial-scope";
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -18,7 +19,7 @@ export default async function EditCostingPage({ params }: { params: Promise<{ id
   const costingSheet = await prisma.costingSheet.findUnique({
     where: {
       id,
-      organizationId: organization.id,
+      ...(await commercialScope()).costing,
     }
   });
 

@@ -1,7 +1,9 @@
 "use client";
 
+import { useSearch } from "@/components/useSearch";
+import { confirmAction } from "@/lib/confirm-action";
 import { useState } from "react";
-import { Plus, Minus, Search, Trash2, ShieldAlert, Sparkles, Loader2 } from "lucide-react";
+import { Plus, Minus, Search, Trash2, Loader2 } from "lucide-react";
 import { createFabricItem, updateFabricQuantity, deleteFabricItem } from "@/app/actions/fabric";
 import { toast } from "react-hot-toast";
 
@@ -16,7 +18,7 @@ type FabricItem = {
 
 export default function FabricClient({ initialItems }: { initialItems: FabricItem[] }) {
   const [items, setItems] = useState<FabricItem[]>(initialItems);
-  const [search, setSearch] = useState("");
+  const [search, setSearch, searchInput] = useSearch();
   const [showAddForm, setShowAddForm] = useState(false);
   const [loading, setLoading] = useState<string | null>(null);
   const [formLoading, setFormLoading] = useState(false);
@@ -44,7 +46,7 @@ export default function FabricClient({ initialItems }: { initialItems: FabricIte
     );
 
     setLoading(id);
-    const result = await updateFabricQuantity(id, newQty);
+    const result = await updateFabricQuantity(id, newQty).catch(() => ({error:"Could not confirm stock. Refresh before retrying."}));
     setLoading(null);
 
     if (result?.error) {
@@ -57,7 +59,7 @@ export default function FabricClient({ initialItems }: { initialItems: FabricIte
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this fabric item?")) return;
+    if (!await confirmAction("Are you sure you want to delete this fabric item?", "Delete fabric", true)) return;
 
     setLoading(id);
     const result = await deleteFabricItem(id);
@@ -224,7 +226,7 @@ export default function FabricClient({ initialItems }: { initialItems: FabricIte
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 h-4 w-4" />
         <input
           type="text"
-          value={search}
+          value={searchInput}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search inventory fabric, color..."
           className="w-full bg-white border border-slate-200 rounded-full pl-10 pr-4 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-sm"

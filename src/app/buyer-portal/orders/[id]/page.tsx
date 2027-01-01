@@ -1,26 +1,10 @@
+import Wordmark from "@/components/Wordmark";
 import { auth } from "@/auth";
 import { redirect, notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import { PortalToggle } from "@/components/PortalToggle";
-import {
-  ArrowLeft,
-  Building2,
-  Calendar,
-  CheckCircle2,
-  Clock,
-  Download,
-  FileText,
-  Globe,
-  Layers,
-  MapPin,
-  Package,
-  RefreshCw,
-  ShieldCheck,
-  ShoppingBag,
-  Sparkles,
-  Tag,
-} from "lucide-react";
+import { ArrowLeft, Building2, Calendar, Clock, Download, FileText, Layers, MapPin, RefreshCw } from "lucide-react";
 import { relativeTime } from "@/lib/relativeTime";
 import { BuyerOrderInvoices } from "@/components/BuyerOrderInvoices";
 
@@ -40,6 +24,7 @@ export default async function BuyerOrderDetailPage({
     where: {
       orderId: orderId,
       buyerUserId: session.user.id,
+      status: "ACCEPTED",
     },
     include: {
       organization: true,
@@ -61,7 +46,7 @@ export default async function BuyerOrderDetailPage({
     },
   });
 
-  if (!access || !access.order || access.order.deletedAt) {
+  if (!access || !access.order || access.order.organizationId !== access.organizationId || access.order.deletedAt) {
     notFound();
   }
 
@@ -71,10 +56,7 @@ export default async function BuyerOrderDetailPage({
   const invoices = await prisma.invoiceRecord.findMany({
     where: {
       organizationId: org.id,
-      OR: [
-        { orderId: order.id },
-        ...(order.poNumber ? [{ poNumber: order.poNumber }] : []),
-      ],
+      orderId: order.id,
     },
     orderBy: { createdAt: "desc" },
   });
@@ -117,21 +99,16 @@ export default async function BuyerOrderDetailPage({
 
       {/* Header Bar */}
       <header className="w-full border-b border-zinc-200/80 bg-white/80 backdrop-blur-md sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-6 min-h-16 py-2 flex flex-wrap gap-3 items-center justify-between">
           <div className="flex items-center gap-3">
             <Link href="/buyer-portal" className="flex items-center gap-2 text-xs font-bold text-zinc-600 hover:text-emerald-600 transition-colors pr-2 border-r border-zinc-200">
               <ArrowLeft className="h-4 w-4" />
               <span>Back to Portal</span>
             </Link>
             <div className="flex items-center gap-2">
-              <div className="relative flex items-center justify-center w-7 h-7 rounded-lg bg-gradient-to-tr from-emerald-600 to-teal-500 p-[1px]">
-                <div className="w-full h-full bg-white rounded-[7px] flex items-center justify-center">
-                  <img src="/favicon.jpeg" alt="Threadline" className="w-4 h-4 rounded-xs object-contain" />
-                </div>
-              </div>
-              <span className="text-base font-extrabold tracking-tight text-zinc-950">Threadline</span>
+              <Wordmark href="/buyer-portal"/>
               <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">
-                Order Telemetry
+                Order progress
               </span>
             </div>
           </div>
@@ -151,7 +128,7 @@ export default async function BuyerOrderDetailPage({
 
       {/* Main Content Area */}
       <main className="max-w-7xl mx-auto px-6 py-8 space-y-8 relative z-10">
-        
+
         {/* Top Summary Banner */}
         <div className="bg-white rounded-3xl border border-zinc-200/90 p-6 sm:p-8 shadow-xl shadow-zinc-200/40 relative overflow-hidden space-y-6">
           <div className="absolute top-0 left-1/2 -translate-x-1/2 w-48 h-1 bg-gradient-to-r from-transparent via-emerald-500 to-transparent" />
@@ -295,7 +272,7 @@ export default async function BuyerOrderDetailPage({
 
         {/* Grid for Activity Logs & Shared Documents */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          
+
           {/* Recent Factory Activity Logs */}
           <div className="bg-white rounded-3xl border border-zinc-200/90 p-6 shadow-sm space-y-4">
             <div className="flex items-center justify-between border-b border-zinc-100 pb-3">

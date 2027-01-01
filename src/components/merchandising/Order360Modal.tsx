@@ -1,31 +1,8 @@
 "use client";
+import {WorkspaceDialog} from "@/components/WorkspaceDialog";
 
 import React, { useState, useEffect } from "react";
-import {
-  X,
-  Layers,
-  CalendarCheck,
-  CheckCircle2,
-  AlertTriangle,
-  Clock,
-  Boxes,
-  Package,
-  Truck,
-  FileText,
-  History,
-  ShieldCheck,
-  TrendingUp,
-  Sparkles,
-  User,
-  RefreshCw,
-  ExternalLink,
-  ChevronRight,
-  Plus,
-  AlertOctagon,
-  ArrowRight,
-  Eye,
-  Lock,
-} from "lucide-react";
+import { X, Layers, CalendarCheck, CheckCircle2, Clock, Boxes, Package, Truck, FileText, History, ShieldCheck, TrendingUp, Sparkles, RefreshCw, ExternalLink, AlertOctagon } from "lucide-react";
 import { getOrder360View, updateOrderMerchandisingStatus, toggleMilestoneBlocker, updateMilestoneDateWithReason } from "@/app/actions/merchandising";
 import toast from "react-hot-toast";
 
@@ -40,11 +17,11 @@ type SubTab = "overview" | "ta" | "samples" | "bom" | "production" | "packing" |
 export function Order360Modal({ orderId, onClose, onNavigateToTab }: Order360ModalProps) {
   const [activeSubTab, setActiveSubTab] = useState<SubTab>("overview");
   const [loading, setLoading] = useState(true);
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<Awaited<ReturnType<typeof getOrder360View>>["data"] | null>(null);
   const [savingAction, setSavingAction] = useState<string | null>(null);
 
   // Blocker modal state
-  const [selectedMilestone, setSelectedMilestone] = useState<any>(null);
+  const [selectedMilestone, setSelectedMilestone] = useState<import("@prisma/client").MilestoneExecution | null>(null);
   const [blockerReasonText, setBlockerReasonText] = useState("");
   const [dateReasonText, setDateReasonText] = useState("");
   const [newRevisedDate, setNewRevisedDate] = useState("");
@@ -53,7 +30,16 @@ export function Order360Modal({ orderId, onClose, onNavigateToTab }: Order360Mod
 
   useEffect(() => {
     if (!orderId) return;
-    loadData();
+    let active = true;
+    getOrder360View(orderId).then(res => {
+      if (!active) return;
+      if (res.error) toast.error(res.error);
+      setData(res.data ?? null);
+      setLoading(false);
+    }).catch(() => {
+      if (active) { setLoading(false); toast.error("Could not load order."); }
+    });
+    return () => { active = false; };
   }, [orderId]);
 
   const loadData = async () => {
@@ -138,8 +124,18 @@ export function Order360Modal({ orderId, onClose, onNavigateToTab }: Order360Mod
     }
   };
 
+  const sectionTabs=[
+    { id: "overview", label: "Overview", icon: Layers },
+    { id: "ta", label: "T&A Critical Path", icon: CalendarCheck, count: data?.taSchedule?.executions?.length },
+    { id: "samples", label: "Sample Lifecycle", icon: Sparkles, count: data?.sampleRequests?.length },
+    { id: "bom", label: "BOM & Material Indents", icon: Boxes, count: data?.styleBoms?.length },
+    { id: "production", label: "Production Floor", icon: TrendingUp },
+    { id: "packing", label: "Packing & CBM", icon: Package, count: data?.packingLists?.length },
+    { id: "documents", label: "Docs & Tech Packs", icon: FileText, count: data?.documents?.length },
+    { id: "audit", label: "Activity", icon: History, count: data?.auditLogs?.length },
+  ];
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/70 backdrop-blur-sm p-3 sm:p-6 overflow-y-auto">
+    <div role="dialog" aria-modal="true" aria-label="Order details" className="tl-detail fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/70 backdrop-blur-sm p-3 sm:p-6 overflow-y-auto">
       <div className="bg-white rounded-2xl shadow-2xl border border-zinc-200 w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         
         {/* Modal Top Header */}
@@ -149,7 +145,7 @@ export function Order360Modal({ orderId, onClose, onNavigateToTab }: Order360Mod
               <Layers className="w-5 h-5" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg font-bold text-zinc-950 tracking-tight">
                   {data?.poNumber || `PO #${orderId.slice(-6).toUpperCase()}`}
                 </h2>
@@ -197,7 +193,7 @@ export function Order360Modal({ orderId, onClose, onNavigateToTab }: Order360Mod
               <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
             </button>
             <button
-              onClick={onClose}
+              aria-label="Close" onClick={onClose}
               className="p-2 text-zinc-400 hover:text-zinc-700 hover:bg-zinc-200/50 rounded-lg transition-colors"
             >
               <X className="w-5 h-5" />
@@ -206,22 +202,19 @@ export function Order360Modal({ orderId, onClose, onNavigateToTab }: Order360Mod
         </div>
 
         {/* 10-Stage Navigation Subtabs */}
-        <div className="px-6 border-b border-zinc-200 bg-white flex items-center gap-1 overflow-x-auto shrink-0 scrollbar-none py-1">
-          {[
-            { id: "overview", label: "1. Overview & Matrix", icon: Layers },
-            { id: "ta", label: "2. T&A Critical Path", icon: CalendarCheck, count: data?.taSchedule?.executions?.length },
-            { id: "samples", label: "3. Sample Lifecycle", icon: Sparkles, count: data?.sampleRequests?.length },
-            { id: "bom", label: "4. BOM & Material Indents", icon: Boxes, count: data?.styleBoms?.length },
-            { id: "production", label: "5. Production Floor", icon: TrendingUp },
-            { id: "packing", label: "6. Packing & CBM", icon: Package, count: data?.packingLists?.length },
-            { id: "documents", label: "7. Docs & Tech Packs", icon: FileText, count: data?.documents?.length },
-            { id: "audit", label: "8. Audit & Timeline", icon: History, count: data?.auditLogs?.length },
-          ].map((tab) => {
+        <label className="block px-4 py-3 md:hidden">
+          <span className="sr-only">Order section</span>
+          <select className="w-full rounded-lg border bg-white p-2.5 text-base" value={activeSubTab} onChange={e=>setActiveSubTab(e.target.value as SubTab)}>
+            {sectionTabs.map(tab=><option key={tab.id} value={tab.id}>{tab.label}{tab.count!=null?" ("+tab.count+")":""}</option>)}
+          </select>
+        </label>
+        <div className="hidden md:flex flex-wrap items-center gap-1 px-6 py-1 border-b border-zinc-200 bg-white shrink-0">
+          {sectionTabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeSubTab === tab.id;
             return (
               <button
-                key={tab.id}
+                key={tab.id} aria-pressed={isActive}
                 onClick={() => setActiveSubTab(tab.id as SubTab)}
                 className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all shrink-0 ${
                   isActive
@@ -326,7 +319,7 @@ export function Order360Modal({ orderId, onClose, onNavigateToTab }: Order360Mod
                       <select
                         value={data.orderStatus || "CONFIRMED"}
                         onChange={(e) => handleUpdateStatus(e.target.value)}
-                        disabled={savingAction === "status"}
+                        disabled={savingAction === "status" || data.orderStatus === "COMPLETED"}
                         className="text-xs font-bold rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-1.5 text-zinc-900 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                       >
                         <option value="CONFIRMED">CONFIRMED (Order Booked)</option>
@@ -334,8 +327,8 @@ export function Order360Modal({ orderId, onClose, onNavigateToTab }: Order360Mod
                         <option value="MATERIAL_PLANNING">MATERIAL_PLANNING (BOM & Indents)</option>
                         <option value="IN_PRODUCTION">IN_PRODUCTION (Cut / Sew / Pack)</option>
                         <option value="PACKING">PACKING (Carton Matrix & CBM)</option>
-                        <option value="READY_FOR_SHIPMENT">READY_FOR_SHIPMENT (Ex-Factory QA Passed)</option>
-                        <option value="COMPLETED">COMPLETED (Export Handover Complete)</option>
+                        <option disabled value="READY_FOR_SHIPMENT">Released via Quality &amp; dispatch</option>
+                        <option disabled value="COMPLETED">Fully dispatched</option>
                         <option value="ON_HOLD">ON_HOLD (Operational Hold)</option>
                       </select>
                     </div>
@@ -368,7 +361,7 @@ export function Order360Modal({ orderId, onClose, onNavigateToTab }: Order360Mod
                     </h3>
 
                     <div className="space-y-3">
-                      {data.lineItems?.map((item: any) => (
+                      {data.lineItems?.map((item) => (
                         <div key={item.id} className="border border-zinc-200 rounded-xl p-4 bg-zinc-50/50">
                           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                             <div>
@@ -463,7 +456,7 @@ export function Order360Modal({ orderId, onClose, onNavigateToTab }: Order360Mod
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-zinc-200 font-sans">
-                          {data.taSchedule.executions.map((m: any) => {
+                          {data.taSchedule.executions.map((m) => {
                             const isDelayed = m.status === "DELAYED";
                             const isAtRisk = m.status === "AT_RISK";
                             const isDone = m.status === "COMPLETED";
@@ -588,7 +581,7 @@ export function Order360Modal({ orderId, onClose, onNavigateToTab }: Order360Mod
                         <p className="text-sm font-bold text-zinc-800">No Sample Requests Created</p>
                       </div>
                     ) : (
-                      data.sampleRequests?.map((sample: any) => {
+                      data.sampleRequests?.map((sample) => {
                         const isApproved = sample.status === "APPROVED" || sample.status === "APPROVED_WITH_COMMENTS";
                         const isRejected = sample.status === "REVISION_REQUIRED" || sample.status === "REJECTED_RESUBMIT";
 
@@ -622,7 +615,7 @@ export function Order360Modal({ orderId, onClose, onNavigateToTab }: Order360Mod
                             {/* Revisions History */}
                             <div className="space-y-1.5 pt-2 border-t border-zinc-100">
                               <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">Revision History:</span>
-                              {sample.revisions?.map((rev: any) => (
+                              {sample.revisions?.map((rev) => (
                                 <div key={rev.id} className="text-xs flex items-center justify-between bg-zinc-50 p-2 rounded-lg">
                                   <span>
                                     <span className="font-bold text-zinc-800">V{rev.revisionNumber}</span>: {rev.status}
@@ -658,7 +651,7 @@ export function Order360Modal({ orderId, onClose, onNavigateToTab }: Order360Mod
                       <p className="text-sm font-bold text-zinc-800">No Production BOM Generated</p>
                     </div>
                   ) : (
-                    data.styleBoms?.map((bom: any) => (
+                    data.styleBoms?.map((bom) => (
                       <div key={bom.id} className="bg-white border border-zinc-200 rounded-xl p-5 shadow-xs space-y-4">
                         <div className="flex items-center justify-between">
                           <div>
@@ -683,7 +676,7 @@ export function Order360Modal({ orderId, onClose, onNavigateToTab }: Order360Mod
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-zinc-200">
-                              {bom.items?.map((item: any) => (
+                              {bom.items?.map((item) => (
                                 <tr key={item.id} className="hover:bg-zinc-50">
                                   <td className="p-2.5 font-mono text-zinc-500">{item.category}</td>
                                   <td className="p-2.5 font-bold text-zinc-900">{item.itemName}</td>
@@ -761,7 +754,7 @@ export function Order360Modal({ orderId, onClose, onNavigateToTab }: Order360Mod
                       <p className="text-sm font-bold text-zinc-800">No Packing List Created Yet</p>
                     </div>
                   ) : (
-                    data.packingLists?.map((pack: any) => (
+                    data.packingLists?.map((pack) => (
                       <div key={pack.id} className="bg-white border border-zinc-200 rounded-xl p-5 shadow-xs space-y-3">
                         <div className="flex items-center justify-between">
                           <div>
@@ -789,7 +782,7 @@ export function Order360Modal({ orderId, onClose, onNavigateToTab }: Order360Mod
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-zinc-200">
-                                {pack.cartons.map((c: any) => (
+                                {pack.cartons.map((c) => (
                                   <tr key={c.id}>
                                     <td className="p-2 font-bold text-zinc-900">#{c.cartonNumberStart} – #{c.cartonNumberEnd}</td>
                                     <td className="p-2">{c.styleCode}</td>
@@ -818,7 +811,7 @@ export function Order360Modal({ orderId, onClose, onNavigateToTab }: Order360Mod
                         No order documents uploaded.
                       </div>
                     ) : (
-                      data.documents?.map((doc: any) => (
+                      data.documents?.map((doc) => (
                         <div key={doc.id} className="bg-white border border-zinc-200 rounded-xl p-3 flex items-center justify-between">
                           <div className="flex items-center gap-2">
                             <FileText className="w-4 h-4 text-emerald-600" />
@@ -844,7 +837,7 @@ export function Order360Modal({ orderId, onClose, onNavigateToTab }: Order360Mod
                         No audit events recorded yet.
                       </div>
                     ) : (
-                      data.auditLogs?.map((log: any) => (
+                      data.auditLogs?.map((log) => (
                         <div key={log.id} className="bg-white border border-zinc-200 rounded-xl p-3 flex items-start gap-3 text-xs">
                           <History className="w-4 h-4 text-zinc-400 mt-0.5" />
                           <div className="flex-1">
@@ -864,7 +857,7 @@ export function Order360Modal({ orderId, onClose, onNavigateToTab }: Order360Mod
         {/* Modal Footer */}
         <div className="px-6 py-3 border-t border-zinc-200 bg-zinc-50 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2 text-xs text-zinc-500 font-mono">
-            <span>Order ID: {orderId}</span>
+            <span>{data?.poNumber || "Order details"}</span>
           </div>
           <button
             onClick={onClose}
@@ -877,7 +870,7 @@ export function Order360Modal({ orderId, onClose, onNavigateToTab }: Order360Mod
 
       {/* Date Revision Modal */}
       {showDateModal && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center bg-zinc-950/60 p-4">
+        <WorkspaceDialog title="Milestone date" onClose={() => setShowDateModal(false)}>
           <div className="bg-white rounded-2xl p-5 max-w-md w-full border border-zinc-200 shadow-2xl space-y-4 animate-in fade-in">
             <h3 className="text-sm font-bold text-zinc-950">Log Milestone Date Revision</h3>
             <p className="text-xs text-zinc-500">
@@ -927,12 +920,12 @@ export function Order360Modal({ orderId, onClose, onNavigateToTab }: Order360Mod
               </button>
             </div>
           </div>
-        </div>
+        </WorkspaceDialog>
       )}
 
       {/* Blocker Modal */}
       {showBlockerModal && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center bg-zinc-950/60 p-4">
+        <WorkspaceDialog title="Blocker" onClose={() => setShowBlockerModal(false)}>
           <div className="bg-white rounded-2xl p-5 max-w-md w-full border border-zinc-200 shadow-2xl space-y-4 animate-in fade-in">
             <h3 className="text-sm font-bold text-zinc-950">
               {selectedMilestone?.isBlocked ? "Resolve Blocker" : "Mark Milestone Blocked"}
@@ -976,7 +969,7 @@ export function Order360Modal({ orderId, onClose, onNavigateToTab }: Order360Mod
               </button>
             </div>
           </div>
-        </div>
+        </WorkspaceDialog>
       )}
     </div>
   );

@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { yarnRows, measurements, accessoryRows } from "@/lib/costing-data";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { saveCostingSheet } from "@/app/actions/costing";
-import { Plus, Trash2, Calculator, Save, Loader2, ArrowLeft, RefreshCw, Ruler, Layers, Sparkles } from "lucide-react";
+import { Plus, Trash2, Calculator, Save, Loader2, ArrowLeft, RefreshCw, Ruler, Layers } from "lucide-react";
 import { toast } from "react-hot-toast";
 import useSWR from "swr";
 
@@ -33,7 +34,7 @@ type Accessory = {
 
 // Exchange rate fetcher for external API
 const exchangeRateFetcher = async (url: string) => {
-  const res = await fetch(url);
+  const res = await fetch(url, {signal: AbortSignal.timeout(10000)});
   if (!res.ok) throw new Error("Failed to fetch exchange rate");
   return res.json();
 };
@@ -78,7 +79,7 @@ function calcComponentConsumptionMeters(c: MeasurementComponent, fabricWidthInch
   return (((length + lMargin) * (width + wMargin) * pcs) / (widthDivisor * lengthDivisor));
 }
 
-export default function CostingForm({ initialData = null }: { initialData?: any }) {
+export default function CostingForm({ initialData = null }: { initialData?: Partial<import("@prisma/client").CostingSheet> | null }) {
   const router = useRouter();
   const [isSaving, setIsSaving] = useState(false);
   const [activeTab, setActiveTab] = useState(0);
@@ -86,37 +87,20 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
   // CURRENCY SETTINGS
   const [baseCurrency, setBaseCurrency] = useState(initialData?.baseCurrency || "PKR");
   const [targetCurrency, setTargetCurrency] = useState(initialData?.targetCurrency || "USD");
-  const [conversionRate, setConversionRate] = useState<string>(initialData?.conversionRate?.toString() || "");
-
-  // Fetch exchange rate via SWR (auto-caching + revalidation)
-  const shouldFetchRate = !initialData && baseCurrency !== targetCurrency;
-  const { data: rateData, isValidating: fetchingRate, mutate: refreshRate } = useSWR(
-    shouldFetchRate ? `https://api.exchangerate-api.com/v4/latest/${baseCurrency}` : null,
+  // A saved or manually entered rate belongs only to the current currency pair.
+  const [manualRate,setManualRate]=useState<string | undefined>(initialData?.conversionRate?.toString());
+  const sameCurrency=baseCurrency===targetCurrency;
+  const {data: rateData,isValidating:fetchingRate,mutate:refreshRate}=useSWR(
+    sameCurrency || manualRate!==undefined ? null : "https://api.exchangerate-api.com/v4/latest/"+baseCurrency,
     exchangeRateFetcher,
-    {
-      revalidateOnFocus: false,
-      onSuccess: (data) => {
-        if (data?.rates?.[targetCurrency]) {
-          setConversionRate(String(data.rates[targetCurrency]));
-          toast.success(`Updated conversion rate: 1 ${baseCurrency} = ${data.rates[targetCurrency]} ${targetCurrency}`);
-        }
-      },
-      onError: () => {
-        toast.error("Failed to fetch live exchange rate.");
-      },
-    }
+    {revalidateOnFocus:false,revalidateOnReconnect:false,shouldRetryOnError:false}
   );
-
-  // Sync rate when target currency changes using already-fetched data
-  useEffect(() => {
-    if (baseCurrency === targetCurrency) {
-      setConversionRate("1");
-    } else if (rateData?.rates?.[targetCurrency]) {
-      setConversionRate(String(rateData.rates[targetCurrency]));
-    }
-  }, [targetCurrency]);
-
-  const fetchExchangeRate = () => refreshRate();
+  const conversionRate=sameCurrency?"1":manualRate??String(rateData?.rates?.[targetCurrency]??"");
+  const hasValidRate=Number.isFinite(Number(conversionRate)) && Number(conversionRate)>0;
+  const fetchExchangeRate=()=>{
+    if(manualRate!==undefined) setManualRate(undefined);
+    else void refreshRate().catch(()=>undefined);
+  };
 
   // SECTION 1: Style Header
   const [customerName, setCustomerName] = useState(initialData?.customerName || "");
@@ -134,10 +118,10 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
 
   // COSTING METHOD & FABRIC PER METER SETTINGS
   const [costingMethod, setCostingMethod] = useState<"YARN" | "FABRIC_METER">(
-    initialData?.costingMethod || "YARN"
+    initialData?.costingMethod === "FABRIC_METER" ? "FABRIC_METER" : "YARN"
   );
   const [fabricUnit, setFabricUnit] = useState<"METER" | "YARDS">(
-    initialData?.fabricUnit || "METER"
+    initialData?.fabricUnit === "YARDS" ? "YARDS" : "METER"
   );
   const [fabricRatePerMeter, setFabricRatePerMeter] = useState<string>(
     initialData?.fabricRatePerMeter?.toString() || ""
@@ -146,13 +130,13 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
     initialData?.fabricWidthInches?.toString() || "58"
   );
   const [fabricInwardFreight, setFabricInwardFreight] = useState<string>(
-    initialData?.fabricInwardFreight?.toString() || ""
+    ""
   );
   const [fabricFinishingRate, setFabricFinishingRate] = useState<string>(
-    initialData?.fabricFinishingRate?.toString() || ""
+    ""
   );
   const [consumptionEntryMode, setConsumptionEntryMode] = useState<"CALCULATED" | "DIRECT">(
-    initialData?.consumptionEntryMode || "CALCULATED"
+    initialData?.consumptionEntryMode === "DIRECT" ? "DIRECT" : "CALCULATED"
   );
   const [directConsumptionValue, setDirectConsumptionValue] = useState<string>(
     initialData?.directConsumptionValue?.toString() || initialData?.garmentConsumptionMeters?.toString() || ""
@@ -163,7 +147,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
     initialData?.hasTrimFabric ?? initialData?.hasRib ?? false
   );
   const [trimFabricName, setTrimFabricName] = useState<string>(
-    initialData?.trimFabricName || initialData?.ribFabricName || ""
+    initialData?.ribFabricName || ""
   );
   const [trimFabricRatePerMeter, setTrimFabricRatePerMeter] = useState<string>(
     initialData?.trimFabricRatePerMeter?.toString() || ""
@@ -187,12 +171,12 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
 
   // SECTION 2: Yarn & Knitting/Dyeing (Main Body)
   const [bagWeightKg, setBagWeightKg] = useState<string>(initialData?.bagWeightKg?.toString() || "");
-  const initYarn = initialData?.yarnComponents ? (typeof initialData.yarnComponents === 'string' ? JSON.parse(initialData.yarnComponents) : initialData.yarnComponents) : [];
+  const initYarn = yarnRows(initialData?.yarnComponents);
   const [yarnComponents, setYarnComponents] = useState<YarnComponent[]>(
-    initYarn.length > 0 ? initYarn.map((y:any) => ({...y, usagePercent: y.usagePercent?.toString() || "", bagRate: y.bagRate?.toString() || ""})) 
+    initYarn.length > 0 ? initYarn.map((y) => ({...y, usagePercent: y.usagePercent?.toString() || "", bagRate: y.bagRate?.toString() || ""}))
     : [{ id: "y1", count: "", usagePercent: "", bagRate: "" }]
   );
-  
+
   const [perKgKnittingRate, setPerKgKnittingRate] = useState<string>(initialData?.perKgKnittingRate?.toString() || "");
   const [knittingWastage, setKnittingWastage] = useState<string>(initialData?.knittingWastage !== undefined ? (initialData.knittingWastage * 100).toString() : "");
   const [perKgDyeingRate, setPerKgDyeingRate] = useState<string>(initialData?.perKgDyeingRate?.toString() || "");
@@ -201,10 +185,10 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
   const [aopWastage, setAopWastage] = useState<string>(initialData?.aopWastage !== undefined ? (initialData.aopWastage * 100).toString() : "");
 
   // SECTION 3: Fabric Consumption
-  const initMainBody = initialData?.mainBodyComponents ? (typeof initialData.mainBodyComponents === 'string' ? JSON.parse(initialData.mainBodyComponents) : initialData.mainBodyComponents) : [];
+  const initMainBody = measurements(initialData?.mainBodyComponents);
   const [mainBodyComponents, setMainBodyComponents] = useState<MeasurementComponent[]>(
-    initMainBody.length > 0 ? initMainBody.map((c:any) => ({
-      id: c.id || Math.random().toString(), name: c.name || "", gsm: c.gsm?.toString() || "", 
+    initMainBody.length > 0 ? initMainBody.map((c, index) => ({
+      id: c.id || "component-" + index, name: c.name || "", gsm: c.gsm?.toString() || "",
       length: c.length?.toString() || "", lMargin: c.lMargin?.toString() || "", 
       width: c.width?.toString() || "", wMargin: c.wMargin?.toString() || "", pcs: c.pcs?.toString() || ""
     }))
@@ -219,21 +203,21 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
   const [hasRib, setHasRib] = useState<boolean>(initialData?.hasRib || false);
   const [ribFabricName, setRibFabricName] = useState<string>(initialData?.ribFabricName || "");
   const [ribGsm, setRibGsm] = useState<string>(initialData?.ribGsm?.toString() || "");
-  const initRibYarn = initialData?.ribYarnComponents ? (typeof initialData.ribYarnComponents === 'string' ? JSON.parse(initialData.ribYarnComponents) : initialData.ribYarnComponents) : [];
+  const initRibYarn = yarnRows(initialData?.ribYarnComponents);
   const [ribYarnComponents, setRibYarnComponents] = useState<YarnComponent[]>(
-    initRibYarn.length > 0 ? initRibYarn.map((y:any) => ({...y, usagePercent: y.usagePercent?.toString() || "", bagRate: y.bagRate?.toString() || ""})) 
+    initRibYarn.length > 0 ? initRibYarn.map((y) => ({...y, usagePercent: y.usagePercent?.toString() || "", bagRate: y.bagRate?.toString() || ""}))
     : [{ id: "ry1", count: "", usagePercent: "", bagRate: "" }]
   );
   const [ribKnittingRate, setRibKnittingRate] = useState<string>(initialData?.ribKnittingRate?.toString() || "");
-  const [ribKnittingWastage, setRibKnittingWastage] = useState<string>(initialData?.ribKnittingWastage !== undefined ? (initialData.ribKnittingWastage * 100).toString() : "");
+  const [ribKnittingWastage] = useState<string>(initialData?.ribKnittingWastage !== undefined ? (initialData.ribKnittingWastage * 100).toString() : "");
   const [ribDyeingRate, setRibDyeingRate] = useState<string>(initialData?.ribDyeingRate?.toString() || "");
-  const [ribDyeingWastage, setRibDyeingWastage] = useState<string>(initialData?.ribDyeingWastage !== undefined ? (initialData.ribDyeingWastage * 100).toString() : "");
+  const [ribDyeingWastage] = useState<string>(initialData?.ribDyeingWastage !== undefined ? (initialData.ribDyeingWastage * 100).toString() : "");
   const [ribAOP, setRibAOP] = useState<string>(initialData?.ribAOP?.toString() || "");
-  
-  const initRibComps = initialData?.ribComponents ? (typeof initialData.ribComponents === 'string' ? JSON.parse(initialData.ribComponents) : initialData.ribComponents) : [];
+
+  const initRibComps = measurements(initialData?.ribComponents);
   const [ribComponents, setRibComponents] = useState<MeasurementComponent[]>(
-    initRibComps.length > 0 ? initRibComps.map((c:any) => ({
-      id: c.id || Math.random().toString(), name: c.name || "", gsm: c.gsm?.toString() || "", 
+    initRibComps.length > 0 ? initRibComps.map((c, index) => ({
+      id: c.id || "component-" + index, name: c.name || "", gsm: c.gsm?.toString() || "",
       length: c.length?.toString() || "", lMargin: c.lMargin?.toString() || "", 
       width: c.width?.toString() || "", wMargin: c.wMargin?.toString() || "", pcs: c.pcs?.toString() || ""
     }))
@@ -260,10 +244,10 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
   const [miscCost, setMiscCost] = useState<string>(initialData?.miscCost?.toString() || "");
 
   // SECTION 6: Accessories
-  const initAcc = initialData?.accessories ? (typeof initialData.accessories === 'string' ? JSON.parse(initialData.accessories) : initialData.accessories) : [];
+  const initAcc = accessoryRows(initialData?.accessories);
   const [accessories, setAccessories] = useState<Accessory[]>(
     initAcc.length > 0
-      ? initAcc.map((a:any) => ({...a, price: a.price?.toString() || ""}))
+      ? initAcc.map((a) => ({...a, price: a.price?.toString() || ""}))
       : DEFAULT_ACCESSORIES
   );
 
@@ -280,7 +264,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
   // CALCULATIONS (Live)
   const c_bagWeightKg = parseFloat(bagWeightKg) || 45.36;
   const c_quantity = parseFloat(quantity) || 1;
-  const c_conversionRate = parseFloat(conversionRate) || 280;
+  const c_conversionRate = Number(conversionRate);
 
   // Main Body Yarn
   const totalYarnUsage = yarnComponents.reduce((acc, y) => acc + (parseFloat(y.usagePercent) / 100 || 0), 0);
@@ -306,11 +290,10 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
   const c_ribDyeingWastage = (parseFloat(ribDyeingWastage) / 100) || 0.07;
   const c_ribAopRate = parseFloat(ribAOP) || 0;
 
-  const ribYarnUsage = ribYarnComponents.reduce((acc, y) => acc + (parseFloat(y.usagePercent) / 100 || 0), 0);
   const ribPerKgYarnCost = c_bagWeightKg > 0 
     ? ribYarnComponents.reduce((acc, y) => acc + ((parseFloat(y.usagePercent) / 100 || 0) * (parseFloat(y.bagRate) || 0)), 0) / c_bagWeightKg 
     : 0;
-  
+
   const ribKnittingCostPerKg = (ribPerKgYarnCost + c_ribKnittingRate) * (1 + c_ribKnittingWastage);
   const ribDyeingCostPerKg = (ribKnittingCostPerKg + c_ribDyeingRate) * (1 + c_ribDyeingWastage);
   const ribFabricPerKgRate = (ribDyeingCostPerKg + c_ribAopRate);
@@ -422,32 +405,31 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
 
   // Array Handlers
   const addYarn = () => setYarnComponents([...yarnComponents, { id: Math.random().toString(), count: "", usagePercent: "", bagRate: "" }]);
-  const updateYarn = (id: string, field: keyof YarnComponent, value: any) => {
+  const updateYarn = (id: string, field: keyof YarnComponent, value: string) => {
     setYarnComponents(yarnComponents.map(y => y.id === id ? { ...y, [field]: value } : y));
   };
   const removeYarn = (id: string) => setYarnComponents(yarnComponents.filter(y => y.id !== id));
 
   const addMainBodyComponent = () => setMainBodyComponents([...mainBodyComponents, { id: Math.random().toString(), name: "", gsm: "", length: "", lMargin: "", width: "", wMargin: "", pcs: "1" }]);
-  const updateMainBodyComponent = (id: string, field: keyof MeasurementComponent, value: any) => {
+  const updateMainBodyComponent = (id: string, field: keyof MeasurementComponent, value: string) => {
     setMainBodyComponents(mainBodyComponents.map(c => c.id === id ? { ...c, [field]: value } : c));
   };
   const removeMainBodyComponent = (id: string) => setMainBodyComponents(mainBodyComponents.length > 1 ? mainBodyComponents.filter(c => c.id !== id) : mainBodyComponents);
 
   const addRibYarn = () => setRibYarnComponents([...ribYarnComponents, { id: Math.random().toString(), count: "", usagePercent: "", bagRate: "" }]);
-  const updateRibYarn = (id: string, field: keyof YarnComponent, value: any) => {
+  const updateRibYarn = (id: string, field: keyof YarnComponent, value: string) => {
     setRibYarnComponents(ribYarnComponents.map(y => y.id === id ? { ...y, [field]: value } : y));
   };
   const removeRibYarn = (id: string) => setRibYarnComponents(ribYarnComponents.filter(y => y.id !== id));
 
   const addRibComponent = () => setRibComponents([...ribComponents, { id: Math.random().toString(), name: "", gsm: "", length: "", lMargin: "", width: "", wMargin: "", pcs: "1" }]);
-  const updateRibComponent = (id: string, field: keyof MeasurementComponent, value: any) => {
+  const updateRibComponent = (id: string, field: keyof MeasurementComponent, value: string) => {
     setRibComponents(ribComponents.map(c => c.id === id ? { ...c, [field]: value } : c));
   };
   const removeRibComponent = (id: string) => setRibComponents(ribComponents.length > 1 ? ribComponents.filter(c => c.id !== id) : ribComponents);
 
-
   const addAccessory = () => setAccessories([...accessories, { id: Math.random().toString(), item: "", price: "" }]);
-  const updateAccessory = (id: string, field: keyof Accessory, value: any) => {
+  const updateAccessory = (id: string, field: keyof Accessory, value: string) => {
     setAccessories(accessories.map(a => a.id === id ? { ...a, [field]: value } : a));
   };
   const removeAccessory = (id: string) => setAccessories(accessories.filter(a => a.id !== id));
@@ -458,7 +440,12 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
       setActiveTab(0);
       return;
     }
-    
+
+    if (!hasValidRate) {
+      setActiveTab(6);
+      toast.error("Enter a positive conversion rate before saving.");
+      return;
+    }
     setIsSaving(true);
     const dataToSave = {
       inquiryId: initialData?.inquiryId || undefined,
@@ -491,7 +478,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
       yarnComponents: yarnComponents.map(y => ({...y, usagePercent: parseFloat(y.usagePercent)||0, bagRate: parseFloat(y.bagRate)||0})),
       mainBodyComponents: mainBodyComponents.map(c => ({...c, gsm: parseFloat(c.gsm)||0, length: parseFloat(c.length)||0, lMargin: parseFloat(c.lMargin)||0, width: parseFloat(c.width)||0, wMargin: parseFloat(c.wMargin)||0, pcs: parseFloat(c.pcs)||1})),
       mainBodyWastage: c_mainBodyWastage,
-      hasRib, ribFabricName, ribGsm: parseFloat(ribGsm)||0,
+      hasRib, ribFabricName: costingMethod === "FABRIC_METER" ? trimFabricName : ribFabricName, ribGsm: parseFloat(ribGsm)||0,
       ribYarnComponents: ribYarnComponents.map(y => ({...y, usagePercent: parseFloat(y.usagePercent)||0, bagRate: parseFloat(y.bagRate)||0})),
       ribKnittingRate: c_ribKnittingRate, ribKnittingWastage: c_ribKnittingWastage,
       ribDyeingRate: c_ribDyeingRate, ribDyeingWastage: c_ribDyeingWastage, ribAOP: c_ribAopRate,
@@ -517,10 +504,10 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
 
   return (
     <div className="flex flex-col gap-6 max-w-[1400px] mx-auto pb-20">
-      
+
       {/* Top Bar: Navigation & Save */}
-      <div className="sticky top-0 z-20 bg-slate-50 border-b border-slate-200 pb-0 pt-4 -mx-6 px-6 sm:-mx-8 sm:px-8">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
+      <div className="lg:sticky top-0 z-20 bg-slate-50 border-b border-slate-200 pb-0 pt-4 px-2">
+        <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 mb-4">
           <div className="flex items-center gap-4">
             <button onClick={() => router.back()} className="text-slate-500 hover:text-slate-900 transition-colors p-2 bg-white rounded-xl border border-slate-200 shadow-sm">
               <ArrowLeft className="h-5 w-5" />
@@ -531,7 +518,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
             </div>
           </div>
 
-          <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
+          <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
             {/* Costing Mode Selector */}
             <div className="inline-flex p-1 bg-slate-200/80 rounded-xl border border-slate-300">
               <button
@@ -561,7 +548,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
                 <span>Per Meter / Yard</span>
               </button>
             </div>
-            
+
             <button
               onClick={handleSave}
               disabled={isSaving}
@@ -574,10 +561,18 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
         </div>
 
         {/* Tab Navigation */}
-        <div className="flex overflow-x-auto hide-scrollbar space-x-2 pb-px mt-2 border-b border-slate-200">
+        <label className="block lg:hidden pb-3 text-sm font-medium">
+          Costing section
+          <select className="mt-1.5 w-full rounded-xl border bg-white px-3 py-3 text-base"
+            value={activeTab} onChange={e=>setActiveTab(Number(e.target.value))}>
+            {TABS.map((tab,i)=><option key={tab} value={i}>{i+1}. {tab}</option>)}
+          </select>
+        </label>
+        <div className="hidden lg:flex flex-wrap gap-1 pb-px mt-2 border-b border-slate-200">
           {TABS.map((tab, idx) => (
             <button
               key={tab}
+              aria-pressed={activeTab===idx}
               onClick={() => setActiveTab(idx)}
               className={`px-4 py-3 text-sm font-semibold whitespace-nowrap border-b-2 transition-colors ${
                 activeTab === idx
@@ -594,7 +589,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
       <div className="flex flex-col lg:flex-row gap-6">
         {/* LEFT PANEL: TAB CONTENT */}
         <div className="flex-1 min-w-0 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-          
+
           {/* TAB 0: STYLE HEADER */}
           {activeTab === 0 && (
             <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
@@ -611,7 +606,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
                   <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Description *</label>
                   <input type="text" value={styleDescription} onChange={e => setStyleDescription(e.target.value)} className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" placeholder="e.g. Graphic Tee" />
                 </div>
-                
+
                 <div>
                   <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Category</label>
                   <select value={category} onChange={e => setCategory(e.target.value)} className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">
@@ -684,7 +679,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
               <button onClick={addYarn} className="text-sm text-blue-600 font-medium hover:text-blue-700 flex items-center mb-6">
                 <Plus className="h-4 w-4 mr-1" /> Add Yarn
               </button>
-              
+
               <div className="grid grid-cols-2 gap-4 mb-6 p-4 bg-blue-50/50 rounded-xl border border-blue-100">
                 <div>
                   <div className="text-xs font-semibold text-slate-500 uppercase">Total Usage</div>
@@ -724,7 +719,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
                   </div>
                 </div>
               </div>
-              
+
               <div className="mt-6 pt-6 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
                  <div className="flex gap-4">
                    <div className="flex-1">
@@ -770,7 +765,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
                   <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Fabric Unit *</label>
                   <select
                     value={fabricUnit}
-                    onChange={e => setFabricUnit(e.target.value as any)}
+                    onChange={e => setFabricUnit(e.target.value as typeof fabricUnit)}
                     className="w-full border border-slate-200 bg-white rounded-lg px-3 py-2 text-sm font-semibold"
                   >
                     <option value="METER">Meter (m)</option>
@@ -787,7 +782,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
                     placeholder="58"
                     className="w-full border border-slate-200 bg-white rounded-lg px-3 py-2 text-sm"
                   />
-                  <span className="text-[10px] text-slate-400">Standard cuttable: 58", 60", 44", 54"</span>
+                  <span className="text-[10px] text-slate-400">Standard cuttable: 58&quot;, 60&quot;, 44&quot;, 54&quot;</span>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
@@ -914,7 +909,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
                         </tr>
                       </thead>
                       <tbody>
-                        {mainBodyComponents.map((c, i) => (
+                        {mainBodyComponents.map((c) => (
                           <tr key={c.id} className="border-b border-slate-200 last:border-0">
                             <td className="py-1.5 px-2">
                               {c.name === "BACK NECK TAPE" ? 
@@ -988,7 +983,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
                           </div>
                         ))}
                         <button onClick={addRibYarn} className="text-[10px] text-blue-600 font-bold flex items-center hover:underline"><Plus className="h-3 w-3 mr-1"/> Add Trim Yarn</button>
-                        
+
                         <div className="grid grid-cols-3 gap-1 pt-2">
                           <input type="number" value={ribKnittingRate} onChange={e => setRibKnittingRate(e.target.value)} placeholder="Knit Rate(40)" className="border border-slate-200 rounded px-2 py-1 text-[10px]" />
                           <input type="number" value={ribDyeingRate} onChange={e => setRibDyeingRate(e.target.value)} placeholder="Dye Rate(450)" className="border border-slate-200 rounded px-2 py-1 text-[10px]" />
@@ -1015,7 +1010,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
                             </tr>
                           </thead>
                           <tbody>
-                            {ribComponents.map((c, i) => (
+                            {ribComponents.map((c) => (
                               <tr key={c.id} className="border-b border-slate-200 last:border-0">
                                 <td className="py-1 px-1"><input type="text" value={c.name} onChange={e => updateRibComponent(c.id, 'name', e.target.value)} className="w-full border border-slate-200 rounded px-1.5 py-1 text-[10px]" /></td>
                                 <td className="py-1 px-1"><input type="number" value={c.gsm} onChange={e => updateRibComponent(c.id, 'gsm', e.target.value)} placeholder="GSM" className="w-full border border-slate-200 rounded px-1.5 py-1 text-[10px]" /></td>
@@ -1091,7 +1086,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
               <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div>
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Fabric Consumption Calculation</span>
-                  <h4 className="font-bold text-slate-900 text-sm mt-0.5">Main Fabric: {fabricType || "Garment Body"} ({c_fabricWidthInches}" Cuttable Width)</h4>
+                  <h4 className="font-bold text-slate-900 text-sm mt-0.5">Main Fabric: {fabricType || "Garment Body"} ({c_fabricWidthInches}&quot; Cuttable Width)</h4>
                 </div>
                 <div className="inline-flex p-1 bg-white rounded-xl border border-slate-200 shadow-sm">
                   <button
@@ -1135,7 +1130,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
               ) : (
                 <div className="w-full bg-slate-50 rounded-xl p-4 border border-slate-200 overflow-hidden">
                   <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2 mb-3">
-                    <span className="text-xs font-bold text-slate-700 uppercase">Pattern Components (Cuttable Width: {c_fabricWidthInches}")</span>
+                    <span className="text-xs font-bold text-slate-700 uppercase">Pattern Components (Cuttable Width: {c_fabricWidthInches}&quot;)</span>
                     <span className="text-[11px] text-slate-500 font-mono">Area Formula: (L+Margin) × (W+Margin) × Pcs / ({c_fabricWidthInches} × {fabricUnit === "YARDS" ? "36" : "39.37"})</span>
                   </div>
                   <div className="overflow-x-auto pb-2">
@@ -1308,7 +1303,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
                   </div>
                 ))}
               </div>
-              
+
               <div className="flex justify-between items-center mt-2 border-t border-slate-100 pt-4">
                 <button onClick={addAccessory} className="text-sm text-blue-600 font-medium hover:text-blue-700 flex items-center">
                   <Plus className="h-4 w-4 mr-1" /> Add Accessory
@@ -1356,33 +1351,33 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
           {/* TAB 6: PRICING & EXPORT */}
           {activeTab === 6 && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8 animate-in fade-in slide-in-from-bottom-2 duration-300">
-              
+
               {/* Currency Selector */}
               <div className="md:col-span-2 bg-slate-50 border border-slate-200 p-4 rounded-xl flex flex-wrap items-end gap-4">
                 <div>
                    <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Base Currency</label>
-                   <select value={baseCurrency} onChange={e => setBaseCurrency(e.target.value)} className="w-32 border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white font-semibold">
+                   <select value={baseCurrency} onChange={e => {setBaseCurrency(e.target.value);setManualRate(undefined)}} className="w-32 border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white font-semibold">
                       {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
                    </select>
                 </div>
                 <div className="pb-2 text-slate-400 font-bold">➔</div>
                 <div>
                    <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Target Currency (Secondary)</label>
-                   <select value={targetCurrency} onChange={e => setTargetCurrency(e.target.value)} className="w-32 border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white font-semibold">
+                   <select value={targetCurrency} onChange={e => {setTargetCurrency(e.target.value);setManualRate(undefined)}} className="w-32 border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white font-semibold">
                       {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
                    </select>
                 </div>
                 <div>
                    <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Conversion Rate</label>
                    <div className="flex items-center gap-2">
-                     <input type="number" step="0.01" value={conversionRate} onChange={e => setConversionRate(e.target.value)} placeholder="280" className="w-32 border border-slate-200 rounded-lg px-3 py-2 text-sm font-semibold text-slate-900" />
-                     <button onClick={fetchExchangeRate} disabled={fetchingRate} className="p-2 bg-blue-100 text-blue-700 hover:bg-blue-200 rounded-lg transition-colors" title="Fetch live rate">
+                     <input type="number" min="0" step="any" aria-label="Conversion rate" disabled={sameCurrency} value={conversionRate} onChange={e => setManualRate(e.target.value)} placeholder="Enter rate" className="w-32 border border-slate-200 rounded-lg px-3 py-2 text-sm font-semibold text-slate-900" />
+                     <button onClick={fetchExchangeRate} disabled={sameCurrency||fetchingRate} className="p-2 bg-blue-100 text-blue-700 hover:bg-blue-200 rounded-lg transition-colors" title="Fetch live rate">
                        <RefreshCw className={`h-4 w-4 ${fetchingRate ? 'animate-spin' : ''}`} />
                      </button>
                    </div>
                 </div>
                 <div className="ml-auto pb-2 text-xs text-slate-500 italic">
-                  1 {baseCurrency} = {c_conversionRate} {targetCurrency}
+                  {hasValidRate ? <>1 {baseCurrency} = {c_conversionRate} {targetCurrency}</> : <span role="status" className="text-amber-900">{fetchingRate ? "Checking exchange rate..." : "Enter a positive rate or retry to see converted prices."}</span>}
                 </div>
               </div>
 
@@ -1394,13 +1389,13 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
                     Price Waterfall ({baseCurrency})
                   </h3>
                 </div>
-                
+
                 <div className="p-5 space-y-3 text-sm">
                   <div className="flex justify-between items-center pb-2 border-b border-slate-800">
                     <span>Total Direct Cost</span>
                     <span className="font-semibold text-white">{totalCostDirect.toFixed(2)} {baseCurrency}</span>
                   </div>
-                  
+
                   <div className="flex justify-between items-center">
                     <span className="flex items-center gap-2">
                       + Excess Cutting (%)
@@ -1408,7 +1403,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
                     </span>
                     <span>{afterCutting.toFixed(2)}</span>
                   </div>
-                  
+
                   <div className="flex justify-between items-center">
                     <span className="flex items-center gap-2">
                       + Overheads (%)
@@ -1428,7 +1423,7 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
                   <div className="bg-blue-900/40 border border-blue-800/50 rounded-xl p-4 mt-4">
                     <div className="flex justify-between items-end mb-1">
                       <span className="text-xs font-semibold uppercase text-blue-200">Net Cost / Pcs</span>
-                      <span className="text-3xl font-bold text-white">${netPriceUSD.toFixed(2)} {targetCurrency}</span>
+                      <span className="text-3xl font-bold text-white">{hasValidRate ? netPriceUSD.toFixed(2)+" "+targetCurrency : "Pending rate"}</span>
                     </div>
                   </div>
 
@@ -1437,13 +1432,13 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
                       Target Margin (%)
                       <input type="number" step="0.1" value={profitPct} onChange={e => setProfitPct(e.target.value)} placeholder="10" className="w-16 bg-slate-800 border-none rounded px-2 py-0.5 text-xs text-white" />
                     </span>
-                    <span className="text-emerald-400">${profitPerPcsUSD.toFixed(2)} profit</span>
+                    <span className="text-emerald-400">{hasValidRate ? profitPerPcsUSD.toFixed(2)+" "+targetCurrency : "Pending rate"} profit</span>
                   </div>
 
                   <div className="bg-emerald-900/20 border border-emerald-800/30 rounded-xl p-4 mt-2">
                     <div className="flex justify-between items-end mb-1">
                       <span className="text-xs font-semibold uppercase text-emerald-200">Sale Price / Pcs</span>
-                      <span className="text-3xl font-bold text-emerald-400">${salePriceUSD.toFixed(2)} {targetCurrency}</span>
+                      <span className="text-3xl font-bold text-emerald-400">{hasValidRate ? salePriceUSD.toFixed(2)+" "+targetCurrency : "Pending rate"}</span>
                     </div>
                   </div>
                 </div>
@@ -1454,31 +1449,31 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
                 <div className="p-5 border-b border-slate-200 bg-white">
                   <h3 className="text-lg font-bold text-slate-900">Export Pricing ({targetCurrency})</h3>
                 </div>
-                
+
                 <div className="p-5 space-y-4 text-sm text-slate-600">
                   <div className="flex justify-between items-center">
-                    <span className="font-semibold text-slate-900">IK FOB</span>
-                    <span className="font-bold text-slate-900">${fobUSD.toFixed(2)}</span>
+                    <span className="font-semibold text-slate-900">FOB</span>
+                    <span className="font-bold text-slate-900">{hasValidRate ? fobUSD.toFixed(2)+" "+targetCurrency : "Pending rate"}</span>
                   </div>
-                  
+
                   <div className="flex justify-between items-center">
                     <span className="flex items-center gap-2">
                       Duties (%)
                       <input type="number" step="0.1" value={dutiesPct} onChange={e => setDutiesPct(e.target.value)} placeholder="0" className="w-16 border border-slate-200 rounded px-2 py-0.5 text-xs bg-white" />
                     </span>
-                    <span>${afterDuties.toFixed(2)}</span>
+                    <span>{hasValidRate ? afterDuties.toFixed(2)+" "+targetCurrency : "Pending rate"}</span>
                   </div>
 
                   <div className="flex justify-between items-center">
                     <span className="flex items-center gap-2">
-                      Sea Freight / Pcs ($)
+                      Sea Freight / Pcs ({targetCurrency})
                       <input type="number" step="0.01" value={seaFreightPerPcs} onChange={e => setSeaFreightPerPcs(e.target.value)} placeholder="0" className="w-20 border border-slate-200 rounded px-2 py-0.5 text-xs bg-white" />
                     </span>
                   </div>
 
                   <div className="flex justify-between items-center py-2 border-y border-slate-200 bg-white px-2 -mx-2 shadow-sm">
                     <span className="font-semibold text-slate-900">LDP (Landed Duty Paid)</span>
-                    <span className="font-bold text-slate-900">${ldpUSD.toFixed(2)}</span>
+                    <span className="font-bold text-slate-900">{hasValidRate ? ldpUSD.toFixed(2)+" "+targetCurrency : "Pending rate"}</span>
                   </div>
 
                   <div className="flex justify-between items-center">
@@ -1490,18 +1485,18 @@ export default function CostingForm({ initialData = null }: { initialData?: any 
 
                   <div className="flex justify-between items-center pt-2">
                     <span className="font-bold text-slate-900 uppercase text-xs tracking-wider">Final DDP</span>
-                    <span className="text-xl font-black text-slate-900">${ddpUSD.toFixed(2)}</span>
+                    <span className="text-xl font-black text-slate-900">{hasValidRate ? ddpUSD.toFixed(2)+" "+targetCurrency : "Pending rate"}</span>
                   </div>
 
                   <div className="mt-6 pt-4 border-t border-slate-200">
                     <div className="flex justify-between items-center mb-2">
                       <span className="font-semibold text-slate-900">Buyer DDP Target</span>
                       <span className="flex items-center">
-                        $ <input type="number" step="0.01" value={ddpTarget} onChange={e => setDdpTarget(e.target.value)} placeholder="e.g. 15.00" className="w-24 border border-slate-200 rounded px-2 py-1 text-sm ml-1 text-right font-bold bg-white" />
+                        {targetCurrency} <input type="number" step="0.01" value={ddpTarget} onChange={e => setDdpTarget(e.target.value)} placeholder="e.g. 15.00" className="w-24 border border-slate-200 rounded px-2 py-1 text-sm ml-1 text-right font-bold bg-white" />
                       </span>
                     </div>
-                    
-                    {variance !== null && (
+
+                    {hasValidRate && variance !== null && (
                       <div className={`text-right text-sm font-bold ${variance <= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
                         {variance > 0 ? '+' : ''}{variance.toFixed(2)}% {variance <= 0 ? 'under target' : 'over target'}
                       </div>

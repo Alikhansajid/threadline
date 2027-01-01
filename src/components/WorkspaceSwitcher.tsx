@@ -1,10 +1,10 @@
 "use client";
 
+import ThreadlineImage from "next/image";
 import { useState, useEffect, useRef } from "react";
 import { useSession } from "next-auth/react";
-import { useRouter } from "next/navigation";
-import { Building2, Check, ChevronDown, Loader2, MapPin, Sparkles } from "lucide-react";
-import useSWR from "swr";
+import { Building2, Check, ChevronDown, Loader2, Sparkles } from "lucide-react";
+import useSWRInfinite from "swr/infinite";
 import { fetcher } from "@/lib/fetcher";
 
 interface UserOrg {
@@ -16,22 +16,27 @@ interface UserOrg {
 
 interface WorkspacesResponse {
   workspaces: UserOrg[];
+  next: string | null;
 }
 
-export function WorkspaceSwitcher() {
+export function WorkspaceSwitcher({currentName}:{currentName?:string}) {
   const { data: session, update } = useSession();
-  const router = useRouter();
 
   const [isOpen, setIsOpen] = useState(false);
   const [switchingId, setSwitchingId] = useState<string | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Fetch joined organizations via SWR (auto-caching + revalidation)
-  const { data, error, isLoading } = useSWR<WorkspacesResponse>(
-    session?.user?.id ? "/api/user/workspaces" : null,
-    fetcher
+  const userId = session?.user?.id;
+  const { data, size, setSize, error, mutate } = useSWRInfinite<WorkspacesResponse>(
+    (index, prev: WorkspacesResponse | null) => {
+      if (!userId || !isOpen || (index && !prev?.next)) return null;
+      return ["/api/user/workspaces?limit=20" + (prev?.next ? "&after=" + encodeURIComponent(prev.next) : ""), userId];
+    },
+    ([url]: [string,string]) => fetcher<WorkspacesResponse>(url)
   );
-  const organizations = data?.workspaces ?? [];
+  const organizations = data?.flatMap(page => page.workspaces) ?? [];
+  const more = data?.at(-1)?.next;
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -45,8 +50,7 @@ export function WorkspaceSwitcher() {
   }, []);
 
   const activeOrgId = session?.user?.organizationId;
-  const activeOrgName = session?.user?.orgName || "Select Workspace";
-  const activeRole = session?.user?.role;
+  const activeOrgName = currentName || session?.user?.orgName || "Select Workspace";
 
   const handleSwitch = async (targetOrgId: string) => {
     if (targetOrgId === activeOrgId) {
@@ -64,7 +68,7 @@ export function WorkspaceSwitcher() {
       });
 
       setIsOpen(false);
-      window.location.href = "/dashboard";
+      window.location.assign("/dashboard");
     } catch (err) {
       console.error("Workspace switch failed:", err);
       setSwitchingId(null);
@@ -83,7 +87,7 @@ export function WorkspaceSwitcher() {
           <Building2 className="w-3.5 h-3.5" />
         </div>
         <div className="text-left min-w-0">
-          <p className="text-xs font-extrabold text-zinc-950 truncate max-w-[150px]">
+          <p className="text-xs font-extrabold text-zinc-950 truncate max-w-[68px] sm:max-w-[150px]">
             {activeOrgName}
           </p>
         </div>
@@ -97,12 +101,12 @@ export function WorkspaceSwitcher() {
               Your Workspaces
             </span>
             <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">
-              {organizations.length} Joined
+              {organizations.length}{more ? "+" : ""} Joined
             </span>
           </div>
 
           <div className="max-h-60 overflow-y-auto space-y-1 pt-1">
-            {organizations.length === 0 ? (
+            {error ? <button onClick={()=>void mutate()} className="p-3 text-sm">Could not load offices. Retry</button> : !data ? <p role="status" className="p-3 text-sm">Loading offices...</p> : organizations.length === 0 ? (
               <p className="text-xs text-zinc-400 p-3 text-center font-mono">No workspaces found</p>
             ) : (
               organizations.map((org) => {
@@ -139,6 +143,7 @@ export function WorkspaceSwitcher() {
                 );
               })
             )}
+            {more && !error && <button className="w-full p-2 text-sm font-bold text-emerald-800" disabled={size > (data?.length ?? 0)} onClick={()=>void setSize(size+1)}>Load more offices</button>}
           </div>
         </div>
       )}
@@ -151,7 +156,7 @@ export function WorkspaceSwitcher() {
 
             <div className="relative mx-auto w-16 h-16 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 p-[1.5px] shadow-lg shadow-emerald-500/20">
               <div className="w-full h-full bg-white rounded-[14px] flex items-center justify-center">
-                <img src="/favicon.jpeg" alt="Threadline" className="w-8 h-8 rounded-md object-contain animate-pulse" />
+                <ThreadlineImage unoptimized width={96} height={96} src="/threadline.webp" alt="Threadline" className="w-8 h-8 rounded-md object-contain animate-pulse" />
               </div>
             </div>
 

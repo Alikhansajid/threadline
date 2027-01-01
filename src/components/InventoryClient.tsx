@@ -1,21 +1,11 @@
 "use client";
+import {WorkspaceDialog} from "@/components/WorkspaceDialog";
 
+import { useListRoute } from "@/components/ServerPager";
+import { confirmAction } from "@/lib/confirm-action";
 import { useState, useEffect, useRef } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
-import {
-  Plus,
-  Minus,
-  Search,
-  Trash2,
-  Edit,
-  Loader2,
-  Boxes,
-  Layers,
-  AlertTriangle,
-  X,
-  ChevronDown,
-  Check,
-} from "lucide-react";
+import { Plus, Minus, Search, Trash2, Edit, Loader2, Boxes, Layers, X, ChevronDown, Check } from "lucide-react";
 import {
   createFabricItem,
   updateFabricQuantity,
@@ -66,10 +56,11 @@ const COMPOSITION_OPTIONS = [
 ];
 
 export default function InventoryClient({
-  initialFabricItems,
+  initialFabricItems, totals,
   initialYarnItems,
 }: {
   initialFabricItems: FabricItem[];
+  totals:{fabric:number;low:number;meters:number;yarn:{total:number;low:number;value:number}};
   initialYarnItems: YarnItem[];
 }) {
   const searchParams = useSearchParams();
@@ -80,13 +71,13 @@ export default function InventoryClient({
 
   const handleTabChange = (tab: "fabric" | "yarn") => {
     const params = new URLSearchParams(searchParams.toString());
-    params.set("tab", tab);
+    params.set("tab", tab); params.delete("q"); params.delete("page");
     router.replace(`${pathname}?${params.toString()}`, { scroll: false });
   };
 
   // State for Fabric
   const [fabricItems, setFabricItems] = useState<FabricItem[]>(initialFabricItems);
-  const [fabricSearch, setFabricSearch] = useState("");
+  const {value:fabricSearch,search:setFabricSearch,draft:fabricSearchInput}=useListRoute();
   const [showAddFabric, setShowAddFabric] = useState(false);
   const [fabricLoading, setFabricLoading] = useState<string | null>(null);
   const [fabricFormLoading, setFabricFormLoading] = useState(false);
@@ -94,7 +85,13 @@ export default function InventoryClient({
 
   // State for Yarn
   const [yarnItems, setYarnItems] = useState<YarnItem[]>(initialYarnItems);
-  const [yarnSearch, setYarnSearch] = useState("");
+  const yarnSearch=fabricSearch, setYarnSearch=setFabricSearch, yarnSearchInput=fabricSearchInput;
+  const [source,setSource]=useState({initialFabricItems,initialYarnItems});
+  if(source.initialFabricItems!==initialFabricItems || source.initialYarnItems!==initialYarnItems){
+    setSource({initialFabricItems,initialYarnItems});
+    setFabricItems(initialFabricItems);
+    setYarnItems(initialYarnItems);
+  }
   const [showAddYarn, setShowAddYarn] = useState(false);
   const [editingYarn, setEditingYarn] = useState<YarnItem | null>(null);
   const [yarnLoading, setYarnLoading] = useState<string | null>(null);
@@ -104,7 +101,6 @@ export default function InventoryClient({
   // Quick adjust inline state for Yarn stock
   const [adjustYarnId, setAdjustYarnId] = useState<string | null>(null);
   const [adjustAmount, setAdjustAmount] = useState<string>("");
-  const [adjustType, setAdjustType] = useState<"add" | "use">("add");
 
   // Yarn Form State
   const [yarnCount, setYarnCount] = useState("");
@@ -185,7 +181,7 @@ export default function InventoryClient({
     );
 
     setFabricLoading(id);
-    const result = await updateFabricQuantity(id, newQty);
+    const result = await updateFabricQuantity(id, newQty).catch(() => ({error:"Could not confirm stock. Refresh before retrying."}));
     setFabricLoading(null);
 
     if (result?.error) {
@@ -197,7 +193,7 @@ export default function InventoryClient({
   };
 
   const handleFabricDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this fabric item?")) return;
+    if (!await confirmAction("Are you sure you want to delete this fabric item?", "Delete fabric", true)) return;
 
     setFabricLoading(id);
     const result = await deleteFabricItem(id);
@@ -300,15 +296,21 @@ export default function InventoryClient({
       return;
     }
 
+    if (yarnLoading) return;
+    const estimate = item.quantityKg + (type === "add" ? amountNum : -amountNum);
+    if (estimate >= 0) {
+      setYarnItems(prev => prev.map(row => row.id === item.id ? {...row, quantityKg: estimate} : row));
+    }
     setYarnLoading(item.id);
     const res = await updateYarnQuantity({
       itemId: item.id,
       adjustment: amountNum,
       type,
-    });
+    }).catch(() => ({ error: "Could not confirm stock. Refresh before retrying.", newQuantity: undefined }));
     setYarnLoading(null);
 
     if (res?.error) {
+      setYarnItems(prev => prev.map(row => row.id === item.id ? {...row, quantityKg: item.quantityKg} : row));
       toast.error(res.error);
     } else {
       toast.success(
@@ -323,7 +325,7 @@ export default function InventoryClient({
   };
 
   const handleYarnDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this yarn stock item?")) return;
+    if (!await confirmAction("Are you sure you want to delete this yarn stock item?", "Delete yarn", true)) return;
 
     setYarnLoading(id);
     const res = await deleteYarnItem({ itemId: id });
@@ -338,43 +340,14 @@ export default function InventoryClient({
   };
 
   // FABRIC FILTERS & STATS
-  const filteredFabricItems = fabricItems.filter((item) => {
-    const term = fabricSearch.toLowerCase();
-    return (
-      item.fabricType.toLowerCase().includes(term) ||
-      (item.color && item.color.toLowerCase().includes(term))
-    );
-  });
-  const totalFabricMeters = fabricItems.reduce((sum, item) => sum + item.quantityMeters, 0);
-  const lowFabricCount = fabricItems.filter((item) => item.quantityMeters < 50).length;
-
-  // YARN FILTERS, STATS & SORTING
-  const filteredYarnItems = yarnItems
-    .filter((item) => {
-      const term = yarnSearch.toLowerCase();
-      return (
-        item.yarnCount.toLowerCase().includes(term) ||
-        item.composition.toLowerCase().includes(term) ||
-        (item.color && item.color.toLowerCase().includes(term)) ||
-        (item.lotNumber && item.lotNumber.toLowerCase().includes(term)) ||
-        (item.supplier && item.supplier.toLowerCase().includes(term))
-      );
-    })
-    .sort((a, b) => {
-      // Sort by Low Stock / Out of stock first
-      const aIsLow = a.quantityKg <= a.reorderLevelKg;
-      const bIsLow = b.quantityKg <= b.reorderLevelKg;
-      if (aIsLow && !bIsLow) return -1;
-      if (!aIsLow && bIsLow) return 1;
-      return 0;
-    });
-
-  const totalYarnTypes = yarnItems.length;
-  const lowYarnAlertsCount = yarnItems.filter((item) => item.quantityKg <= item.reorderLevelKg).length;
-  const totalYarnStockValuePKR = yarnItems.reduce(
-    (sum, item) => sum + (item.quantityKg / 45.36) * (item.pricePerBag || 0),
-    0
-  );
+  const filteredFabricItems=fabricItems,filteredYarnItems=yarnItems;
+  const fabricDelta=(value:(row:FabricItem)=>number)=>fabricItems.reduce((sum,r)=>sum+value(r),0)-initialFabricItems.reduce((sum,r)=>sum+value(r),0);
+  const yarnDelta=(value:(row:YarnItem)=>number)=>yarnItems.reduce((sum,r)=>sum+value(r),0)-initialYarnItems.reduce((sum,r)=>sum+value(r),0);
+  const totalFabricMeters=totals.meters+fabricDelta(r=>r.quantityMeters);
+  const lowFabricCount=totals.low+fabricDelta(r=>Number(r.quantityMeters<50));
+  const totalYarnTypes=totals.yarn.total+yarnDelta(()=>1);
+  const lowYarnAlertsCount=totals.yarn.low+yarnDelta(r=>Number(r.quantityKg<=r.reorderLevelKg));
+  const totalYarnStockValuePKR=totals.yarn.value+yarnDelta(r=>r.quantityKg/45.36*(r.pricePerBag||0));
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto w-full">
@@ -400,7 +373,7 @@ export default function InventoryClient({
             <Layers className="h-4 w-4 text-emerald-600" />
             <span>Fabric Stock</span>
             <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] bg-slate-100 text-slate-600 font-mono">
-              {fabricItems.length}
+              {totals.fabric+fabricDelta(()=>1)}
             </span>
           </button>
 
@@ -415,7 +388,7 @@ export default function InventoryClient({
             <Boxes className="h-4 w-4 text-emerald-600" />
             <span>Yarn Stock</span>
             <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] bg-slate-100 text-slate-600 font-mono">
-              {yarnItems.length}
+              {totalYarnTypes}
             </span>
           </button>
         </div>
@@ -432,7 +405,7 @@ export default function InventoryClient({
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 h-4 w-4" />
               <input
                 type="text"
-                value={fabricSearch}
+                value={fabricSearchInput}
                 onChange={(e) => setFabricSearch(e.target.value)}
                 placeholder="Search fabric type, color..."
                 className="w-full bg-white border border-slate-200 rounded-full pl-10 pr-4 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 shadow-sm"
@@ -527,7 +500,7 @@ export default function InventoryClient({
             <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col gap-1.5">
               <span className="text-slate-500 text-xs font-semibold uppercase tracking-wider">Total Fabric Types</span>
               <div className="flex items-baseline gap-1.5">
-                <span className="text-3xl font-bold text-slate-900">{fabricItems.length}</span>
+                <span className="text-3xl font-bold text-slate-900">{totals.fabric+fabricDelta(()=>1)}</span>
                 <span className="text-slate-500 text-xs">entries</span>
               </div>
             </div>
@@ -570,7 +543,7 @@ export default function InventoryClient({
                 {filteredFabricItems.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="px-6 py-12 text-center text-slate-500">
-                      No fabric inventory matches your search.
+                      {fabricSearch ? <>No matching fabric. <button className="font-bold underline" onClick={()=>setFabricSearch("")}>Clear search</button></> : <>No fabric recorded yet. <button className="font-bold underline" onClick={()=>setShowAddFabric(true)}>Add fabric</button></>}
                     </td>
                   </tr>
                 ) : (
@@ -650,7 +623,7 @@ export default function InventoryClient({
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 h-4 w-4" />
               <input
                 type="text"
-                value={yarnSearch}
+                value={yarnSearchInput}
                 onChange={(e) => setYarnSearch(e.target.value)}
                 placeholder="Search count, composition, color, supplier, lot #..."
                 className="w-full bg-white border border-slate-200 rounded-full pl-10 pr-4 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 shadow-sm"
@@ -721,7 +694,7 @@ export default function InventoryClient({
                 {filteredYarnItems.length === 0 ? (
                   <tr>
                     <td colSpan={9} className="px-6 py-12 text-center text-slate-500">
-                      No yarn stock items match your search. Click <strong>Add Yarn</strong> to register inventory.
+                      {yarnSearch ? <>No matching yarn. <button className="font-bold underline" onClick={()=>setYarnSearch("")}>Clear search</button></> : <>No yarn recorded yet. Select <strong>Add Yarn</strong> to record your first lot.</>}
                     </td>
                   </tr>
                 ) : (
@@ -877,7 +850,7 @@ export default function InventoryClient({
       {/* ADD / EDIT YARN MODAL                      */}
       {/* ========================================== */}
       {showAddYarn && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+        <WorkspaceDialog title="Yarn stock" onClose={() => setShowAddYarn(false)}>
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-xl w-full p-6 animate-in fade-in zoom-in-95 duration-200 my-8">
             <div className="flex justify-between items-center pb-4 border-b border-slate-100 mb-5">
               <div className="flex items-center gap-2">
@@ -1127,7 +1100,7 @@ export default function InventoryClient({
               </div>
             </form>
           </div>
-        </div>
+        </WorkspaceDialog>
       )}
     </div>
   );

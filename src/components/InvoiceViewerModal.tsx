@@ -1,11 +1,12 @@
 "use client";
 
+import { readInvoice } from "@/lib/document-types";
 import React from "react";
 import { X, Printer } from "lucide-react";
 
 interface InvoiceViewerModalProps {
-  invoice: any;
-  organization?: any;
+  invoice: import("@/lib/document-types").InvoiceView;
+  organization?: import("@/lib/document-types").OfficeSummary | null;
   onClose: () => void;
 }
 
@@ -16,47 +17,46 @@ export function InvoiceViewerModal({
 }: InvoiceViewerModalProps) {
   if (!invoice) return null;
 
-  const items = Array.isArray(invoice.lineItems?.items)
-    ? invoice.lineItems.items
-    : Array.isArray(invoice.lineItems)
-    ? invoice.lineItems
+  const snapshot = readInvoice(invoice.lineItems);
+  const items = Array.isArray(snapshot?.items)
+    ? snapshot.items
     : [];
 
-  const adjustments = Array.isArray(invoice.lineItems?.adjustments)
-    ? invoice.lineItems.adjustments
+  const adjustments = Array.isArray(snapshot?.adjustments)
+    ? snapshot.adjustments
     : Array.isArray(invoice.adjustments)
     ? invoice.adjustments
     : [];
 
   const paymentPercentage =
-    typeof invoice.lineItems?.paymentPercentage === "number"
-      ? invoice.lineItems.paymentPercentage
+    typeof snapshot?.paymentPercentage === "number"
+      ? snapshot.paymentPercentage
       : typeof invoice.paymentPercentage === "number"
       ? invoice.paymentPercentage
       : 100;
 
   const grandTotal =
-    typeof invoice.lineItems?.grandTotal === "number"
-      ? invoice.lineItems.grandTotal
+    typeof snapshot?.grandTotal === "number"
+      ? snapshot.grandTotal
       : typeof invoice.grandTotal === "number"
       ? invoice.grandTotal
       : Number(invoice.total || 0);
 
   const payableAmount =
-    typeof invoice.lineItems?.payableAmount === "number"
-      ? invoice.lineItems.payableAmount
+    typeof snapshot?.payableAmount === "number"
+      ? snapshot.payableAmount
       : typeof invoice.payableAmount === "number"
       ? invoice.payableAmount
       : Number(invoice.total || 0);
 
   const remainingBalance =
-    typeof invoice.lineItems?.remainingBalance === "number"
-      ? invoice.lineItems.remainingBalance
+    typeof snapshot?.remainingBalance === "number"
+      ? snapshot.remainingBalance
       : typeof invoice.remainingBalance === "number"
       ? invoice.remainingBalance
       : Math.max(0, grandTotal - payableAmount);
 
-  const bank = invoice.lineItems?.bankDetails || organization || {};
+  const bank: Partial<import("@prisma/client").Organization> = snapshot?.bankDetails || organization || {};
 
   const handlePrint = () => {
     window.print();
@@ -209,7 +209,7 @@ export function InvoiceViewerModal({
                     </td>
                   </tr>
                 ) : (
-                  items.map((item: any, idx: number) => (
+                  items.map((item, idx: number) => (
                     <tr key={idx} className="hover:bg-zinc-50/50">
                       <td className="py-3 px-3">
                         <div className="font-semibold text-zinc-900">
@@ -238,7 +238,7 @@ export function InvoiceViewerModal({
           </div>
 
           {/* Totals Summary */}
-          <div className="flex flex-col sm:flex-row justify-between items-start gap-6 border-t border-zinc-200 pt-6">
+          <div className="avoid-break flex flex-col sm:flex-row justify-between items-start gap-6 border-t border-zinc-200 pt-6">
             {/* Bank Details */}
             <div className="text-xs space-y-1.5 max-w-sm">
               <div className="font-mono text-[10px] font-bold text-zinc-500 uppercase tracking-wider mb-2">
@@ -296,7 +296,7 @@ export function InvoiceViewerModal({
               )}
 
               {/* Adjustments (+ / -) */}
-              {adjustments.map((adj: any, i: number) => {
+              {adjustments.map((adj, i: number) => {
                 const val = Number(adj.amount || 0);
                 if (val === 0 && !adj.description) return null;
                 const isAdd = adj.type === "ADD";
@@ -310,25 +310,25 @@ export function InvoiceViewerModal({
 
               <div className="border-t border-zinc-200 pt-1.5 flex justify-between font-bold text-zinc-900">
                 <span>Grand Total (100%):</span>
-                <span>${grandTotal.toFixed(2)} {invoice.currency || "USD"}</span>
+                <span>{grandTotal.toFixed(2)} {invoice.currency || "USD"}</span>
               </div>
 
               {paymentPercentage < 100 ? (
                 <>
                   <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl flex justify-between font-extrabold text-emerald-800 text-xs">
                     <span>Due This Invoice ({paymentPercentage}%):</span>
-                    <span>${payableAmount.toFixed(2)} {invoice.currency || "USD"}</span>
+                    <span>{payableAmount.toFixed(2)} {invoice.currency || "USD"}</span>
                   </div>
                   <div className="flex justify-between text-amber-700 text-[11px] px-1">
                     <span>Remaining Balance ({100 - paymentPercentage}%):</span>
-                    <span>${remainingBalance.toFixed(2)} {invoice.currency || "USD"}</span>
+                    <span>{remainingBalance.toFixed(2)} {invoice.currency || "USD"}</span>
                   </div>
                 </>
               ) : (
                 <div className="border-t border-zinc-200 pt-2 flex justify-between text-sm font-bold text-zinc-950">
                   <span>Total Due:</span>
                   <span className="font-mono text-emerald-800">
-                    ${Number(invoice.total || 0).toFixed(2)} {invoice.currency || "USD"}
+                    {Number(invoice.total || 0).toFixed(2)} {invoice.currency || "USD"}
                   </span>
                 </div>
               )}

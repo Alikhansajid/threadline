@@ -1,23 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import {
-  MessageSquare,
-  ArrowDown,
-  Users,
-  UserCheck,
-  Calculator,
-  FileText,
-  CheckCircle2,
-  Send,
-  Upload,
-  Ruler,
-  Palette,
-  Package,
-  Scissors,
-  DollarSign,
-  Clock,
-} from "lucide-react";
+import { MessageSquare, ArrowDown, Users, UserCheck, Calculator, FileText, CheckCircle2, Send } from "lucide-react";
 
 const spring = { type: "spring" as const, stiffness: 260, damping: 20 };
 

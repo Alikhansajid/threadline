@@ -3,14 +3,6 @@
 import { prisma } from "@/lib/prisma";
 import { getOrgContext, getOrgContextWithRole } from "@/lib/auth-helpers";
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
-
-const stageTemplateSchema = z.object({
-  name: z.string().min(1, "Stage name is required"),
-  description: z.string().optional(),
-  color: z.string().default("#2563EB"),
-  defaultSequence: z.number().int(),
-});
 
 export async function getStageTemplates() {
   const { organization } = await getOrgContext();
@@ -47,8 +39,8 @@ export async function createStageTemplate(data: { name: string; description?: st
 
     revalidatePath("/dashboard/settings/stages");
     return { success: true, template };
-  } catch (error: any) {
-    return { error: error.message || "Failed to create stage template." };
+  } catch {
+    return { error: "Failed to create stage template." };
   }
 }
 
@@ -78,8 +70,8 @@ export async function updateStageTemplate(
 
     revalidatePath("/dashboard/settings/stages");
     return { success: true, template: updated };
-  } catch (error: any) {
-    return { error: error.message || "Failed to update stage template." };
+  } catch {
+    return { error: "Failed to update stage template." };
   }
 }
 
@@ -93,7 +85,7 @@ export async function reorderStageTemplates(items: { id: string; defaultSequence
     await prisma.$transaction(
       items.map((item) =>
         prisma.stageTemplate.update({
-          where: { id: item.id },
+          where: { id: item.id, organizationId: organization.id },
           data: { defaultSequence: item.defaultSequence },
         })
       )
@@ -101,8 +93,8 @@ export async function reorderStageTemplates(items: { id: string; defaultSequence
 
     revalidatePath("/dashboard/settings/stages");
     return { success: true };
-  } catch (error: any) {
-    return { error: error.message || "Failed to reorder stage templates." };
+  } catch {
+    return { error: "Failed to reorder stage templates." };
   }
 }
 
@@ -133,8 +125,8 @@ export async function deleteStageTemplate(id: string) {
     await prisma.stageTemplate.delete({ where: { id } });
     revalidatePath("/dashboard/settings/stages");
     return { success: true };
-  } catch (error: any) {
-    return { error: error.message || "Failed to delete stage template." };
+  } catch {
+    return { error: "Failed to delete stage template." };
   }
 }
 

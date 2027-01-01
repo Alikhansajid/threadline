@@ -6,6 +6,26 @@ export default auth((request) => {
   const path = nextUrl.pathname;
   const isAuthenticated = !!session?.user;
 
+  // Preserve the emailed invitation across sign-in, sign-up and OAuth.
+  if (path === "/invite-accept" && request.method === "GET") {
+    const token = nextUrl.searchParams.get("token");
+    const response = NextResponse.redirect(new URL(
+      isAuthenticated ? "/invite-check" : "/sign-in?callbackUrl=/invite-check",
+      request.url
+    ));
+    response.headers.set("Referrer-Policy", "no-referrer");
+    response.headers.set("Cache-Control", "no-store");
+    if (token && /^[a-f0-9]{64}$/.test(token)) {
+      response.cookies.set("threadline-invite", token, {
+        httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production" || nextUrl.protocol === "https:",
+        path: "/", maxAge: 3600,
+      });
+    } else {
+      response.cookies.delete("threadline-invite");
+    }
+    return response;
+  }
+
   // Ignore static assets, media files, uploads and public sequence folder
   if (
     path.startsWith("/sequence") ||

@@ -1,38 +1,23 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono, Inter } from "next/font/google";
 import { SessionProvider } from "next-auth/react";
 import NextTopLoader from "nextjs-toploader";
 import { Toaster } from "react-hot-toast";
 import "./globals.css";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
-const inter = Inter({
-  variable: "--font-inter",
-  subsets: ["latin"],
-});
+import "./workspace.css";
 
 export const metadata: Metadata = {
   title: "Threadline — Textile & Apparel Business Management Platform",
   description:
     "Threadline connects buyer inquiries, costing, quotations, orders, merchandising, T&A, materials, production, suppliers, invoicing, shipping, and buyer collaboration in one platform for textile and apparel businesses.",
   icons: {
-    icon: "/favicon.jpeg",
-    shortcut: "/favicon.jpeg",
-    apple: "/favicon.jpeg",
+    icon: "/threadline.webp",
+    shortcut: "/threadline.webp",
+    apple: "/threadline.webp",
   },
   openGraph: {
     title: "Threadline — Textile & Apparel Business Management Platform",
     description:
-      "From buyer inquiry to shipment — manage your entire textile and apparel operation in one connected platform. $199/month, unlimited team members.",
+      "From buyer inquiry to shipment — manage your entire textile and apparel operation in one connected platform. $200 per office per month, including employee accounts.",
     type: "website",
     siteName: "Threadline",
   },
@@ -48,7 +33,7 @@ export default function RootLayout({
       <html
         lang="en"
         suppressHydrationWarning
-        className={`${geistSans.variable} ${geistMono.variable} ${inter.variable} h-full antialiased`}
+        className="h-full antialiased"
       >
         <head />
         <body suppressHydrationWarning className="min-h-full flex flex-col bg-[#FAFAFA] text-zinc-900 font-sans">

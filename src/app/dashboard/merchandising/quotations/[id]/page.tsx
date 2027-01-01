@@ -1,3 +1,5 @@
+import { approvesPrices } from "@/lib/team-access";
+import { commercialScope } from "@/lib/commercial-scope";
 import { Suspense } from "react";
 import { getOrgContext } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
@@ -16,13 +18,14 @@ interface PageProps {
 
 export default async function QuotationDetailPage({ params }: PageProps) {
   const { id } = await params;
-  const { organization, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, role } = context;
   if (role !== "OWNER" && role !== "MARKETING_DEPARTMENT") {
     redirect("/dashboard");
   }
 
   const quotation = await prisma.quotation.findUnique({
-    where: { id },
+    where: { id, ...(await commercialScope(context)).quotation },
     include: {
       inquiry: true,
       costingSheet: true,
@@ -55,7 +58,7 @@ export default async function QuotationDetailPage({ params }: PageProps) {
         </div>
       }
     >
-      <QuotationDetailClient quotation={quotation} auditLogs={auditLogs} />
+      <QuotationDetailClient canApprove={approvesPrices(context)} quotation={quotation} auditLogs={auditLogs} />
     </Suspense>
   );
 }

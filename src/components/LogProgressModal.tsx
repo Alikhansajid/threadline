@@ -1,4 +1,5 @@
 "use client";
+import {WorkspaceDialog} from "@/components/WorkspaceDialog";
 
 import { useState, useEffect } from "react";
 import { X, Loader2 } from "lucide-react";
@@ -12,48 +13,35 @@ interface LogProgressModalProps {
 }
 
 export function LogProgressModal({ isOpen, onClose, defaultOrderId, defaultLineItemId }: LogProgressModalProps) {
-  const [orders, setOrders] = useState<any[]>([]);
-  const [loadingOrders, setLoadingOrders] = useState(false);
+  if (!isOpen) return null;
+  return <ProgressForm key={JSON.stringify([defaultOrderId, defaultLineItemId])} {...{isOpen,onClose,defaultOrderId,defaultLineItemId}} />;
+}
 
+function ProgressForm({isOpen,onClose,defaultOrderId,defaultLineItemId}: LogProgressModalProps) {
+  const [orders, setOrders] = useState<Awaited<ReturnType<typeof getActiveOrdersWithLineItems>>["orders"]>([]);
+  const [more,setMore]=useState(false);
+  const [offset,setOffset]=useState(0);
+  const [loadingOrders, setLoadingOrders] = useState(true);
   const [selectedOrderId, setSelectedOrderId] = useState(defaultOrderId || "");
   const [selectedLineItemId, setSelectedLineItemId] = useState(defaultLineItemId || "");
-  const [selectedStageId, setSelectedStageId] = useState("");
+  const [stageChoice, setSelectedStageId] = useState("");
   const [quantity, setQuantity] = useState<number | "">("");
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (isOpen) {
-      setLoadingOrders(true);
-      getActiveOrdersWithLineItems()
-        .then((data) => {
-          const loadedOrders = data?.orders || [];
-          setOrders(loadedOrders);
-          setLoadingOrders(false);
-        })
-        .catch(() => {
-          setError("Failed to load orders");
-          setLoadingOrders(false);
-        });
-      
-      setSelectedOrderId(defaultOrderId || "");
-      setSelectedLineItemId(defaultLineItemId || "");
-      setQuantity("");
-      setError(null);
-    }
-  }, [isOpen, defaultOrderId, defaultLineItemId]);
-
-      const selectedOrder = orders.find((o) => o.id === selectedOrderId);
-  const currentStages: any[] = selectedOrder?.stages || [];
-
-  useEffect(() => {
-    if (currentStages.length > 0) {
-      setSelectedStageId(currentStages[0].id);
-    } else {
-      setSelectedStageId("");
-    }
-  }, [selectedOrderId, selectedOrder]);
+    let active = true;
+    getActiveOrdersWithLineItems(defaultOrderId?[defaultOrderId]:undefined,offset).then(result => {
+      if(active){setOrders(result.orders);setMore(result.more);}
+    }).catch(() => {
+      if (active) setError("Failed to load orders");
+    }).finally(() => { if (active) setLoadingOrders(false); });
+    return () => { active = false; };
+  }, [offset,defaultOrderId]);
+  const selectedOrder = orders.find(o => o.id === selectedOrderId);
+  const currentStages = selectedOrder?.stages ?? [];
+  const selectedStageId = currentStages.find(s => s.id === stageChoice)?.id ?? currentStages[0]?.id ?? "";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -80,9 +68,9 @@ export function LogProgressModal({ isOpen, onClose, defaultOrderId, defaultLineI
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+    <WorkspaceDialog title="Log progress" onClose={onClose}>
       <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xl w-full max-w-md relative">
-        <button
+        <button aria-label="Close"
           onClick={onClose}
           className="absolute top-4 right-4 text-slate-400 hover:text-slate-700 transition-colors"
         >
@@ -123,6 +111,11 @@ export function LogProgressModal({ isOpen, onClose, defaultOrderId, defaultLineI
                   <option key={o.id} value={o.id}>{o.buyerName} {o.poNumber ? `(${o.poNumber})` : ""}</option>
                 ))}
               </select>
+              {!defaultOrderId && (more||offset>0) && <div className="mt-2 flex gap-3 text-xs">
+                {[-10,10].map(step=><button key={step} type="button" className="rounded border px-3 py-2 disabled:opacity-40"
+                  disabled={step<0?!offset:!more} onClick={()=>{setSelectedOrderId("");setSelectedLineItemId("");setLoadingOrders(true);setOffset(offset+step)}}>
+                  {step<0?"Previous":"Next"} orders</button>)}
+              </div>}
             </div>
 
             <div>
@@ -135,7 +128,7 @@ export function LogProgressModal({ isOpen, onClose, defaultOrderId, defaultLineI
                 className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-sm"
               >
                 <option value="">Select Style...</option>
-                {selectedOrder?.lineItems.map((l: any) => (
+                {selectedOrder?.lineItems.map((l) => (
                   <option key={l.id} value={l.id}>
                     {l.itemCode} - {l.styleName} ({l.totalQty} total)
                   </option>
@@ -187,6 +180,6 @@ export function LogProgressModal({ isOpen, onClose, defaultOrderId, defaultLineI
           </form>
         )}
       </div>
-    </div>
+    </WorkspaceDialog>
   );
 }

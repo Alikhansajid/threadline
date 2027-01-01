@@ -1,19 +1,9 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import {useListRoute} from "./ServerPager";
+import type {archivePage} from "@/lib/archive";
 import Link from "next/link";
-import {
-  CheckCircle2,
-  Clock,
-  AlertTriangle,
-  ArrowRight,
-  Search,
-  X,
-  Check,
-  Package,
-  SlidersHorizontal,
-  Calendar,
-} from "lucide-react";
+import { CheckCircle2, Clock, AlertTriangle, ArrowRight, Search, X, Check, Package } from "lucide-react";
 import { relativeTime } from "@/lib/relativeTime";
 
 export interface SerializedCompletedOrder {
@@ -31,124 +21,35 @@ export interface SerializedCompletedOrder {
   startedOn: string;
   completedOn: string | null;
   leadTimeDays: number;
-  isOnTime: boolean;
+  isOnTime: boolean|null;
   daysDiff: number;
   completedBy: string | null;
 }
 
-interface CompletedOrdersSectionProps {
-  orders: SerializedCompletedOrder[];
-}
-
-export function CompletedOrdersSection({ orders }: CompletedOrdersSectionProps) {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [debouncedQuery, setDebouncedQuery] = useState("");
-  const [fulfillmentFilter, setFulfillmentFilter] = useState<"ALL" | "ON_TIME" | "DELAYED">("ALL");
-  const [leadTimeFilter, setLeadTimeFilter] = useState<"ALL" | "FAST" | "MEDIUM" | "SLOW">("ALL");
-  const [sortBy, setSortBy] = useState<"NEWEST" | "OLDEST" | "FASTEST" | "SLOWEST" | "QTY">("NEWEST");
-
-  // 300ms Debounce for search input
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedQuery(searchQuery.trim().toLowerCase());
-    }, 300);
-
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
-
-  // Filtered & Sorted Orders
-  const filteredOrders = useMemo(() => {
-    let result = [...orders];
-
-    // 1. Text search across PO, Buyer, Style, Port, Incoterms
-    if (debouncedQuery) {
-      result = result.filter((o) => {
-        const po = (o.poNumber || "").toLowerCase();
-        const buyer = o.displayBuyer.toLowerCase();
-        const style = o.styles.toLowerCase();
-        const port = (o.portOfLoading || "").toLowerCase();
-        const inco = (o.incoterms || "").toLowerCase();
-        const terms = (o.paymentTerms || "").toLowerCase();
-
-        return (
-          po.includes(debouncedQuery) ||
-          buyer.includes(debouncedQuery) ||
-          style.includes(debouncedQuery) ||
-          port.includes(debouncedQuery) ||
-          inco.includes(debouncedQuery) ||
-          terms.includes(debouncedQuery)
-        );
-      });
-    }
-
-    // 2. Fulfillment status filter
-    if (fulfillmentFilter === "ON_TIME") {
-      result = result.filter((o) => o.isOnTime);
-    } else if (fulfillmentFilter === "DELAYED") {
-      result = result.filter((o) => !o.isOnTime);
-    }
-
-    // 3. Lead time filter
-    if (leadTimeFilter === "FAST") {
-      result = result.filter((o) => o.leadTimeDays <= 14);
-    } else if (leadTimeFilter === "MEDIUM") {
-      result = result.filter((o) => o.leadTimeDays > 14 && o.leadTimeDays <= 30);
-    } else if (leadTimeFilter === "SLOW") {
-      result = result.filter((o) => o.leadTimeDays > 30);
-    }
-
-    // 4. Sorting
-    result.sort((a, b) => {
-      if (sortBy === "NEWEST") {
-        return new Date(b.completedOn || b.createdAt).getTime() - new Date(a.completedOn || a.createdAt).getTime();
-      }
-      if (sortBy === "OLDEST") {
-        return new Date(a.completedOn || a.createdAt).getTime() - new Date(b.completedOn || b.createdAt).getTime();
-      }
-      if (sortBy === "FASTEST") {
-        return a.leadTimeDays - b.leadTimeDays;
-      }
-      if (sortBy === "SLOWEST") {
-        return b.leadTimeDays - a.leadTimeDays;
-      }
-      if (sortBy === "QTY") {
-        return b.totalQty - a.totalQty;
-      }
-      return 0;
-    });
-
-    return result;
-  }, [orders, debouncedQuery, fulfillmentFilter, leadTimeFilter, sortBy]);
+export function CompletedOrdersSection(data:ReturnType<typeof archivePage>) {
+  const {period,debouncedQuery,fulfillmentFilter,leadTimeFilter,sortBy,metrics,pageCount,current,offset,visibleOrders,total,matched}=data;
+  const {change,draft:searchQuery,search:setSearchQuery,pending}=useListRoute("archive","archiveQuery");
+  const setPage=(n:number)=>change({archive:String(n)},true);
+  const pagination = pageCount > 1 && (
+    <nav aria-label="Completed order pages" className="flex items-center justify-center gap-3 text-xs font-semibold">
+      <button type="button" disabled={pending || current === 1} onClick={() => setPage(current - 1)}
+        className="rounded-lg border border-emerald-200 px-3 py-2.5 text-emerald-800 enabled:hover:bg-emerald-50 disabled:opacity-40">Previous</button>
+      <span className="tabular-nums text-zinc-700">Page {current} of {pageCount}</span>
+      <button type="button" disabled={pending || current === pageCount} onClick={() => setPage(current + 1)}
+        className="rounded-lg border border-emerald-200 px-3 py-2.5 text-emerald-800 enabled:hover:bg-emerald-50 disabled:opacity-40">Next</button>
+    </nav>
+  );
 
   // Aggregate metrics for matching orders
-  const metrics = useMemo(() => {
-    const totalPcs = filteredOrders.reduce((sum, o) => sum + o.totalQty, 0);
-    const avgCycle =
-      filteredOrders.length > 0
-        ? Math.round(filteredOrders.reduce((sum, o) => sum + o.leadTimeDays, 0) / filteredOrders.length)
-        : 0;
-    const onTimeCount = filteredOrders.filter((o) => o.isOnTime).length;
-    const onTimeRate =
-      filteredOrders.length > 0 ? Math.round((onTimeCount / filteredOrders.length) * 100) : 100;
-
-    return { totalPcs, avgCycle, onTimeRate };
-  }, [filteredOrders]);
-
   const hasActiveFilters =
-    searchQuery !== "" || fulfillmentFilter !== "ALL" || leadTimeFilter !== "ALL" || sortBy !== "NEWEST";
+    period !== "all" || searchQuery !== "" || fulfillmentFilter !== "ALL" || leadTimeFilter !== "ALL" || sortBy !== "NEWEST";
 
-  const clearFilters = () => {
-    setSearchQuery("");
-    setDebouncedQuery("");
-    setFulfillmentFilter("ALL");
-    setLeadTimeFilter("ALL");
-    setSortBy("NEWEST");
-  };
+  const clearFilters = () => {setSearchQuery("");change({period:"all",delivery:"",lead:"",sort:"",archiveQuery:""});};
 
   return (
-    <div className="bg-white border border-[#D4E4C1] rounded-2xl p-4 sm:p-6 shadow-xs space-y-5">
+    <div aria-label="Completed order archive" role="region" aria-busy={pending} className="bg-white border border-[#D4E4C1] rounded-2xl p-4 sm:p-6 shadow-xs space-y-5">
       {/* ─── Header & Telemetry (Mobile Responsive) ─── */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#E2F0CC] pb-5">
+      <div className="flex flex-col xl:flex-row xl:flex-wrap xl:items-center justify-between gap-4 border-b border-[#E2F0CC] pb-5">
         <div className="space-y-1">
           <div className="flex items-center gap-2.5">
             <div className="p-2 bg-emerald-50 text-emerald-600 rounded-xl border border-emerald-100 shadow-2xs shrink-0">
@@ -158,11 +59,11 @@ export function CompletedOrdersSection({ orders }: CompletedOrdersSectionProps) 
               <h2 className="text-base sm:text-lg font-bold text-zinc-900 tracking-tight flex flex-wrap items-center gap-2">
                 <span>Completed & Dispatched Orders</span>
                 <span className="bg-emerald-50 text-emerald-700 text-xs font-mono font-bold px-2.5 py-0.5 rounded-full border border-emerald-200">
-                  {orders.length} Fulfilled
+                  {total} Fulfilled
                 </span>
               </h2>
               <p className="text-xs text-zinc-500 font-mono">
-                Production lifecycle archive, turnaround cycle times, and fulfillment verification
+                Filter by final dispatch date (UTC). Totals reflect all matches.
               </p>
             </div>
           </div>
@@ -180,21 +81,29 @@ export function CompletedOrdersSection({ orders }: CompletedOrdersSectionProps) 
           </div>
           <div className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center gap-1.5 shrink-0">
             <Check className="w-3.5 h-3.5 text-emerald-600" />
-            <span>On-Time: <strong>{metrics.onTimeRate}%</strong></span>
+            <span>On-Time: <strong>{metrics.onTimeRate}</strong></span>
           </div>
         </div>
       </div>
 
       {/* ─── Search Bar & Filter Controls (Filters MOVED UNDER Search Bar) ─── */}
       <div className="space-y-3">
-        {/* ROW 1: Full-Width Search Input */}
+        <div role="group" aria-label="Final dispatch date" className="inline-flex rounded-xl bg-[#F8FBF4] border border-[#D4E4C1] p-1">
+          {(["month", "year", "all"] as const).map(key => (
+            <button key={key} type="button" aria-pressed={period === key}
+              onClick={() => { change({period:key}); }}
+              className="rounded-lg px-2.5 sm:px-4 py-2 text-xs font-semibold text-emerald-900 aria-pressed:bg-emerald-800 aria-pressed:text-white">
+              {{ month: "This month", year: "This year", all: "All time" }[key]}
+            </button>
+          ))}
+        </div>
         <div className="relative w-full">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 pointer-events-none" />
           <input
-            type="text"
+            type="text" aria-label="Search completed orders"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search completed orders by PO #, buyer, style, port, terms..."
+            placeholder="Search PO, buyer, style, port or terms"
             className="w-full pl-10 pr-9 py-2.5 bg-[#F8FBF4] border border-[#D4E4C1] rounded-xl text-xs sm:text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 font-medium transition-all shadow-2xs"
           />
           {searchQuery && (
@@ -207,8 +116,8 @@ export function CompletedOrdersSection({ orders }: CompletedOrdersSectionProps) 
               <X className="w-4 h-4" />
             </button>
           )}
-          {debouncedQuery !== searchQuery && (
-            <span className="absolute right-10 top-1/2 -translate-y-1/2 text-[10px] text-zinc-400 font-mono animate-pulse">
+          {debouncedQuery !== searchQuery.trim().toLowerCase() && (
+            <span className="absolute right-10 top-1/2 -translate-y-1/2 text-[10px] bg-white text-zinc-600 font-mono motion-safe:animate-pulse">
               filtering...
             </span>
           )}
@@ -220,8 +129,8 @@ export function CompletedOrdersSection({ orders }: CompletedOrdersSectionProps) 
           <div className="flex items-center gap-1 bg-[#F8FBF4] p-1 rounded-xl border border-[#D4E4C1] w-full sm:w-auto">
             <button
               type="button"
-              onClick={() => setFulfillmentFilter("ALL")}
-              className={`flex-1 sm:flex-none py-1.5 px-3 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+              onClick={() => { change({delivery:"ALL"}); }}
+              className={`flex-1 sm:flex-none py-2 px-1 sm:px-3 text-xs font-bold rounded-lg transition-all cursor-pointer ${
                 fulfillmentFilter === "ALL"
                   ? "bg-white text-zinc-900 shadow-2xs border border-zinc-200/80"
                   : "text-zinc-500 hover:text-zinc-800"
@@ -231,8 +140,8 @@ export function CompletedOrdersSection({ orders }: CompletedOrdersSectionProps) 
             </button>
             <button
               type="button"
-              onClick={() => setFulfillmentFilter("ON_TIME")}
-              className={`flex-1 sm:flex-none py-1.5 px-3 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+              onClick={() => { change({delivery:"ON_TIME"}); }}
+              className={`flex-1 sm:flex-none py-2 px-1 sm:px-3 text-xs font-bold rounded-lg transition-all cursor-pointer ${
                 fulfillmentFilter === "ON_TIME"
                   ? "bg-emerald-600 text-white shadow-2xs"
                   : "text-emerald-700 hover:text-emerald-900"
@@ -242,8 +151,8 @@ export function CompletedOrdersSection({ orders }: CompletedOrdersSectionProps) 
             </button>
             <button
               type="button"
-              onClick={() => setFulfillmentFilter("DELAYED")}
-              className={`flex-1 sm:flex-none py-1.5 px-3 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+              onClick={() => { change({delivery:"DELAYED"}); }}
+              className={`flex-1 sm:flex-none py-2 px-1 sm:px-3 text-xs font-bold rounded-lg transition-all cursor-pointer ${
                 fulfillmentFilter === "DELAYED"
                   ? "bg-amber-600 text-white shadow-2xs"
                   : "text-amber-700 hover:text-amber-900"
@@ -257,8 +166,8 @@ export function CompletedOrdersSection({ orders }: CompletedOrdersSectionProps) 
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <select
               value={leadTimeFilter}
-              onChange={(e) => setLeadTimeFilter(e.target.value as any)}
-              className="flex-1 sm:flex-none py-2 px-3 bg-[#F8FBF4] border border-[#D4E4C1] rounded-xl text-xs text-zinc-700 font-medium focus:outline-none focus:border-emerald-600 cursor-pointer shadow-2xs"
+              aria-label="Lead time" onChange={(e) => { change({lead:e.target.value as typeof leadTimeFilter}); }}
+              className="w-full sm:w-auto py-2 px-3 bg-[#F8FBF4] border border-[#D4E4C1] rounded-xl text-xs text-zinc-700 font-medium focus:outline-none focus:border-emerald-600 cursor-pointer shadow-2xs"
             >
               <option value="ALL">All Lead Times</option>
               <option value="FAST">Fast Cycle (≤ 14d)</option>
@@ -268,8 +177,8 @@ export function CompletedOrdersSection({ orders }: CompletedOrdersSectionProps) 
 
             <select
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as any)}
-              className="flex-1 sm:flex-none py-2 px-3 bg-[#F8FBF4] border border-[#D4E4C1] rounded-xl text-xs text-zinc-700 font-medium focus:outline-none focus:border-emerald-600 cursor-pointer shadow-2xs"
+              aria-label="Sort completed orders" onChange={(e) => { change({sort:e.target.value as typeof sortBy}); }}
+              className="w-full sm:w-auto py-2 px-3 bg-[#F8FBF4] border border-[#D4E4C1] rounded-xl text-xs text-zinc-700 font-medium focus:outline-none focus:border-emerald-600 cursor-pointer shadow-2xs"
             >
               <option value="NEWEST">Completed (Newest)</option>
               <option value="OLDEST">Completed (Oldest)</option>
@@ -293,24 +202,23 @@ export function CompletedOrdersSection({ orders }: CompletedOrdersSectionProps) 
         </div>
 
         {/* Live Filter status bar */}
-        <div className="flex items-center justify-between text-xs text-zinc-500 font-mono px-1 pt-1">
-          <span>
-            Showing <strong className="text-zinc-900">{filteredOrders.length}</strong> of{" "}
-            <strong>{orders.length}</strong> completed order{orders.length !== 1 ? "s" : ""}
-            {debouncedQuery && <span> matching &ldquo;{debouncedQuery}&rdquo;</span>}
+        <div className="flex flex-wrap gap-3 items-center justify-between text-xs text-zinc-600">
+          <span role="status" className="tabular-nums">
+            Showing {visibleOrders.length ? offset + 1 : 0}&ndash;{offset + visibleOrders.length} of {matched} matching orders
           </span>
+          {pagination}
         </div>
       </div>
 
       {/* ─── Orders Display (Desktop Table + Mobile Responsive Cards) ─── */}
-      {filteredOrders.length === 0 ? (
+      {matched === 0 ? (
         <div className="text-center py-12 px-4 rounded-xl bg-[#F8FBF4] border border-dashed border-[#D4E4C1]">
           <CheckCircle2 className="h-10 w-10 text-zinc-300 mx-auto mb-3" />
           <h3 className="text-sm font-bold text-zinc-800">No Matching Completed Orders</h3>
           <p className="text-xs text-zinc-500 font-mono max-w-md mx-auto mt-1 mb-4">
             {hasActiveFilters
               ? "No orders match your current search query or filter criteria. Try resetting or adjusting your filters."
-              : "Completed orders will automatically appear here once all line items reach 100% at the final dispatch milestone."}
+              : "Orders appear here when recorded dispatches match the ordered quantity."}
           </p>
           {hasActiveFilters && (
             <button
@@ -332,7 +240,7 @@ export function CompletedOrdersSection({ orders }: CompletedOrdersSectionProps) 
                   <th className="py-3.5 px-4 font-bold">Order / PO #</th>
                   <th className="py-3.5 px-4 font-bold">Buyer</th>
                   <th className="py-3.5 px-4 font-bold">Styles & Volume</th>
-                  <th className="py-3.5 px-4 font-bold">Started On</th>
+                  <th className="py-3.5 px-4 font-bold">Created On</th>
                   <th className="py-3.5 px-4 font-bold">Completed On</th>
                   <th className="py-3.5 px-4 font-bold">Lead Time</th>
                   <th className="py-3.5 px-4 font-bold">Fulfillment</th>
@@ -340,7 +248,7 @@ export function CompletedOrdersSection({ orders }: CompletedOrdersSectionProps) 
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2F0CC] bg-white">
-                {filteredOrders.map((order) => (
+                {visibleOrders.map((order) => (
                   <tr key={order.id} className="hover:bg-[#F8FBF4]/80 transition-colors group">
                     {/* Order / PO # */}
                     <td className="py-4 px-4 font-mono font-bold text-zinc-900">
@@ -371,11 +279,11 @@ export function CompletedOrdersSection({ orders }: CompletedOrdersSectionProps) 
                       </div>
                     </td>
 
-                    {/* Started On */}
+                    {/* Created On */}
                     <td className="py-4 px-4 font-mono text-zinc-700">
                       <div className="space-y-0.5">
                         <span className="font-bold text-zinc-900 block">
-                          {new Date(order.startedOn).toLocaleDateString("en-US", {
+                          {new Date(order.startedOn).toLocaleDateString("en-US", { timeZone: "UTC",
                             month: "short",
                             day: "numeric",
                             year: "numeric",
@@ -392,7 +300,7 @@ export function CompletedOrdersSection({ orders }: CompletedOrdersSectionProps) 
                       <div className="space-y-0.5">
                         <span className="font-bold text-emerald-700 block">
                           {order.completedOn
-                            ? new Date(order.completedOn).toLocaleDateString("en-US", {
+                            ? new Date(order.completedOn).toLocaleDateString("en-US", { timeZone: "UTC",
                                 month: "short",
                                 day: "numeric",
                                 year: "numeric",
@@ -417,7 +325,7 @@ export function CompletedOrdersSection({ orders }: CompletedOrdersSectionProps) 
 
                     {/* Fulfillment */}
                     <td className="py-4 px-4 font-mono">
-                      {order.isOnTime ? (
+                      {order.isOnTime===null ? <span>Hidden</span> : order.isOnTime ? (
                         <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
                           <Check className="w-3 h-3" />
                           <span>{order.daysDiff > 0 ? `${order.daysDiff}d ahead` : "On Schedule"}</span>
@@ -448,7 +356,7 @@ export function CompletedOrdersSection({ orders }: CompletedOrdersSectionProps) 
 
           {/* MOBILE CARDS VIEW (Visible on screens < md) */}
           <div className="block md:hidden space-y-3">
-            {filteredOrders.map((order) => (
+            {visibleOrders.map((order) => (
               <div
                 key={order.id}
                 className="bg-[#F8FBF4] border border-[#D4E4C1] rounded-xl p-4 space-y-3 shadow-2xs"
@@ -470,7 +378,7 @@ export function CompletedOrdersSection({ orders }: CompletedOrdersSectionProps) 
                   </div>
 
                   <div>
-                    {order.isOnTime ? (
+                    {order.isOnTime===null ? <span>Hidden</span> : order.isOnTime ? (
                       <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono">
                         <Check className="w-3 h-3" />
                         <span>{order.daysDiff > 0 ? `${order.daysDiff}d early` : "On Schedule"}</span>
@@ -499,14 +407,14 @@ export function CompletedOrdersSection({ orders }: CompletedOrdersSectionProps) 
                   <div>
                     <span className="text-zinc-400 block text-[10px]">STARTED ON</span>
                     <strong className="text-zinc-900">
-                      {new Date(order.startedOn).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                      {new Date(order.startedOn).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" })}
                     </strong>
                   </div>
                   <div>
                     <span className="text-zinc-400 block text-[10px]">COMPLETED ON</span>
                     <strong className="text-emerald-700">
                       {order.completedOn
-                        ? new Date(order.completedOn).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+                        ? new Date(order.completedOn).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" })
                         : "—"}
                     </strong>
                     {order.completedBy && (
@@ -533,6 +441,7 @@ export function CompletedOrdersSection({ orders }: CompletedOrdersSectionProps) 
               </div>
             ))}
           </div>
+          {pagination}
         </>
       )}
     </div>

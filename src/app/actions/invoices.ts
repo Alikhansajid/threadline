@@ -1,14 +1,29 @@
 "use server";
+import { commercialScope } from "@/lib/commercial-scope";
+import { orderScope, recordOwner } from "@/lib/order-scope";
 
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { logActivity } from "@/lib/activity";
 import { getOrgContext } from "@/lib/auth-helpers";
-import { auth } from "@/auth";
+
+async function invoiceContext() {
+  const ctx = await getOrgContext();
+  if (ctx.isProductionDepartment) throw new Error("Commercial access required.");
+  return ctx;
+}
+
+async function checkLink(ctx: Awaited<ReturnType<typeof invoiceContext>>, id?: string | null) {
+  if (id && !await prisma.order.findFirst({
+    where: { id, ...orderScope(ctx) }, select: { id: true },
+  })) throw new Error("Order unavailable.");
+}
+
 
 // Generate the next invoice number in sequence (e.g. INV-2026-001)
 export async function getNextInvoiceNumber(): Promise<string> {
-  const { organization } = await getOrgContext();
+  const ctx = await invoiceContext();
+  const { organization } = ctx;
   const year = new Date().getFullYear();
 
   const count = await prisma.invoiceRecord.count({
@@ -20,28 +35,31 @@ export async function getNextInvoiceNumber(): Promise<string> {
 }
 
 // Get all invoices for the organization
-export async function getInvoices() {
-  const { organization } = await getOrgContext();
-
+export async function getInvoices(page = 1) {
+  if (!Number.isSafeInteger(page) || page < 1 || page > 1000000) throw new Error("Invalid invoice page");
+  const ctx = await invoiceContext();
   const invoices = await prisma.invoiceRecord.findMany({
-    where: { organizationId: organization.id },
-    orderBy: { createdAt: "desc" },
+    where: (await commercialScope(ctx)).invoice,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    skip: (page - 1) * 10, take: 11,
   });
 
-  return { invoices };
+  return { invoices: invoices.slice(0, 10), hasNext: invoices.length > 10 };
 }
 
 // Get invoice by ID
 export async function getInvoiceById(id: string) {
-  const { organization } = await getOrgContext();
+  const ctx = await invoiceContext();
+  const { organization } = ctx;
 
   const invoice = await prisma.invoiceRecord.findUnique({
-    where: { id },
+    where: { id, ...(await commercialScope(ctx)).invoice },
   });
 
   if (!invoice || invoice.organizationId !== organization.id) {
     throw new Error("Invoice not found");
   }
+  await checkLink(ctx, invoice.orderId);
 
   return { invoice };
 }
@@ -54,7 +72,7 @@ export async function createInvoice(data: {
   currency: string;
   deliveryTerms?: string;
   portOfLoading?: string;
-  lineItems: any;
+  lineItems: import("@prisma/client").Prisma.InputJsonObject;
   subtotal: number;
   discount: number;
   tax: number;
@@ -62,9 +80,11 @@ export async function createInvoice(data: {
   notes?: string;
   paymentTerms?: string;
   dueDate?: string;
-  bankDetails?: any;
+  bankDetails?: import("@prisma/client").Prisma.InputJsonObject;
 }) {
-  const { userId, organization } = await getOrgContext();
+  const ctx = await invoiceContext();
+  const { userId, organization } = ctx;
+  await checkLink(ctx, data.orderId);
   const invoiceNumber = await getNextInvoiceNumber();
 
   const parsedDueDate =
@@ -80,6 +100,7 @@ export async function createInvoice(data: {
   const invoice = await prisma.invoiceRecord.create({
     data: {
       organizationId: organization.id,
+      ...recordOwner(ctx, !data.orderId),
       invoiceNumber,
       buyerName: data.buyerName,
       poNumber: data.poNumber || null,
@@ -120,7 +141,7 @@ export async function updateInvoice(id: string, data: {
   currency: string;
   deliveryTerms?: string;
   portOfLoading?: string;
-  lineItems: any;
+  lineItems: import("@prisma/client").Prisma.InputJsonObject;
   subtotal: number;
   discount: number;
   tax: number;
@@ -129,17 +150,20 @@ export async function updateInvoice(id: string, data: {
   paymentTerms?: string;
   dueDate?: string;
   status?: string;
-  bankDetails?: any;
+  bankDetails?: import("@prisma/client").Prisma.InputJsonObject;
 }) {
-  const { userId, organization } = await getOrgContext();
+  const ctx = await invoiceContext();
+  const { userId, organization } = ctx;
+  await checkLink(ctx, data.orderId);
 
   const invoice = await prisma.invoiceRecord.findUnique({
-    where: { id },
+    where: { id, ...(await commercialScope(ctx)).invoice },
   });
 
   if (!invoice || invoice.organizationId !== organization.id) {
     throw new Error("Invoice not found");
   }
+  await checkLink(ctx, invoice.orderId);
 
   const parsedDueDate =
     data.dueDate && !isNaN(new Date(data.dueDate).getTime())
@@ -151,8 +175,9 @@ export async function updateInvoice(id: string, data: {
     bankDetails: data.bankDetails,
   };
 
+  if ((data.orderId || null) !== invoice.orderId) throw new Error("The linked order cannot be changed here.");
   await prisma.invoiceRecord.update({
-    where: { id },
+    where: { id, ...(await commercialScope(ctx)).invoice },
     data: {
       buyerName: data.buyerName,
       poNumber: data.poNumber || null,
@@ -184,33 +209,4 @@ export async function updateInvoice(id: string, data: {
   revalidatePath("/dashboard/invoices");
   revalidatePath(`/dashboard/invoices/${id}`);
   return { success: true };
-}
-
-export async function getBuyerInvoiceById(id: string) {
-  const session = await auth();
-  if (!session?.user?.id) throw new Error("Unauthorized");
-
-  const invoice = await prisma.invoiceRecord.findUnique({
-    where: { id },
-    include: { organization: true },
-  });
-
-  if (!invoice) throw new Error("Invoice not found");
-
-  const isOrgMember = session.user.organizationId === invoice.organizationId;
-  let hasAccess = isOrgMember;
-
-  if (!hasAccess && invoice.orderId) {
-    const access = await prisma.orderBuyerAccess.findFirst({
-      where: {
-        orderId: invoice.orderId,
-        buyerUserId: session.user.id,
-        status: "ACCEPTED",
-      },
-    });
-    if (access) hasAccess = true;
-  }
-
-  if (!hasAccess) throw new Error("Access denied to invoice");
-  return { invoice, organization: invoice.organization };
 }

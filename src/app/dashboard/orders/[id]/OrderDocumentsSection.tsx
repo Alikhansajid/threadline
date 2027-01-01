@@ -1,21 +1,8 @@
 "use client";
 
+import { confirmAction } from "@/lib/confirm-action";
 import { useState, useRef } from "react";
-import {
-  FileText,
-  UploadCloud,
-  Download,
-  Trash2,
-  Loader2,
-  CheckCircle2,
-  AlertCircle,
-  ExternalLink,
-  Shield,
-  FileSpreadsheet,
-  FileImage,
-  FileCode,
-  FileCheck,
-} from "lucide-react";
+import { FileText, UploadCloud, Download, Trash2, Loader2, FileSpreadsheet, FileImage, FileCheck } from "lucide-react";
 import { toast } from "react-hot-toast";
 import { uploadOrderDocument, deleteOrderDocument } from "@/app/actions/documents";
 
@@ -68,6 +55,8 @@ export function OrderDocumentsSection({ orderId, initialDocuments, canManage }: 
 
         // Upload to /api/upload (which streams directly to Cloudflare R2)
         const uploadRes = await fetch("/api/upload", {
+          signal: AbortSignal.timeout(60000),
+          headers: { "Idempotency-Key": crypto.randomUUID() },
           method: "POST",
           body: formData,
         });
@@ -100,9 +89,9 @@ export function OrderDocumentsSection({ orderId, initialDocuments, canManage }: 
       }
 
       toast.success("Document(s) uploaded to Cloudflare R2 successfully!", { id: toastId });
-    } catch (err: any) {
+    } catch (err) {
       console.error("Upload error:", err);
-      toast.error(err.message || "Failed to upload document", { id: toastId });
+      toast.error((err instanceof Error && err.message) || "Failed to upload document", { id: toastId });
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -110,7 +99,7 @@ export function OrderDocumentsSection({ orderId, initialDocuments, canManage }: 
   };
 
   const handleDelete = async (docId: string, fileName: string) => {
-    if (!confirm(`Are you sure you want to delete "${fileName}"? This will also remove the file from Cloudflare R2.`)) {
+    if (!await confirmAction(`Are you sure you want to delete "${fileName}"? This will also remove the file from Cloudflare R2.`, "Delete document", true)) {
       return;
     }
 
@@ -120,8 +109,8 @@ export function OrderDocumentsSection({ orderId, initialDocuments, canManage }: 
       if (res.error) throw new Error(res.error);
       setDocuments((prev) => prev.filter((d) => d.id !== docId));
       toast.success("Document deleted from R2");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to delete document");
+    } catch (err) {
+      toast.error((err instanceof Error && err.message) || "Failed to delete document");
     } finally {
       setDeletingId(null);
     }

@@ -27,7 +27,7 @@ export default function ErrorBoundary({
         <div>
           <h2 className="text-2xl font-bold mb-2">Something went wrong</h2>
           <p className="text-slate-500 text-sm">
-            We've encountered an unexpected error. Please try again or return to the dashboard.
+            We&apos;ve encountered an unexpected error. Please try again or return to the dashboard.
           </p>
         </div>
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-4 border-t border-slate-100">

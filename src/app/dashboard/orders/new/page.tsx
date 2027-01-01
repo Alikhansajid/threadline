@@ -206,7 +206,7 @@ export default function NewOrderPage() {
         }));
 
         setSelectedStages(initialSelected);
-      } catch (err: any) {
+      } catch (err) {
         console.error("Failed to load stage library:", err);
       }
     }
@@ -379,7 +379,7 @@ export default function NewOrderPage() {
       </Link>
 
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900">Create New Order</h1>
+        <h1 className="text-2xl font-bold text-slate-900">New production order</h1>
         <p className="text-slate-500 text-sm mt-1">
           Enter PO details below. All styles, sizes, and stage pipelines are handled in one order.
         </p>
@@ -394,7 +394,7 @@ export default function NewOrderPage() {
       <form onSubmit={handleSubmit} className="space-y-8">
 
         {/* ══════════════════════════════════════════════════════
-            SECTION 1 — Order Header Parameters
+            SECTION 1 — Order details
         ════════════════════════════════════════════════════════ */}
         <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-6 shadow-sm">
           <div className="flex items-center gap-3 border-b border-slate-200 pb-4">
@@ -402,7 +402,7 @@ export default function NewOrderPage() {
               1
             </span>
             <h2 className="text-base font-bold text-slate-900 uppercase tracking-wider">
-              Order Header Parameters
+              Order details
             </h2>
           </div>
 
@@ -464,9 +464,24 @@ export default function NewOrderPage() {
               />
             </div>
             <div>
+              <label className={labelCls}>Calculated Total Quantity</label>
+              <div className="flex items-center gap-2 px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-lg">
+                <span className="text-slate-900 font-bold text-base tabular-nums">
+                  {grandTotal.toLocaleString()}
+                </span>
+                <span className="text-slate-500 text-xs">pcs</span>
+                <span className="ml-auto bg-blue-50 text-blue-600 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
+                  Standard Unit: PCS
+                </span>
+              </div>
+            </div>
+          </div>
+          <details className="rounded-xl border border-slate-200 p-4">
+            <summary className="cursor-pointer text-sm font-semibold text-emerald-900">Payment and delivery terms, port and proforma invoice</summary>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div>
               <label className={labelCls}>Proforma Invoice No.</label>
-              <input
-                type="text"
+              <input aria-label="Proforma Invoice No."                 type="text"
                 value={proformaInvoiceNo}
                 onChange={(e) => setProformaInvoiceNo(e.target.value)}
                 placeholder="e.g. PI-SMK-2026-001"
@@ -475,8 +490,7 @@ export default function NewOrderPage() {
             </div>
             <div>
               <label className={labelCls}>Payment Terms</label>
-              <select
-                value={paymentTerms}
+              <select aria-label="Payment Terms"                 value={paymentTerms}
                 onChange={(e) => setPaymentTerms(e.target.value)}
                 className={`${inputCls} cursor-pointer`}
               >
@@ -497,14 +511,10 @@ export default function NewOrderPage() {
                 />
               )}
             </div>
-          </div>
 
-          {/* Row 3 */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className={labelCls}>Incoterms (Delivery Terms)</label>
-              <select
-                value={incoterms}
+              <select aria-label="Incoterms (Delivery Terms)"                 value={incoterms}
                 onChange={(e) => setIncoterms(e.target.value)}
                 className={`${inputCls} cursor-pointer`}
               >
@@ -527,27 +537,15 @@ export default function NewOrderPage() {
             </div>
             <div>
               <label className={labelCls}>Port of Loading</label>
-              <input
-                type="text"
+              <input aria-label="Port of Loading"                 type="text"
                 value={portOfLoading}
                 onChange={(e) => setPortOfLoading(e.target.value)}
                 placeholder="e.g. Karachi Port"
                 className={inputCls}
               />
             </div>
-            <div>
-              <label className={labelCls}>Calculated Total Quantity</label>
-              <div className="flex items-center gap-2 px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-lg">
-                <span className="text-slate-900 font-bold text-base tabular-nums">
-                  {grandTotal.toLocaleString()}
-                </span>
-                <span className="text-slate-500 text-xs">pcs</span>
-                <span className="ml-auto bg-blue-50 text-blue-600 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
-                  Standard Unit: PCS
-                </span>
-              </div>
             </div>
-          </div>
+          </details>
         </div>
 
         {/* ══════════════════════════════════════════════════════
@@ -560,7 +558,7 @@ export default function NewOrderPage() {
                 2
               </span>
               <h2 className="text-base font-bold text-slate-900 uppercase tracking-wider">
-                Style Line Items &amp; Size Breakdowns
+                Styles and sizes
               </h2>
             </div>
 
@@ -641,8 +639,7 @@ export default function NewOrderPage() {
                 </div>
                 <div>
                   <label className={labelCls}>Fabric Type</label>
-                  <input
-                    type="text"
+              <input aria-label="Fabric Type"                     type="text"
                     value={style.fabricType}
                     onChange={(e) => updateStyle(styleIdx, "fabricType", e.target.value)}
                     placeholder="e.g. Cotton/Poly"
@@ -651,8 +648,7 @@ export default function NewOrderPage() {
                 </div>
                 <div>
                   <label className={labelCls}>GSM</label>
-                  <input
-                    type="number"
+              <input aria-label="GSM"                     type="number"
                     value={style.fabricGsm}
                     onChange={(e) => updateStyle(styleIdx, "fabricGsm", e.target.value)}
                     placeholder="e.g. 180"
@@ -665,8 +661,7 @@ export default function NewOrderPage() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
                 <div>
                   <label className={labelCls}>Color / PMS Code</label>
-                  <input
-                    type="text"
+              <input aria-label="Color / PMS Code"                     type="text"
                     value={style.color}
                     onChange={(e) => updateStyle(styleIdx, "color", e.target.value)}
                     placeholder="e.g. PMS 2995"
@@ -675,8 +670,7 @@ export default function NewOrderPage() {
                 </div>
                 <div>
                   <label className={labelCls}>Print Details</label>
-                  <input
-                    type="text"
+              <input aria-label="Print Details"                     type="text"
                     value={style.printDetails}
                     onChange={(e) => updateStyle(styleIdx, "printDetails", e.target.value)}
                     placeholder="e.g. 4 imprints front/back"
@@ -685,8 +679,7 @@ export default function NewOrderPage() {
                 </div>
                 <div>
                   <label className={labelCls}>Price per Unit (USD)</label>
-                  <input
-                    type="number"
+              <input aria-label="Price per Unit (USD)"                     type="number"
                     value={style.unitPrice}
                     onChange={(e) => updateStyle(styleIdx, "unitPrice", e.target.value)}
                     placeholder="e.g. 4.10"
@@ -716,7 +709,7 @@ export default function NewOrderPage() {
                     <div key={sizeIdx} className="flex items-center gap-2">
                       <input
                         type="text"
-                        value={sizeRow.label}
+                        aria-label={`Style ${styleIdx+1} size ${sizeIdx+1}`} value={sizeRow.label}
                         onChange={(e) => updateSizeRow(styleIdx, sizeIdx, "label", e.target.value)}
                         placeholder="Size"
                         className="w-16 sm:w-24 px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-sm font-medium text-center"
@@ -724,11 +717,11 @@ export default function NewOrderPage() {
                       <span className="text-slate-400 text-lg font-light">×</span>
                       <input
                         type="number"
-                        value={sizeRow.quantity || ""}
+                        aria-label={`Style ${styleIdx+1} quantity for ${sizeRow.label || "size "+(sizeIdx+1)}`} value={sizeRow.quantity || ""}
                         onChange={(e) => updateSizeRow(styleIdx, sizeIdx, "quantity", e.target.value)}
                         placeholder="Qty"
                         min={0}
-                        className="flex-1 px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-sm tabular-nums"
+                        className="min-w-0 flex-1 px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-sm tabular-nums"
                       />
                       <button
                         type="button"

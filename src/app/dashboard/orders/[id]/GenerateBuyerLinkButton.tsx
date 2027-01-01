@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import { inviteBuyerToOrder } from "@/app/actions/buyer";
-import { Link2, Copy, Check, Loader2 } from "lucide-react";
+import { Link2, Loader2 } from "lucide-react";
 
 export function GenerateBuyerLinkButton({ orderId }: { orderId: string }) {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [generatedUrl, setGeneratedUrl] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+
   const [error, setError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
 

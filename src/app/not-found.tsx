@@ -13,7 +13,7 @@ export default function NotFound() {
         <div>
           <h2 className="text-2xl font-bold mb-2">Page Not Found</h2>
           <p className="text-slate-500 text-sm">
-            We couldn't find the page you were looking for. It might have been moved or doesn't exist.
+            We couldn&apos;t find the page you were looking for. It might have been moved or doesn&apos;t exist.
           </p>
         </div>
         <div className="pt-4 border-t border-slate-100">

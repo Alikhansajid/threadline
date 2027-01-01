@@ -43,6 +43,10 @@
 }
 
 :root {
+  /* Native type avoids font swaps and extra critical requests on slow connections. */
+  --font-geist-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-inter: var(--font-geist-sans);
+  --font-geist-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
   --background: #FFFFFF;
   --foreground: #011207;
 
@@ -209,6 +213,38 @@ html.lenis, html.lenis body {
     visibility: visible !important;
   }
 
+  /* Hidden editor fields still occupy pages. Keep only the invoice branch
+     and let its dashboard, grid and modal wrappers flow as plain blocks. */
+  body:has(#printable-invoice) :not(#printable-invoice, #printable-invoice *, :has(#printable-invoice)) {
+    display: none !important;
+  }
+
+  body:has(#printable-invoice),
+  body :has(#printable-invoice) {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    transform: none !important;
+    backdrop-filter: none !important;
+    overflow: visible !important;
+  }
+
+  #printable-invoice {
+    overflow-wrap: anywhere;
+  }
+
+  #printable-invoice :is(th, td) {
+    padding-block: 6px;
+  }
+
   /* Style invoice & costing containers to fill print page cleanly */
   #printable-invoice,
   #printable-costing,
@@ -288,4 +324,30 @@ input[type="reset"] {
 button:disabled,
 [role="button"][aria-disabled="true"] {
   cursor: not-allowed;
+}
+/* Shared office controls */
+:where(main, dialog) :is(button, a, input, select, textarea, summary):focus-visible {
+  outline: 3px solid #0d9488;
+  outline-offset: 3px;
+}
+:where(main) :is(section, article, [id]) { scroll-margin-top: 5rem; }
+:where(main) :is(button, summary):enabled { cursor: pointer; }
+:where(main) :is(input, select, textarea) { max-width: 100%; }
+:where(main) :is(input, textarea, select)[aria-invalid=true] { border-color: #b91c1c; }
+:where(main) :target { outline: 2px solid #0d9488; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  :where(main,dialog) *, :where(main,dialog) *::before, :where(main,dialog) *::after {
+    animation-duration: .01ms !important; transition-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  .workspace-entry { animation: workspace-enter 160ms ease-out; }
+  @keyframes workspace-enter { from { opacity: .78; } to { opacity: 1; } }
+}
+@media screen {
+  html { scrollbar-gutter: stable; }
+  .workspace-entry { min-width: 0; width: 100%; }
+  .workspace-entry :where(img, video, canvas) { max-width: 100%; }
 }

@@ -1,5 +1,6 @@
 "use server";
 
+import { invitationFilter } from "@/lib/invitation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { OrgRole } from "@prisma/client";
@@ -7,16 +8,16 @@ import { MASTER_STAGE_LIBRARY } from "@/lib/default-stages";
 import { z } from "zod";
 
 const onboardingSchema = z.object({
-  name: z.string().min(2, "Factory/Organization name must be at least 2 characters"),
-  location: z.string().min(2, "Location must be at least 2 characters"),
-  productType: z.string().min(2, "Product type must be at least 2 characters (e.g., Knitwear, Woven)"),
+  name: z.string().trim().max(160).min(2, "Factory/Organization name must be at least 2 characters"),
+  location: z.string().trim().max(160).min(2, "Location must be at least 2 characters"),
+  productType: z.string().trim().max(160).min(2, "Product type must be at least 2 characters (e.g., Knitwear, Woven)"),
 });
 
 const buyerProfileSchema = z.object({
-  firstName: z.string().min(1, "First name is required"),
-  lastName: z.string().min(1, "Last name is required"),
-  companyName: z.string().min(1, "Company / Brand name is required"),
-  country: z.string().min(1, "Country is required"),
+  firstName: z.string().trim().max(160).min(1, "First name is required"),
+  lastName: z.string().trim().max(160).min(1, "Last name is required"),
+  companyName: z.string().trim().max(160).min(1, "Company / Brand name is required"),
+  country: z.string().trim().max(160).min(1, "Country is required"),
 });
 
 export async function getExistingOrganization(): Promise<{
@@ -53,18 +54,9 @@ export async function getExistingOrganization(): Promise<{
     };
   }
 
-  const userEmail = session.user.email?.toLowerCase();
-  if (userEmail) {
-    const pendingInvite = await prisma.teamInvite.findFirst({
-      where: {
-        invitedEmail: userEmail,
-        status: "PENDING",
-        expiresAt: { gt: new Date() },
-      },
-    });
-    if (pendingInvite) {
-      return { hasPendingInvite: true };
-    }
+  const filter = session.user.email && await invitationFilter(session.user.email);
+  if (filter && await prisma.teamInvite.findFirst({ where: filter, select: { id: true } })) {
+    return { hasPendingInvite: true };
   }
 
   return null;
@@ -98,13 +90,13 @@ export async function createOrganizationAction(formData: FormData) {
   }
 
   try {
-    const dbOrg = await prisma.$transaction(async (tx: any) => {
+    const dbOrg = await prisma.$transaction(async tx => {
+      const existing = await tx.orgMembership.findFirst({
+        where: { userId, role: "OWNER", deletedAt: null }, select: { organization: true },
+      });
+      if (existing) return existing.organization;
       const organization = await tx.organization.create({
-        data: {
-          name,
-          location,
-          productType,
-        },
+        data: validation.data,
       });
 
       await tx.orgMembership.create({
@@ -133,13 +125,13 @@ export async function createOrganizationAction(formData: FormData) {
       });
 
       return organization;
-    });
+    }, { isolationLevel: "Serializable" });
 
     return { success: true, orgId: dbOrg.id };
-  } catch (error: any) {
+  } catch (error) {
     console.error("Onboarding Error:", error);
     return {
-      error: error.message || "Failed to complete onboarding. Please try again.",
+      error: "Failed to complete onboarding. Please try again.",
     };
   }
 }
@@ -183,8 +175,8 @@ export async function createBuyerProfileAction(data: {
     });
 
     return { success: true };
-  } catch (error: any) {
+  } catch (error) {
     console.error("Buyer profile creation error:", error);
-    return { error: error.message || "Failed to create buyer profile." };
+    return { error: "Failed to create buyer profile." };
   }
 }

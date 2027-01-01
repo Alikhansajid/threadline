@@ -13,32 +13,38 @@ export default async function SettingsPage() {
       where: { id: session.user.organizationId },
     }),
     prisma.user.findUnique({
-      where: { id: session.user.id },
+      where: { id: session.user.id, deletedAt: null },
+      select: { id: true, firstName: true, lastName: true, email: true, imageUrl: true, createdAt: true },
     }),
     prisma.orgMembership.findMany({
       where: { organizationId: session.user.organizationId, deletedAt: null },
-      include: { user: true },
+      include: { user: true, position: true, teamSeats: { where: { leads: true }, select: { team: { select: { id: true, name: true } } } } },
     }),
   ]);
 
   if (!organization || !currentUser) redirect("/invite-check");
 
   const currentMembership = memberships.find((m) => m.userId === session.user.id);
-  const isOwner = currentMembership?.role === "OWNER";
+  if (!currentMembership || currentMembership.role === "BUYER") redirect("/invite-check");
+  const isOwner = currentMembership.role === "OWNER";
 
   const mappedMemberships = memberships.map((m) => ({
     id: m.id,
     userId: m.userId,
     role: m.role,
+    title: m.position?.title,
+    leads: m.teamSeats.map(s => s.team),
     email: m.user.email,
     name: `${m.user.firstName || ""} ${m.user.lastName || ""}`.trim() || m.user.email,
     imageUrl: m.user.imageUrl,
     createdAt: m.createdAt.toISOString(),
   }));
 
+  const teams = isOwner ? await prisma.officeTeam.findMany({ where: { organizationId: organization.id }, select: { id: true, name: true }, orderBy: { name: "asc" } }) : [];
   const teamInvites = await prisma.teamInvite.findMany({
     where: {
       organizationId: organization.id,
+      role: { not: "BUYER" },
       status: "PENDING",
       expiresAt: { gt: new Date() },
     },
@@ -53,6 +59,8 @@ export default async function SettingsPage() {
       id: inv.id,
       email: inv.invitedEmail,
       role: inv.role,
+      title: inv.title,
+      team: teams.find(team => team.id === inv.leadTeamId)?.name,
       createdAt: inv.createdAt?.toISOString?.() || inv.createdAt,
       expiresAt: inv.expiresAt?.toISOString?.() || inv.expiresAt,
     }));
@@ -68,9 +76,10 @@ export default async function SettingsPage() {
 
       <SettingsClient
         currentUser={currentUser}
-        organization={organization}
-        memberships={mappedMemberships}
-        pendingInvitations={pendingInvitations}
+        organization={isOwner ? organization : { id: organization.id, name: organization.name, location: organization.location, productType: organization.productType }}
+        teams={teams}
+        memberships={isOwner ? mappedMemberships : []}
+        pendingInvitations={isOwner ? pendingInvitations : []}
         isOwner={isOwner}
         currentUserId={session.user.id}
       />

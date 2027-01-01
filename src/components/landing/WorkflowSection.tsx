@@ -1,23 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import {
-  MessageSquare,
-  Calculator,
-  FileText,
-  CheckCircle2,
-  ClipboardList,
-  CalendarClock,
-  Layers,
-  Package,
-  Factory,
-  Truck,
-  Receipt,
-  Ship,
-  Eye,
-  ArrowDown,
-  Users,
-} from "lucide-react";
+import { MessageSquare, Calculator, FileText, CheckCircle2, ClipboardList, CalendarClock, Layers, Package, Factory, Receipt, Ship, Eye, ArrowDown, Users } from "lucide-react";
 
 const spring = { type: "spring" as const, stiffness: 260, damping: 20 };
 

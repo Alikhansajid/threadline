@@ -1,17 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import {
-  X,
-  Layers,
-  ArrowRight,
-  GitCompare,
-  CheckCircle2,
-  AlertTriangle,
-  Clock,
-  Truck,
-  RefreshCw,
-} from "lucide-react";
+import { X, ArrowRight, GitCompare, RefreshCw } from "lucide-react";
 import { compareSampleRevisions } from "@/app/actions/sample";
 import toast from "react-hot-toast";
 
@@ -32,23 +22,22 @@ export function SampleRevisionCompareModal({
 }: SampleRevisionCompareModalProps) {
   const [revA, setRevA] = useState<number>(initialRevA);
   const [revB, setRevB] = useState<number>(initialRevB > revisionsCount ? revisionsCount : initialRevB);
-  const [loading, setLoading] = useState(true);
-  const [data, setData] = useState<any>(null);
-
-  const loadComparison = async () => {
-    setLoading(true);
-    const res = await compareSampleRevisions(sampleId, revA, revB);
-    setLoading(false);
-    if (res.error) {
-      toast.error(res.error);
-    } else {
-      setData(res.comparison);
-    }
-  };
-
+  const key = JSON.stringify([sampleId,revA,revB]);
+  type Comparison = Awaited<ReturnType<typeof compareSampleRevisions>>["comparison"];
+  const [result,setResult] = useState<{key:string;data?:Comparison}>();
+  const loading = result?.key !== key;
+  const data = loading ? null : result?.data;
   useEffect(() => {
-    loadComparison();
-  }, [revA, revB]);
+    let active = true;
+    compareSampleRevisions(sampleId,revA,revB).then(res => {
+      if (!active) return;
+      if (res.error) toast.error(res.error);
+      setResult({key,data:res.comparison});
+    }).catch(() => {
+      if (active) { setResult({key}); toast.error("Could not compare revisions."); }
+    });
+    return () => { active = false; };
+  }, [sampleId,revA,revB,key]);
 
   const revOptions = Array.from({ length: revisionsCount }, (_, i) => i + 1);
 
@@ -216,7 +205,7 @@ export function SampleRevisionCompareModal({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-200 font-sans">
-                      {data.pomComparison.map((pom: any, idx: number) => {
+                      {data.pomComparison.map((pom, idx) => {
                         const delta = pom.delta;
                         const hasChange = delta !== undefined && delta !== 0;
 

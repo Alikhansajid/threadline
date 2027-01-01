@@ -161,7 +161,7 @@ export default function OrderStageSelector({
   const addFromLibrary = (template: StageTemplateLibraryItem) => {
     if (selectedStages.some((s) => s.stageTemplateId === template.id)) return;
     const newItem: StageSelectionItem = {
-      id: `selected-${template.id}-${Date.now()}`,
+      id: `selected-${template.id}`,
       name: template.name,
       color: template.color,
       description: template.description || undefined,
@@ -180,7 +180,7 @@ export default function OrderStageSelector({
     if (!customName.trim()) return;
 
     const newItem: StageSelectionItem = {
-      id: `custom-${Date.now()}`,
+      id: `custom-${crypto.randomUUID()}`,
       name: customName.trim(),
       color: customColor,
       isCustom: true,
@@ -281,7 +281,7 @@ export default function OrderStageSelector({
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              This Order's Pipeline ({selectedStages.length} stages)
+              This Order&apos;s Pipeline ({selectedStages.length} stages)
             </h3>
             <span className="text-xs text-slate-400">Drag to reorder</span>
           </div>

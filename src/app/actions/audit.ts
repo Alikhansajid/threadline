@@ -1,4 +1,4 @@
-"use server";
+import "server-only";
 
 import { prisma } from "@/lib/prisma";
 import { getOrgContext } from "@/lib/auth-helpers";
@@ -13,9 +13,9 @@ export async function recordAuditEvent(params: {
   entityType: string;
   entityId: string;
   action: string;
-  previousState?: any;
-  newState?: any;
-  metadata?: any;
+  previousState?: unknown;
+  newState?: unknown;
+  metadata?: unknown;
 }) {
   try {
     return await prisma.auditLog.create({
@@ -27,9 +27,9 @@ export async function recordAuditEvent(params: {
         entityType: params.entityType,
         entityId: params.entityId,
         action: params.action,
-        previousState: params.previousState ? params.previousState : undefined,
-        newState: params.newState ? params.newState : undefined,
-        metadata: params.metadata ? params.metadata : undefined,
+        previousState: params.previousState == null ? undefined : JSON.parse(JSON.stringify(params.previousState)) as import("@prisma/client").Prisma.InputJsonValue,
+        newState: params.newState == null ? undefined : JSON.parse(JSON.stringify(params.newState)) as import("@prisma/client").Prisma.InputJsonValue,
+        metadata: params.metadata == null ? undefined : JSON.parse(JSON.stringify(params.metadata)) as import("@prisma/client").Prisma.InputJsonValue,
       },
     });
   } catch (err) {
@@ -57,7 +57,7 @@ export async function getAuditLogsForEntity(params: {
       take: 100,
     });
     return { success: true, logs };
-  } catch (err: any) {
-    return { error: err.message || "Failed to fetch audit logs" };
+  } catch {
+    return { error: "Failed to fetch audit logs" };
   }
 }

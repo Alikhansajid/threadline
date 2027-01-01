@@ -1,3 +1,5 @@
+import { ServerPager } from "@/components/ServerPager";
+import { pageNumber, windowFor, type ListParams } from "@/lib/paging";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getOrgContextWithRole } from "@/lib/auth-helpers";
@@ -17,25 +19,25 @@ const EVENT_COLORS: Record<string, string> = {
   ORDER_UPDATED: "text-amber-600 bg-amber-50 border-amber-200",
 };
 
-export default async function NotificationsPage() {
+export default async function NotificationsPage({searchParams}:{searchParams:Promise<ListParams>}) {
+  const page=pageNumber((await searchParams).page);
   const { organization, role } = await getOrgContextWithRole();
 
   if (role !== "OWNER") {
     redirect("/dashboard/settings");
   }
 
-  const logs = await prisma.notificationLog.findMany({
-    where: { organizationId: organization.id },
-    orderBy: { sentAt: "desc" },
-    take: 100,
-    // Join order PO number
-    include: { organization: false } as any,
-  });
+  const where={organizationId:organization.id};
+  const [logs,groups]=await Promise.all([
+    prisma.notificationLog.findMany({where,...windowFor(page),orderBy:[{sentAt:"desc"},{id:"desc"}]}),
+    prisma.notificationLog.groupBy({by:["eventType","success"],where,_count:true}),
+  ]);
+  const total=groups.reduce((sum,row)=>sum+row._count,0);
 
   // Fetch order PO numbers for display
   const orderIds = [...new Set(logs.map((l) => l.orderId).filter(Boolean))] as string[];
   const orders = await prisma.order.findMany({
-    where: { id: { in: orderIds } },
+    where: { organizationId: organization.id, id: { in: orderIds } },
     select: { id: true, poNumber: true, buyerName: true },
   });
   const orderMap = Object.fromEntries(orders.map((o) => [o.id, o]));
@@ -51,7 +53,7 @@ export default async function NotificationsPage() {
           <div>
             <h2 className="text-3xl font-bold text-slate-900 tracking-tight">Notification Log</h2>
             <p className="text-slate-500 text-sm mt-0.5">
-              All buyer emails sent from this organization — last 100 entries.
+              Delivery history for this office.
             </p>
           </div>
         </div>
@@ -60,8 +62,8 @@ export default async function NotificationsPage() {
       {/* Stats row */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {(["INVITE_SENT", "INVITE_RESENT", "PROGRESS_UPDATE", "ORDER_UPDATED"] as const).map((type) => {
-          const count = logs.filter((l) => l.eventType === type).length;
-          const successCount = logs.filter((l) => l.eventType === type && l.success).length;
+          const count = groups.filter(l=>l.eventType===type).reduce((sum,row)=>sum+row._count,0);
+          const successCount = groups.find(l=>l.eventType===type && l.success)?._count ?? 0;
           return (
             <div key={type} className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
               <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider mb-1">{EVENT_LABELS[type]}</p>
@@ -155,6 +157,7 @@ export default async function NotificationsPage() {
           </div>
         )}
       </div>
+      <ServerPager total={total} label="notifications"/>
     </div>
   );
 }

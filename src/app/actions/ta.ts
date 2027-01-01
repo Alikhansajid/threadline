@@ -1,26 +1,13 @@
 "use server";
 
-import { z } from "zod";
+
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { orderScope } from "@/lib/order-scope";
 import { getOrgContext } from "@/lib/auth-helpers";
 import { recordAuditEvent } from "@/app/actions/audit";
 
-const STANDARD_TA_MILESTONES = [
-  { milestoneType: "YARN_BOOKING", name: "Yarn Booking / Indent", daysOffset: -45, prerequisiteType: null },
-  { milestoneType: "FABRIC_KNITTING_WEAVING", name: "Fabric Knitting / Weaving", daysOffset: -35, prerequisiteType: "YARN_BOOKING" },
-  { milestoneType: "LAB_DIP_SUBMISSION", name: "Lab Dip Approval", daysOffset: -40, prerequisiteType: null },
-  { milestoneType: "PROTO_SAMPLE", name: "Proto Sample Approval", daysOffset: -50, prerequisiteType: null },
-  { milestoneType: "TRIM_SOURCING", name: "Trims & Accessories Sourcing", daysOffset: -30, prerequisiteType: null },
-  { milestoneType: "FIT_SAMPLE", name: "Fit Sample Approval", daysOffset: -25, prerequisiteType: "PROTO_SAMPLE" },
-  { milestoneType: "SIZE_SET", name: "Size Set Approval", daysOffset: -20, prerequisiteType: "FIT_SAMPLE" },
-  { milestoneType: "PP_MEETING", name: "Pre-Production (PP) Meeting", daysOffset: -15, prerequisiteType: "SIZE_SET" },
-  { milestoneType: "PLANNED_CUTTING_DATE", name: "Planned Cutting Date (PCD)", daysOffset: -12, prerequisiteType: "PP_MEETING" },
-  { milestoneType: "BULK_SEWING", name: "Bulk Sewing Start", daysOffset: -10, prerequisiteType: "PLANNED_CUTTING_DATE" },
-  { milestoneType: "TOP_SAMPLE", name: "Top of Production (TOP) Sample", daysOffset: -7, prerequisiteType: "BULK_SEWING" },
-  { milestoneType: "FINAL_INSPECTION", name: "Final Quality Inspection", daysOffset: -2, prerequisiteType: "TOP_SAMPLE" },
-  { milestoneType: "EX_FACTORY_DATE", name: "Ex-Factory Handover", daysOffset: 0, prerequisiteType: "FINAL_INSPECTION" },
-] as const;
+import { STANDARD_TA_MILESTONES } from "@/lib/converted-order";
 
 export async function generateOrderTaSchedule(payload: {
   orderId: string;
@@ -28,7 +15,8 @@ export async function generateOrderTaSchedule(payload: {
   targetPcd?: string;
   templateId?: string;
 }) {
-  const { organization, user, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, user, role } = context;
   if (role !== "OWNER" && role !== "PRODUCTION_DEPARTMENT" && role !== "MARKETING_DEPARTMENT") {
     return { error: "Permission denied. Merchandising access required." };
   }
@@ -39,16 +27,19 @@ export async function generateOrderTaSchedule(payload: {
   }
 
   try {
+    const order = await prisma.order.findFirst({ where: { id: payload.orderId, ...orderScope(context) } });
+    if (!order) return { error: "Order unavailable." };
     const existing = await prisma.orderTaSchedule.findUnique({
-      where: { orderId: payload.orderId },
+      where: { orderId: payload.orderId, organizationId: organization.id },
     });
 
-    let templateMilestones: any[] = [];
+    let templateMilestones: (Pick<import("@prisma/client").TaTemplateMilestone,"milestoneType"|"name"|"prerequisiteType"> & { daysOffset: number })[] = [];
     if (payload.templateId) {
       const template = await prisma.taTemplate.findUnique({
-        where: { id: payload.templateId },
+        where: { id: payload.templateId, organizationId: organization.id },
         include: { milestones: true },
       });
+      if (!template) return { error: "Template unavailable." };
       if (template && template.organizationId === organization.id) {
         templateMilestones = template.milestones.map((m) => ({
           milestoneType: m.milestoneType,
@@ -86,6 +77,7 @@ export async function generateOrderTaSchedule(payload: {
 
         return {
           scheduleId: newSchedule.id,
+          responsibleUserId: order.merchandiserUserId,
           organizationId: organization.id,
           milestoneType: m.milestoneType,
           name: m.name,
@@ -118,8 +110,8 @@ export async function generateOrderTaSchedule(payload: {
     revalidatePath("/dashboard/merchandising");
     revalidatePath("/dashboard/orders");
     return { success: true, scheduleId: schedule.id };
-  } catch (err: any) {
-    return { error: err.message || "Failed to generate T&A Schedule" };
+  } catch {
+    return { error: "Failed to generate T&A Schedule" };
   }
 }
 
@@ -128,8 +120,8 @@ export async function generateOrderTaSchedule(payload: {
  * When YARN_BOOKING delays → FABRIC_KNITTING → PP_MEETING → PCD → ... all recalculate.
  */
 async function cascadeDelayRecursively(
-  tx: any,
-  allExecutions: any[],
+  tx: import("@prisma/client").Prisma.TransactionClient,
+  allExecutions: import("@prisma/client").MilestoneExecution[],
   delayedMilestoneType: string,
   varianceDays: number,
   visited: Set<string> = new Set()
@@ -175,14 +167,15 @@ export async function updateMilestoneProgress(payload: {
   status: "ON_TRACK" | "AT_RISK" | "DELAYED" | "COMPLETED";
   notes?: string | null;
 }) {
-  const { organization, user, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, user, role } = context;
   if (role !== "OWNER" && role !== "PRODUCTION_DEPARTMENT" && role !== "MARKETING_DEPARTMENT") {
     return { error: "Permission denied." };
   }
 
   try {
     const milestone = await prisma.milestoneExecution.findUnique({
-      where: { id: payload.executionId },
+      where: { id: payload.executionId, organizationId: organization.id, schedule: { order: orderScope(context) } },
       include: { schedule: { include: { executions: true } } },
     });
 
@@ -210,7 +203,7 @@ export async function updateMilestoneProgress(payload: {
     await prisma.$transaction(async (tx) => {
       // 1. Update current milestone
       await tx.milestoneExecution.update({
-        where: { id: payload.executionId },
+        where: { id: payload.executionId, organizationId: organization.id, schedule: { order: orderScope(context) } },
         data: {
           actualDate: actual,
           revisedDate: revised,
@@ -268,17 +261,18 @@ export async function updateMilestoneProgress(payload: {
 
     revalidatePath("/dashboard/merchandising");
     return { success: true };
-  } catch (err: any) {
-    return { error: err.message || "Failed to update milestone" };
+  } catch {
+    return { error: "Failed to update milestone" };
   }
 }
 
 export async function getTaScheduleForOrder(orderId: string) {
-  const { organization } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization } = context;
 
   try {
     const schedule = await prisma.orderTaSchedule.findUnique({
-      where: { orderId },
+      where: { orderId, organizationId: organization.id, order: orderScope(context) },
       include: {
         executions: {
           orderBy: { plannedDate: "asc" },
@@ -291,8 +285,8 @@ export async function getTaScheduleForOrder(orderId: string) {
     }
 
     return { schedule };
-  } catch (err: any) {
-    return { error: err.message || "Failed to fetch T&A schedule" };
+  } catch {
+    return { error: "Failed to fetch T&A schedule" };
   }
 }
 
@@ -305,7 +299,8 @@ export async function executeMilestoneCascade(payload: {
   fromMilestoneId: string;
   shiftDays: number;
 }) {
-  const { organization, user, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, user, role } = context;
   if (role !== "OWNER" && role !== "PRODUCTION_DEPARTMENT" && role !== "MARKETING_DEPARTMENT") {
     return { error: "Permission denied." };
   }
@@ -316,7 +311,7 @@ export async function executeMilestoneCascade(payload: {
 
   try {
     const schedule = await prisma.orderTaSchedule.findUnique({
-      where: { id: payload.scheduleId },
+      where: { id: payload.scheduleId, organizationId: organization.id, order: orderScope(context) },
       include: { executions: true },
     });
 
@@ -391,7 +386,7 @@ export async function executeMilestoneCascade(payload: {
 
     revalidatePath("/dashboard/merchandising");
     return { success: true, cascadedCount: cascadedIds.length };
-  } catch (err: any) {
-    return { error: err.message || "Failed to execute milestone cascade" };
+  } catch {
+    return { error: "Failed to execute milestone cascade" };
   }
 }

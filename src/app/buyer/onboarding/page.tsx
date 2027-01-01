@@ -1,24 +1,11 @@
 "use client";
 
+import Wordmark from "@/components/Wordmark";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
+
 import { saveBuyerProfileAction } from "@/app/actions/buyer";
-import {
-  ArrowRight,
-  Building2,
-  CheckCircle2,
-  Globe,
-  Hexagon,
-  Loader2,
-  MapPin,
-  Phone,
-  ShieldCheck,
-  ShoppingBag,
-  Sparkles,
-  User as UserIcon,
-  Zap,
-} from "lucide-react";
+import { ArrowRight, Building2, Globe, Hexagon, Loader2, MapPin, Phone, ShieldCheck, ShoppingBag, Sparkles, User as UserIcon, Zap } from "lucide-react";
 
 export default function BuyerOnboardingPage() {
   const router = useRouter();
@@ -70,17 +57,8 @@ export default function BuyerOnboardingPage() {
 
       {/* Top Navigation Header */}
       <header className="w-full border-b border-zinc-200/80 bg-white/80 backdrop-blur-md sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-3 group">
-            <div className="relative flex items-center justify-center w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 p-[1px] shadow-sm">
-              <div className="w-full h-full bg-white rounded-[11px] flex items-center justify-center">
-                <img src="/favicon.jpeg" alt="Threadline" className="w-5 h-5 rounded-md object-contain" />
-              </div>
-            </div>
-            <span className="text-xl font-extrabold tracking-tight text-zinc-950 group-hover:text-emerald-600 transition-colors">
-              Threadline
-            </span>
-          </Link>
+        <div className="max-w-7xl mx-auto px-6 min-h-16 py-2 flex flex-wrap gap-3 items-center justify-between">
+          <Wordmark/>
 
           <div className="flex items-center gap-2">
             <span className="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-700 flex items-center gap-1.5">
@@ -97,7 +75,7 @@ export default function BuyerOnboardingPage() {
       {/* Main Container */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-6 py-12 flex items-center justify-center relative z-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center w-full">
-          
+
           {/* Left Column: Feature Highlights */}
           <div className="lg:col-span-5 space-y-8 pr-0 lg:pr-4 hidden lg:block">
             <div className="space-y-4">

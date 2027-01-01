@@ -1,38 +1,10 @@
 "use client";
 
+import { confirmAction } from "@/lib/confirm-action";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  ArrowLeft,
-  Building2,
-  Clock,
-  CheckCircle2,
-  AlertCircle,
-  FileText,
-  MessageSquare,
-  Send,
-  Loader2,
-  Calendar,
-  Sparkles,
-  Package,
-  Layers,
-  ChevronRight,
-  ExternalLink,
-  DollarSign,
-  Download,
-  Eye,
-  X,
-  RotateCcw,
-  Check,
-  ShieldCheck,
-  TrendingUp,
-  Tag,
-  Ruler,
-  HelpCircle,
-  Truck,
-  FileCheck2,
-} from "lucide-react";
+import { ArrowLeft, Building2, Clock, CheckCircle2, FileText, MessageSquare, Send, Loader2, Package, ChevronRight, DollarSign, Download, X, Check, FileCheck2 } from "lucide-react";
 import { toast } from "react-hot-toast";
 import {
   buyerAcceptSupplierResponse,
@@ -42,8 +14,13 @@ import {
 } from "@/app/actions/inquiry";
 import { PortalToggle } from "@/components/PortalToggle";
 
+import { prices, sizes } from "@/lib/workflow-data";
+
+type Workspace = NonNullable<Awaited<ReturnType<typeof import("@/app/actions/inquiry").getBuyerInquiryById>>["data"]>;
+type Recipient = Workspace["recipients"][number];
+
 interface Props {
-  inquiry: any;
+  inquiry: Workspace;
   currentUserId: string;
   hasFactoryOrg?: boolean;
   userRole?: string | null;
@@ -52,10 +29,10 @@ interface Props {
 
 export default function BuyerInquiryDetailClient({
   inquiry: initialInquiry,
-  currentUserId,
+
   hasFactoryOrg,
   userRole,
-  orgName,
+
 }: Props) {
   const router = useRouter();
   const [inquiry, setInquiry] = useState(initialInquiry);
@@ -67,11 +44,11 @@ export default function BuyerInquiryDetailClient({
   );
 
   // Inspector modal for a specific supplier's quotation
-  const [inspectingRecipient, setInspectingRecipient] = useState<any | null>(null);
+  const [inspectingRecipient, setInspectingRecipient] = useState<Recipient | null>(null);
 
   // Change Request Modal state
   const [showChangeModal, setShowChangeModal] = useState(false);
-  const [targetChangeRecipient, setTargetChangeRecipient] = useState<any | null>(null);
+  const [targetChangeRecipient, setTargetChangeRecipient] = useState<Recipient | null>(null);
   const [changeNotes, setChangeNotes] = useState("");
   const [changePrice, setChangePrice] = useState("");
   const [changeQty, setChangeQty] = useState("");
@@ -89,19 +66,16 @@ export default function BuyerInquiryDetailClient({
   const [isPostingComment, setIsPostingComment] = useState(false);
 
   // File Preview state
-  const [previewFile, setPreviewFile] = useState<{ url: string; name: string; type?: string } | null>(null);
 
-  const selectedRecipient = inquiry.recipients?.find((r: any) => r.id === selectedRecipientId) || inquiry.recipients?.[0];
+  const selectedRecipient = inquiry.recipients?.find((r) => r.id === selectedRecipientId) || inquiry.recipients?.[0];
+  const acceptedSupplier = inquiry.recipients.find(r => r.status === "ACCEPTED" && r.latestResponse && (r.latestResponse.quotedPrice ?? 0) > 0);
   const isMasterAccepted = inquiry.status === "ACCEPTED" || inquiry.status === "CLOSED";
 
   // Quotes comparison list
   const quoteComparison = inquiry.quoteComparison || [];
-  const respondingSuppliers = inquiry.recipients?.filter(
-    (r: any) => r.latestResponse !== null || r.status === "DECLINED"
-  ) || [];
 
   // Handler: Accept a Supplier's Quotation
-  const handleAcceptQuotation = async (recipient: any) => {
+  const handleAcceptQuotation = async (recipient: Recipient) => {
     const latestResp = recipient.latestResponse;
     if (!latestResp) {
       toast.error("No quotation response found to accept.");
@@ -109,9 +83,7 @@ export default function BuyerInquiryDetailClient({
     }
 
     if (
-      !confirm(
-        `Are you ready to accept the quotation from ${recipient.supplierOrg.name} ($${latestResp.quotedPrice} ${latestResp.currency}) and proceed with this supplier?`
-      )
+      !await confirmAction(`Are you ready to accept the quotation from ${recipient.supplierOrg.name} ($${latestResp.quotedPrice} ${latestResp.currency}) and proceed with this supplier?`, "Accept quotation", false)
     )
       return;
 
@@ -124,26 +96,26 @@ export default function BuyerInquiryDetailClient({
       if (res.error) throw new Error(res.error);
 
       toast.success(`Quotation from ${recipient.supplierOrg.name} accepted!`);
-      setInquiry((prev: any) => ({
+      setInquiry((prev) => ({
         ...prev,
         status: "ACCEPTED",
-        recipients: prev.recipients.map((r: any) =>
+        recipients: prev.recipients.map((r) =>
           r.id === recipient.id ? { ...r, status: "ACCEPTED" } : r
         ),
       }));
       if (inspectingRecipient?.id === recipient.id) {
-        setInspectingRecipient((prev: any) => ({ ...prev, status: "ACCEPTED" }));
+        setInspectingRecipient(prev => prev ? { ...prev, status: "ACCEPTED" } : null);
       }
       router.refresh();
-    } catch (err: any) {
-      toast.error(err.message || "Failed to accept quotation");
+    } catch (err) {
+      toast.error((err instanceof Error && err.message) || "Failed to accept quotation");
     } finally {
       setIsAccepting(false);
     }
   };
 
   // Handler: Open Change Request Modal for a supplier
-  const handleOpenChangeModal = (recipient: any) => {
+  const handleOpenChangeModal = (recipient: Recipient) => {
     setTargetChangeRecipient(recipient);
     setChangeNotes("");
     setChangePrice(recipient.latestResponse?.quotedPrice ? String(recipient.latestResponse.quotedPrice) : "");
@@ -173,15 +145,15 @@ export default function BuyerInquiryDetailClient({
 
       toast.success(`Revision request sent to ${targetChangeRecipient.supplierOrg.name}`);
       setShowChangeModal(false);
-      setInquiry((prev: any) => ({
+      setInquiry((prev) => ({
         ...prev,
-        recipients: prev.recipients.map((r: any) =>
+        recipients: prev.recipients.map((r) =>
           r.id === targetChangeRecipient.id ? { ...r, status: "CHANGES_REQUESTED" } : r
         ),
       }));
       router.refresh();
-    } catch (err: any) {
-      toast.error(err.message || "Failed to submit change request");
+    } catch (err) {
+      toast.error((err instanceof Error && err.message) || "Failed to submit change request");
     } finally {
       setIsSubmittingChange(false);
     }
@@ -189,15 +161,16 @@ export default function BuyerInquiryDetailClient({
 
   // Handler: Convert Accepted RFQ into Live Production Order
   const handleConvertToOrder = async () => {
-    if (!confirm("Create an active export production order from this accepted quotation?")) return;
+    if (!acceptedSupplier) return;
+    if (!await confirmAction("Create an active export production order from this accepted quotation?", "Create order", false)) return;
     setIsConverting(true);
     try {
-      const res = await convertInquiryToOrder(inquiry.id, selectedRecipient?.id);
+      const res = await convertInquiryToOrder(inquiry.id, acceptedSupplier.id);
       if (res.error || !res.data) throw new Error(res.error || "Failed to convert to order.");
       toast.success("Production Order created successfully!");
       router.push(`/buyer-portal/orders/${res.data.orderId}`);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to convert to order");
+    } catch (err) {
+      toast.error((err instanceof Error && err.message) || "Failed to convert to order");
       setIsConverting(false);
     }
   };
@@ -218,23 +191,11 @@ export default function BuyerInquiryDetailClient({
       if (res.error) throw new Error(res.error);
 
       toast.success("Message sent to supplier");
-      setInquiry((prev: any) => ({
-        ...prev,
-        comments: [
-          ...prev.comments,
-          {
-            id: `temp-${Date.now()}`,
-            recipientId: selectedRecipientId,
-            authorName: prev.buyerName,
-            authorRole: "BUYER",
-            message: commentMessage,
-            createdAt: new Date().toISOString(),
-          },
-        ],
-      }));
+      const saved = res.data;
+      if (saved) setInquiry(prev => ({ ...prev, comments: [...prev.comments, saved] }));
       setCommentMessage("");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to post message");
+    } catch (err) {
+      toast.error((err instanceof Error && err.message) || "Failed to post message");
     } finally {
       setIsPostingComment(false);
     }
@@ -242,14 +203,14 @@ export default function BuyerInquiryDetailClient({
 
   // Scoped comments for selected supplier
   const scopedComments = inquiry.comments?.filter(
-    (c: any) => !c.recipientId || c.recipientId === selectedRecipientId
+    (c) => !c.recipientId || c.recipientId === selectedRecipientId
   ) || [];
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-zinc-900 font-sans pb-28">
       {/* Top Header */}
-      <header className="border-b border-zinc-200/80 bg-white/80 backdrop-blur-md sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
+      <header className="border-b border-zinc-200/80 bg-white/80 backdrop-blur-md md:sticky top-0 z-40">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 min-h-16 flex flex-wrap gap-y-3 items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <Link
               href="/buyer-portal/inquiries"
@@ -278,7 +239,7 @@ export default function BuyerInquiryDetailClient({
               </div>
             )}
 
-            {isMasterAccepted && !inquiry.convertedOrderId && (
+            {inquiry.status === "ACCEPTED" && acceptedSupplier && !inquiry.convertedOrderId && (
               <button
                 onClick={handleConvertToOrder}
                 disabled={isConverting}
@@ -313,7 +274,9 @@ export default function BuyerInquiryDetailClient({
               <div>
                 <h3 className="text-sm font-black text-emerald-950">Quotation Formally Accepted</h3>
                 <p className="text-xs text-emerald-800 mt-0.5 max-w-2xl leading-relaxed">
-                  You have accepted a supplier quotation. You can now issue the formal purchase order to start yarn booking, knitting, cutting, and bulk production tracking.
+                  {inquiry.convertedOrderId ? "Your production order is ready to track." : acceptedSupplier
+                      ? "You can now create a production order from the accepted quotation."
+                      : "The supplier needs to verify the quotation before a production order can be created."}
                 </p>
                 {inquiry.convertedOrderId && (
                   <div className="mt-3">
@@ -373,7 +336,7 @@ export default function BuyerInquiryDetailClient({
         )}
 
         {/* Navigation Tabs */}
-        <div className="flex items-center gap-1 border-b border-zinc-200 pb-px">
+        <div className="flex flex-wrap items-center gap-1 border-b border-zinc-200 pb-px">
           {[
             { id: "COMPARISON", label: `Quote Comparison (${quoteComparison.length})`, icon: DollarSign },
             { id: "STYLES", label: `Styles & Specs (${inquiry.styles?.length || 0})`, icon: Package },
@@ -386,7 +349,7 @@ export default function BuyerInquiryDetailClient({
             return (
               <button
                 key={tab.id}
-                onClick={() => setActiveTab(tab.id as any)}
+                onClick={() => setActiveTab(tab.id as typeof activeTab)}
                 className={`flex items-center gap-2 px-4 py-3 text-xs font-bold transition-all border-b-2 cursor-pointer ${
                   isActive
                     ? "border-emerald-600 text-emerald-800 bg-emerald-50/50 rounded-t-xl"
@@ -443,7 +406,7 @@ export default function BuyerInquiryDetailClient({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-100">
-                      {inquiry.recipients?.map((rec: any) => {
+                      {inquiry.recipients?.map((rec) => {
                         const resp = rec.latestResponse;
                         const isQuoted = resp !== null && resp !== undefined;
                         const isAcceptedThis = rec.status === "ACCEPTED";
@@ -558,7 +521,7 @@ export default function BuyerInquiryDetailClient({
 
             {/* Individual Supplier Response Cards */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {inquiry.recipients?.map((rec: any) => {
+              {inquiry.recipients?.map((rec) => {
                 const resp = rec.latestResponse;
                 const isAcceptedThis = rec.status === "ACCEPTED";
                 const isDeclined = rec.status === "DECLINED";
@@ -671,7 +634,7 @@ export default function BuyerInquiryDetailClient({
         {activeTab === "STYLES" && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 gap-6">
-              {inquiry.styles?.map((style: any, idx: number) => (
+              {inquiry.styles?.map((style, idx: number) => (
                 <div
                   key={style.id || idx}
                   className="bg-white rounded-3xl border border-zinc-200/80 p-6 shadow-xs space-y-5"
@@ -730,13 +693,13 @@ export default function BuyerInquiryDetailClient({
                   )}
 
                   {/* Size Matrix */}
-                  {style.sizeBreakdown && (
+                  {style.sizeBreakdown != null && (
                     <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200/60 space-y-2">
                       <span className="text-[11px] font-bold text-zinc-700 uppercase tracking-wider block">
                         Size Breakdown Matrix (pcs)
                       </span>
                       <div className="flex flex-wrap gap-2">
-                        {Object.entries(style.sizeBreakdown).map(([size, qty]: any) => (
+                        {Object.entries(sizes(style.sizeBreakdown)).map(([size, qty]) => (
                           <div key={size} className="px-3 py-1.5 rounded-lg bg-white border border-zinc-200 text-center font-mono">
                             <span className="text-[10px] text-zinc-400 block">{size}</span>
                             <span className="text-xs font-bold text-zinc-900">{qty}</span>
@@ -761,7 +724,7 @@ export default function BuyerInquiryDetailClient({
               <p className="text-xs text-zinc-400 py-6 text-center">No documents attached to this inquiry.</p>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                {inquiry.attachments?.map((att: any) => (
+                {inquiry.attachments?.map((att) => (
                   <div
                     key={att.id}
                     className="p-4 rounded-2xl border border-zinc-200 bg-zinc-50/50 flex items-center justify-between gap-3"
@@ -800,7 +763,7 @@ export default function BuyerInquiryDetailClient({
             {inquiry.recipients?.length > 1 && (
               <div className="flex items-center gap-2 pb-4 border-b border-zinc-100 overflow-x-auto">
                 <span className="text-xs font-bold text-zinc-500 whitespace-nowrap">Supplier Channel:</span>
-                {inquiry.recipients?.map((rec: any) => (
+                {inquiry.recipients?.map((rec) => (
                   <button
                     key={rec.id}
                     onClick={() => setSelectedRecipientId(rec.id)}
@@ -822,7 +785,7 @@ export default function BuyerInquiryDetailClient({
                   No messages yet. Send a question or revision note directly to {selectedRecipient?.supplierOrg?.name || "the factory"}.
                 </p>
               ) : (
-                scopedComments.map((c: any) => {
+                scopedComments.map((c) => {
                   const isMe = c.authorRole === "BUYER";
                   return (
                     <div
@@ -850,7 +813,7 @@ export default function BuyerInquiryDetailClient({
                 value={commentMessage}
                 onChange={(e) => setCommentMessage(e.target.value)}
                 placeholder={`Type a message to ${selectedRecipient?.supplierOrg?.name || "factory"}...`}
-                className="flex-1 px-4 py-2.5 rounded-xl text-xs bg-zinc-50 border border-zinc-200 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 font-medium text-zinc-900"
+                aria-label="Message to supplier" className="min-w-0 flex-1 px-4 py-2.5 rounded-xl text-xs bg-zinc-50 border border-zinc-200 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 font-medium text-zinc-900"
               />
               <button
                 type="submit"
@@ -871,7 +834,7 @@ export default function BuyerInquiryDetailClient({
           <div className="bg-white rounded-3xl border border-zinc-200/80 p-6 shadow-xs space-y-4">
             <h3 className="text-sm font-black text-zinc-950">Inquiry Audit Trail &amp; Milestones</h3>
             <div className="space-y-3 relative pl-4 border-l-2 border-zinc-200">
-              {inquiry.activityEvents?.map((event: any) => (
+              {inquiry.activityEvents?.map((event) => (
                 <div key={event.id} className="relative space-y-0.5">
                   <div className="w-2.5 h-2.5 rounded-full bg-emerald-600 absolute -left-[21px] top-1" />
                   <div className="flex items-center gap-2">
@@ -939,9 +902,9 @@ export default function BuyerInquiryDetailClient({
                 {/* Style Breakdown List */}
                 <div className="space-y-2">
                   <span className="font-bold text-zinc-800 block">Style-by-Style Quotation Breakdown:</span>
-                  {inquiry.styles?.map((s: any, idx: number) => {
-                    const styleQuote = inspectingRecipient.latestResponse.styleQuotes?.find(
-                      (sq: any) => sq.buyerStyleCode === s.buyerStyleCode || sq.styleId === s.id
+                  {inquiry.styles?.map((s, idx: number) => {
+                    const styleQuote = prices(inspectingRecipient.latestResponse?.styleQuotes).find(
+                      (sq) => sq.buyerStyleCode === s.buyerStyleCode || sq.styleId === s.id
                     );
                     return (
                       <div

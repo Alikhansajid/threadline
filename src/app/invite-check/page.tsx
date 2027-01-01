@@ -1,3 +1,4 @@
+import { invitationFilter } from "@/lib/invitation";
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -12,46 +13,22 @@ export default async function InviteCheckPage() {
   const userEmail = session.user.email?.toLowerCase();
   if (!userEmail) redirect("/onboarding");
 
-  // If user is already a factory owner or team member, always direct them to /dashboard!
-  const existingFactoryMembership = await prisma.orgMembership.findFirst({
-    where: {
-      userId: session.user.id,
-      deletedAt: null,
-      role: { not: "BUYER" },
+  const filter = await invitationFilter(userEmail);
+  const pendingInvite = filter && await prisma.teamInvite.findFirst({
+    where: filter,
+    include: {
+      organization: { select: { name: true, location: true, productType: true } },
+      leadTeam: { select: { name: true } },
+      invitedBy: { select: { firstName: true, lastName: true } },
     },
-  });
-
-  if (existingFactoryMembership) {
-    redirect("/dashboard");
-  }
-
-  const buyerProfile = await prisma.buyerProfile.findUnique({
-    where: { userId: session.user.id },
-  });
-  if (buyerProfile) {
-    if (!buyerProfile.companyName) {
-      redirect("/buyer/onboarding");
-    }
-    redirect("/buyer-portal");
-  }
-
-  const pendingInvite = await prisma.teamInvite.findFirst({
-    where: {
-      invitedEmail: userEmail,
-      status: "PENDING",
-      expiresAt: { gt: new Date() },
-    },
-    include: { organization: true, invitedBy: true },
-    orderBy: { createdAt: "desc" },
   });
 
   if (!pendingInvite) {
-    const existingMembership = await prisma.orgMembership.findFirst({
-      where: { userId: session.user.id, deletedAt: null },
+    if (session.user.organizationId && session.user.role !== "BUYER") redirect("/dashboard");
+    const profile = await prisma.buyerProfile.findUnique({
+      where: { userId: session.user.id }, select: { companyName: true },
     });
-    if (existingMembership) {
-      redirect("/dashboard");
-    }
+    if (profile) redirect(profile.companyName ? "/buyer-portal" : "/buyer/onboarding");
     redirect("/onboarding");
   }
 
@@ -65,7 +42,7 @@ export default async function InviteCheckPage() {
     let orderInfo: { poNumber?: string; buyerName: string } | null = null;
     if (pendingInvite.orderId) {
       const order = await prisma.order.findUnique({
-        where: { id: pendingInvite.orderId },
+        where: { id: pendingInvite.orderId, organizationId: pendingInvite.organizationId, deletedAt: null },
       });
       if (order) {
         orderInfo = {
@@ -93,6 +70,8 @@ export default async function InviteCheckPage() {
       productType={pendingInvite.organization.productType ?? ""}
       inviterName={inviterName}
       role={pendingInvite.role}
+      title={pendingInvite.title}
+      team={pendingInvite.leadTeam?.name}
       expiresAt={pendingInvite.expiresAt.toISOString()}
     />
   );

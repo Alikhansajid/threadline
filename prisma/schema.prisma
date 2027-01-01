@@ -7,6 +7,7 @@ datasource db {
 }
 
 model Organization {
+  officeTeams OfficeTeam[]
   id          String   @id @default(cuid())
   name        String
   location    String?
@@ -198,6 +199,15 @@ model OrderBuyerAccess {
 }
 
 model OrgMembership {
+  commercialWork CommercialOwner[]
+  inspections ShipmentPlan[] @relation("Inspector")
+  shipping ShipmentPlan[] @relation("Coordinator")
+  floorWork FloorAssignment[]
+  supplierWork SupplierReporter[]
+  position OfficePosition?
+  teamSeats TeamSeat[]
+  grantedWork WorkGrant[] @relation("GrantedWork")
+  issuedWork WorkGrant[] @relation("IssuedWork")
   id             String       @id @default(cuid())
   userId         String
   organizationId String
@@ -255,6 +265,11 @@ model OrderStage {
 }
 
 model Order {
+  shipment ShipmentPlan?
+  floorWork FloorAssignment[]
+  allocation TeamAllocation?
+  workGrants WorkGrant[]
+  @@unique([id, organizationId])
   id                  String    @id @default(cuid())
   organizationId      String
   createdByUserId     String?
@@ -421,6 +436,11 @@ enum SubscriptionStatus {
   CANCELED
 }
 
+enum BillingInterval {
+  monthly
+  yearly
+}
+
 model Subscription {
   id                         String             @id @default(cuid())
   organizationId             String             @unique
@@ -431,6 +451,8 @@ model Subscription {
   plan                       PlanTier           @default(PRO)
   status                     SubscriptionStatus @default(TRIALING)
   trialEndsAt                DateTime?
+  billingInterval            BillingInterval?
+  currentPeriodStart         DateTime?
   currentPeriodEnd           DateTime?
   updatedAt                  DateTime           @updatedAt
 
@@ -466,6 +488,9 @@ enum InviteStatus {
 }
 
 model TeamInvite {
+  title           OfficeTitle?
+  leadTeamId      String?
+  leadTeam        OfficeTeam? @relation(fields: [leadTeamId, organizationId], references: [id, organizationId], onDelete: Restrict)
   id              String       @id @default(cuid())
   organizationId  String
   orderId         String?
@@ -489,6 +514,8 @@ model TeamInvite {
 }
 
 model InvoiceRecord {
+  ownership CommercialOwner?
+  @@unique([id, organizationId])
   id                  String    @id @default(cuid())
   organizationId      String
   invoiceNumber       String
@@ -519,6 +546,8 @@ model InvoiceRecord {
 }
 
 model CostingSheet {
+  ownership CommercialOwner?
+  @@unique([id, organizationId])
   id                     String   @id @default(cuid())
   organizationId         String
   sheetNumber            String
@@ -946,6 +975,7 @@ enum Incoterm {
 }
 
 model Inquiry {
+  desks InquiryDesk[]
   id                 String        @id @default(cuid())
   organizationId     String
   inquiryNumber      String        @unique
@@ -1177,6 +1207,8 @@ model InquiryActivityEvent {
 }
 
 model Quotation {
+  ownership CommercialOwner?
+  @@unique([id, organizationId])
   id                   String              @id @default(cuid())
   organizationId       String
   inquiryId            String?
@@ -1263,6 +1295,7 @@ enum RequisitionCategory {
 enum RequisitionStatus {
   DRAFT
   SUBMITTED_TO_PURCHASE
+  APPROVED
   PO_ISSUED
   PARTIALLY_RECEIVED
   FULFILLED
@@ -1371,14 +1404,30 @@ enum PackageStatus {
 }
 
 model PackingList {
+  ownership CommercialOwner?
+  shipment ShipmentPlan?
+  @@unique([id, organizationId])
   id                 String                  @id @default(cuid())
   organizationId     String
-  orderId            String
+  orderId            String?
+  manualPoNumber     String?
+  manualBuyerName    String?
   packingListNumber  String                  @unique
   invoiceNumber      String?
   packingType        PackingType             @default(SOLID_SIZE_SOLID_COLOR)
   containerNumber    String?
   sealNumber         String?
+  vesselFlightNo     String?
+  billOfLadingNo     String?
+  portOfLoading      String?
+  portOfDischarge    String?
+  shipper            String?
+  consignee          String?
+  destination        String?
+  marksAndNumbers    String?                 @db.Text
+  packingDate        DateTime                @default(now())
+  status             String                  @default("DRAFT") // DRAFT, FINALISED
+  finalisedAt        DateTime?
   totalCartons       Int                     @default(0)
   totalPcsPacked     Int                     @default(0)
   totalGrossWeightKg Float                   @default(0)
@@ -1391,7 +1440,7 @@ model PackingList {
   updatedAt          DateTime                @updatedAt
 
   organization       Organization            @relation(fields: [organizationId], references: [id])
-  order              Order                   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  order              Order?                  @relation(fields: [orderId], references: [id], onDelete: Cascade)
   cartons            CartonItem[]
   exportPackages     ExportDocumentPackage[]
 
@@ -1402,12 +1451,16 @@ model PackingList {
 model CartonItem {
   id                     String      @id @default(cuid())
   packingListId          String
-  cartonNumberStart      Int
-  cartonNumberEnd        Int
+  cartonRange            String?
+  cartonNumberStart      Int?
+  cartonNumberEnd        Int?
   totalCartonCount       Int
   styleCode              String
+  description            String?
   color                  String?
-  sizeRatioBreakdown     Json
+  size                   String?
+  sizeRatio              String?
+  sizeRatioBreakdown     Json?
   pcsPerCarton           Int
   totalPcsInSlab         Int
   grossWeightPerCartonKg Float
@@ -1468,6 +1521,8 @@ model ExternalFactory {
 
 // Orders the owner has PLACED with other factories (as a buyer)
 model ExternalOrder {
+  reporter SupplierReporter?
+  @@unique([id, organizationId])
   id                String    @id @default(cuid())
   organizationId    String    // the owner's org
   externalFactoryId String    // which factory they ordered from
@@ -1532,4 +1587,185 @@ model OrderVisibilityRule {
   @@unique([orderId, role])
   @@index([organizationId])
   @@index([orderId])
+}
+
+enum OfficeTitle {
+  MANAGING_DIRECTOR
+  MARKETING_HEAD
+  MERCHANDISING_MANAGER
+  SENIOR_MERCHANDISER
+  MERCHANDISER
+  ASSISTANT
+}
+
+enum WorkAccess {
+  VIEW
+  COVER
+  ASSIST
+}
+
+model OfficePosition {
+  userId         String
+  organizationId String
+  title          OfficeTitle
+  member         OrgMembership @relation(fields: [userId, organizationId], references: [userId, organizationId], onDelete: Cascade)
+
+  @@id([userId, organizationId])
+}
+
+model OfficeTeam {
+  leadInvites TeamInvite[]
+  inquiries InquiryDesk[]
+  id             String @id @default(cuid())
+  organizationId String
+  name           String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  seats          TeamSeat[]
+  allocations    TeamAllocation[]
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, name])
+}
+
+model TeamSeat {
+  organizationId String
+  teamId         String
+  userId         String
+  leads          Boolean @default(false)
+  team           OfficeTeam @relation(fields: [teamId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  member         OrgMembership @relation(fields: [userId, organizationId], references: [userId, organizationId], onDelete: Cascade)
+
+  @@id([teamId, userId])
+  @@index([organizationId, userId])
+}
+
+model TeamAllocation {
+  orderId        String @id
+  organizationId String
+  teamId         String
+  team           OfficeTeam @relation(fields: [teamId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  order          Order @relation(fields: [orderId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  @@unique([orderId, organizationId])
+  @@index([organizationId, teamId])
+}
+
+model WorkGrant {
+  id             String @id @default(cuid())
+  orderId        String
+  organizationId String
+  recipientId    String
+  issuerId       String
+  kind           WorkAccess
+  startsAt       DateTime
+  endsAt         DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime @default(now())
+  order          Order @relation(fields: [orderId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  recipient      OrgMembership @relation("GrantedWork", fields: [recipientId, organizationId], references: [userId, organizationId], onDelete: Cascade)
+  issuer         OrgMembership @relation("IssuedWork", fields: [issuerId, organizationId], references: [userId, organizationId], onDelete: Cascade)
+
+  @@index([organizationId, recipientId, revokedAt])
+  @@index([organizationId, orderId])
+}
+
+model FloorAssignment {
+  organizationId String
+  orderId        String
+  userId         String
+  showBuyer      Boolean @default(false)
+  showPo         Boolean @default(false)
+  order          Order @relation(fields: [orderId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  employee       OrgMembership @relation(fields: [userId, organizationId], references: [userId, organizationId], onDelete: Cascade)
+
+  @@id([orderId, userId])
+  @@index([organizationId, userId])
+}
+
+model SupplierReporter {
+  @@unique([externalOrderId, organizationId])
+  organizationId  String
+  externalOrderId String @id
+  userId          String
+  order           ExternalOrder @relation(fields: [externalOrderId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  employee        OrgMembership @relation(fields: [userId, organizationId], references: [userId, organizationId], onDelete: Cascade)
+
+  @@index([organizationId, userId])
+}
+
+enum InspectionState {
+  PENDING
+  HOLD
+  PASSED
+  RELEASED
+}
+
+model ShipmentPlan {
+  orderId        String @id
+  organizationId String
+  packingListId  String @unique
+  inspectorId    String
+  coordinatorId  String
+  state          InspectionState @default(PENDING)
+  finding        String?
+  documentRef    String?
+  revision       Int @default(1)
+  order          Order @relation(fields: [orderId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  packing        PackingList @relation(fields: [packingListId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  inspector      OrgMembership @relation("Inspector", fields: [inspectorId, organizationId], references: [userId, organizationId], onDelete: Restrict)
+  coordinator    OrgMembership @relation("Coordinator", fields: [coordinatorId, organizationId], references: [userId, organizationId], onDelete: Restrict)
+  dispatches     Dispatch[]
+
+  @@unique([orderId, organizationId])
+  @@unique([packingListId, organizationId])
+  @@index([organizationId, inspectorId])
+  @@index([organizationId, coordinatorId])
+}
+
+model Dispatch {
+  id             String @id @default(cuid())
+  orderId        String
+  organizationId String
+  pieces         Int
+  reference      String
+  shippedOn      DateTime @db.Date
+  recordedBy     String
+  createdAt      DateTime @default(now())
+  plan           ShipmentPlan @relation(fields: [orderId, organizationId], references: [orderId, organizationId], onDelete: Restrict)
+
+  @@unique([orderId, reference])
+}
+
+model InquiryDesk {
+  inquiryId      String
+  organizationId String
+  teamId         String
+  inquiry        Inquiry @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+  team           OfficeTeam @relation(fields: [teamId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  @@id([inquiryId, organizationId])
+  @@index([organizationId, teamId])
+}
+
+model CommercialOwner {
+  id             String @id @default(cuid())
+  organizationId String
+  userId         String
+  member         OrgMembership @relation(fields: [userId, organizationId], references: [userId, organizationId], onDelete: Restrict)
+  updatedAt      DateTime @updatedAt
+
+  costingSheetId String? @unique
+  costingSheet CostingSheet? @relation(fields: [costingSheetId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  @@unique([costingSheetId, organizationId])
+  quotationId String? @unique
+  quotation Quotation? @relation(fields: [quotationId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  @@unique([quotationId, organizationId])
+  invoiceRecordId String? @unique
+  invoiceRecord InvoiceRecord? @relation(fields: [invoiceRecordId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  @@unique([invoiceRecordId, organizationId])
+  packingListId String? @unique
+  packingList PackingList? @relation(fields: [packingListId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  @@unique([packingListId, organizationId])
+
+  @@index([organizationId, userId])
 }

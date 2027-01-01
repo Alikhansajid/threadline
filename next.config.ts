@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["@prisma/client", ".prisma/client"],
+  compress: process.env.BROTLI_EDGE !== "1",
+  serverExternalPackages: ["@prisma/client", ".prisma/client", "@node-rs/argon2", "bullmq", "ioredis"],
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "*.r2.cloudflarestorage.com" },

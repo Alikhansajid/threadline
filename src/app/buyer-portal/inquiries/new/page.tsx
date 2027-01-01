@@ -99,7 +99,7 @@ export default async function NewInquiryPage({
 
   const availableFactories = Array.from(orgMap.values());
 
-  let draftInquiry: any = null;
+  let draftInquiry: import("@prisma/client").Prisma.InquiryGetPayload<{include:{styles:true;attachments:true;recipients:true}}> | null = null;
   if (draftId) {
     draftInquiry = await prisma.inquiry.findUnique({
       where: { id: draftId },

@@ -1,9 +1,10 @@
 "use client";
 
+import ThreadlineImage from "next/image";
 import { useState } from "react";
 import Link from "next/link";
 import { acceptInviteAction, declineInviteAction } from "@/app/actions/invite";
-import { Building2, CheckCircle2, ChevronRight, Hexagon, Loader2, LogIn, Package, ShieldCheck, ShoppingBag, Zap } from "lucide-react";
+import { ChevronRight, Loader2, LogIn, ShoppingBag } from "lucide-react";
 
 interface Props {
   inviteId: string;
@@ -18,7 +19,7 @@ interface Props {
 export function BuyerInviteAcceptScreen({
   inviteId,
   organizationName,
-  inviterName,
+
   orderDetails,
 }: Props) {
   const [acceptPending, setAcceptPending] = useState(false);
@@ -37,8 +38,8 @@ export function BuyerInviteAcceptScreen({
         return;
       }
       window.location.href = res?.redirectUrl || "/buyer-portal";
-    } catch (e: any) {
-      setError(e?.message || "Something went wrong.");
+    } catch (e) {
+      setError((e instanceof Error && e.message) || "Something went wrong.");
       setAcceptPending(false);
     }
   };
@@ -54,8 +55,8 @@ export function BuyerInviteAcceptScreen({
         return;
       }
       window.location.href = "/onboarding";
-    } catch (e: any) {
-      setError(e?.message || "Something went wrong.");
+    } catch (e) {
+      setError((e instanceof Error && e.message) || "Something went wrong.");
       setDeclinePending(false);
     }
   };
@@ -74,7 +75,7 @@ export function BuyerInviteAcceptScreen({
           <Link href="/" className="flex items-center gap-3 group">
             <div className="relative flex items-center justify-center w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 p-[1px] shadow-sm">
               <div className="w-full h-full bg-white rounded-[11px] flex items-center justify-center">
-                <img src="/favicon.jpeg" alt="Threadline" className="w-5 h-5 rounded-md object-contain" />
+                <ThreadlineImage unoptimized width={96} height={96} src="/threadline.webp" alt="Threadline" className="w-5 h-5 rounded-md object-contain" />
               </div>
             </div>
             <span className="text-xl font-extrabold tracking-tight text-zinc-950 group-hover:text-emerald-600 transition-colors">

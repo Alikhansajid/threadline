@@ -1,5 +1,6 @@
 "use client";
 
+import ThreadlineImage from "next/image";
 import Link from "next/link";
 
 const PRODUCT_LINKS = [
@@ -23,8 +24,7 @@ export function LandingFooter() {
           {/* Brand */}
           <div className="col-span-2 sm:col-span-1">
             <div className="flex items-center gap-2.5 mb-3">
-              <img
-                src="/favicon.jpeg"
+              <ThreadlineImage unoptimized width={96} height={96} src="/threadline.webp"
                 alt="Threadline"
                 className="w-6 h-6 rounded-md object-contain"
               />

@@ -16,7 +16,7 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
     redirect("/dashboard/orders");
   }
 
-  const hasProgress = order.lineItems.some((item: any) => item.stageProgress && item.stageProgress.length > 0);
+  const hasProgress = order.lineItems.some((item) => item.stageProgress && item.stageProgress.length > 0);
 
   return (
     <EditOrderClient 

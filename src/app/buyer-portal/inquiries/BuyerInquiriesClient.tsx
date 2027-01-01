@@ -1,31 +1,15 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import Wordmark from "@/components/Wordmark";
+import { ServerPager, useListRoute } from "@/components/ServerPager";
 import Link from "next/link";
-import {
-  FileText,
-  Plus,
-  Search,
-  Clock,
-  CheckCircle2,
-  AlertCircle,
-  Building2,
-  ArrowRight,
-  Sparkles,
-  Inbox,
-  Filter,
-  Eye,
-  Edit3,
-  Layers,
-  DollarSign,
-  Send,
-  RotateCcw,
-} from "lucide-react";
+import { Plus, Search, Building2, ArrowRight, Inbox, Edit3 } from "lucide-react";
 
 import { PortalToggle } from "@/components/PortalToggle";
 
 interface Props {
-  initialInquiries: any[];
+  matches:number; metrics:Record<string,number>;
+  initialInquiries: NonNullable<Awaited<ReturnType<typeof import("@/app/actions/inquiry").getBuyerInquiries>>["data"]>;
   buyerProfile: {
     id: string;
     userId: string;
@@ -40,65 +24,18 @@ interface Props {
 }
 
 export default function BuyerInquiriesClient({
-  initialInquiries,
-  buyerProfile,
+  initialInquiries,metrics,matches,
+
   hasFactoryOrg,
   userRole,
-  orgName,
+
 }: Props) {
-  const [inquiries, setInquiries] = useState<any[]>(initialInquiries);
-  const [activeTab, setActiveTab] = useState<string>("ALL");
-  const [search, setSearch] = useState<string>("");
+  const {params,change,search:setSearch,draft:searchInput,value:search}=useListRoute();
+  const activeTab=params.get("tab")||"ALL";
+  const setActiveTab=(tab:string)=>change({tab,q:searchInput},true);
 
-  const filteredInquiries = useMemo(() => {
-    return inquiries.filter((inq) => {
-      // Tab filter
-      if (activeTab === "DRAFTS" && inq.status !== "DRAFT") return false;
-      if (
-        activeTab === "AWAITING_QUOTES" &&
-        (inq.status === "DRAFT" || inq.respondedCount > 0 || inq.status === "ACCEPTED" || inq.status === "CLOSED")
-      )
-        return false;
-      if (
-        activeTab === "QUOTES_RECEIVED" &&
-        (inq.respondedCount === 0 || inq.status === "ACCEPTED" || inq.status === "CLOSED")
-      )
-        return false;
-      if (
-        activeTab === "ACCEPTED" &&
-        !["ACCEPTED", "CLOSED"].includes(inq.status)
-      )
-        return false;
+  const page={visible:initialInquiries,controls:<ServerPager label="inquiries" total={matches}/>};
 
-      // Search filter
-      if (search.trim()) {
-        const q = search.toLowerCase();
-        const matchNum = inq.inquiryNumber?.toLowerCase().includes(q);
-        const matchTitle = inq.title?.toLowerCase().includes(q);
-        const matchCategory = inq.productCategory?.toLowerCase().includes(q);
-        const matchFactory = inq.recipients?.some((r: any) =>
-          r.supplierOrg?.name?.toLowerCase().includes(q)
-        );
-        if (!matchNum && !matchTitle && !matchCategory && !matchFactory) return false;
-      }
-
-      return true;
-    });
-  }, [inquiries, activeTab, search]);
-
-  const metrics = useMemo(() => {
-    return {
-      total: inquiries.length,
-      drafts: inquiries.filter((i) => i.status === "DRAFT").length,
-      awaitingQuotes: inquiries.filter(
-        (i) => i.status !== "DRAFT" && (!i.respondedCount || i.respondedCount === 0) && !["ACCEPTED", "CLOSED"].includes(i.status)
-      ).length,
-      quotesReceived: inquiries.filter(
-        (i) => i.respondedCount > 0 && !["ACCEPTED", "CLOSED"].includes(i.status)
-      ).length,
-      accepted: inquiries.filter((i) => ["ACCEPTED", "CLOSED"].includes(i.status)).length,
-    };
-  }, [inquiries]);
 
   const getStatusBadge = (status: string, respondedCount: number = 0, totalCount: number = 0) => {
     if (status === "DRAFT") {
@@ -143,16 +80,9 @@ export default function BuyerInquiriesClient({
 
       {/* Header Bar */}
       <header className="w-full border-b border-zinc-200/80 bg-white/80 backdrop-blur-md sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 min-h-16 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <Link href="/" className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 p-[1px] shadow-sm">
-                <div className="w-full h-full bg-white rounded-[11px] flex items-center justify-center">
-                  <img src="/favicon.jpeg" alt="Threadline" className="w-4 h-4 rounded-md object-contain" />
-                </div>
-              </div>
-              <span className="text-lg font-extrabold tracking-tight text-zinc-950">Threadline</span>
-            </Link>
+            <Wordmark/>
             <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">
               Buyer Portal
             </span>
@@ -196,7 +126,7 @@ export default function BuyerInquiriesClient({
         {/* Title Header */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
           <div>
-            <h1 className="text-2xl font-extrabold text-zinc-950 tracking-tight">Apparel Sourcing Inquiries &amp; RFQs</h1>
+            <h1 className="text-2xl font-extrabold text-zinc-950 tracking-tight">My inquiries</h1>
             <p className="text-sm text-zinc-500 mt-1">
               Manage RFQs sent to multiple garment manufacturers, compare quotation matrices, and convert accepted quotes into production orders.
             </p>
@@ -238,7 +168,7 @@ export default function BuyerInquiriesClient({
           <div className="flex items-center gap-1 overflow-x-auto pb-1 md:pb-0">
             {[
               { id: "ALL", label: "All Inquiries" },
-              { id: "QUOTES_RECEIVED", label: `Quotes Ready (${metrics.quotesReceived})` },
+              { id: "QUOTES_RECEIVED", label: `Ready for review (${metrics.quotesReceived})` },
               { id: "AWAITING_QUOTES", label: "Awaiting Quotes" },
               { id: "DRAFTS", label: `Drafts (${metrics.drafts})` },
               { id: "ACCEPTED", label: `Accepted (${metrics.accepted})` },
@@ -263,7 +193,7 @@ export default function BuyerInquiriesClient({
             </div>
             <input
               type="text"
-              value={search}
+              aria-label="Search inquiries" value={searchInput}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by RFQ #, style, supplier..."
               className="w-full pl-9 pr-3.5 py-2 rounded-xl text-xs bg-zinc-50 border border-zinc-200 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 font-medium text-zinc-900"
@@ -272,7 +202,8 @@ export default function BuyerInquiriesClient({
         </div>
 
         {/* Inquiries List Cards */}
-        {filteredInquiries.length === 0 ? (
+        {page.controls}
+        {initialInquiries.length === 0 ? (
           <div className="bg-white rounded-3xl border border-zinc-200/80 p-12 text-center shadow-xs">
             <div className="w-12 h-12 rounded-2xl bg-zinc-100 flex items-center justify-center mx-auto text-zinc-400 mb-3">
               <Inbox className="w-6 h-6" />
@@ -292,7 +223,7 @@ export default function BuyerInquiriesClient({
           </div>
         ) : (
           <div className="space-y-4">
-            {filteredInquiries.map((inq) => {
+            {page.visible.map((inq) => {
               const badge = getStatusBadge(inq.status, inq.respondedCount, inq.totalRecipientsCount);
               const isDraft = inq.status === "DRAFT";
 
@@ -360,7 +291,7 @@ export default function BuyerInquiriesClient({
                         <Building2 className="w-3.5 h-3.5" /> Contacted Suppliers:
                       </span>
                       {inq.recipients && inq.recipients.length > 0 ? (
-                        inq.recipients.map((rec: any) => {
+                        inq.recipients.map((rec) => {
                           const isQuoted = rec.status === "SUBMITTED" || rec.status === "ACCEPTED";
                           const isDeclined = rec.status === "DECLINED";
                           return (

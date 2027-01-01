@@ -104,16 +104,16 @@ export default function OnboardingPage() {
         </button>
       </div>
 
-      <div className="w-full max-w-xl space-y-8 bg-white p-8 rounded-2xl border border-slate-200 shadow-xl">
+      <div className="w-full max-w-xl space-y-8 bg-white p-5 sm:p-8 rounded-2xl border border-slate-200 shadow-xl">
         <div className="text-center">
           <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">
-            Welcome to Threadline
+            Set up your workspace
           </h1>
           <p className="mt-2 text-sm text-slate-500">
             {step === "ROLE_SELECT"
               ? "How will you use Threadline?"
               : selectedRole === "OWNER"
-              ? "Let's set up your factory profile to get started."
+              ? "Add the details of your factory or buying office."
               : "Complete your buyer profile to view shared orders."}
           </p>
         </div>

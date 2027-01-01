@@ -4,7 +4,7 @@ import { getBuyerInquiries } from "@/app/actions/inquiry";
 import BuyerInquiriesClient from "./BuyerInquiriesClient";
 import { getOrCreateBuyerContext } from "@/lib/buyer-context";
 
-export default async function BuyerInquiriesPage() {
+export default async function BuyerInquiriesPage({searchParams}:{searchParams:Promise<import("@/lib/paging").ListParams>}) {
   const session = await auth();
   if (!session?.user?.id) redirect("/sign-in");
 
@@ -17,11 +17,13 @@ export default async function BuyerInquiriesPage() {
     redirect("/buyer/onboarding");
   }
 
-  const inquiriesRes = await getBuyerInquiries();
+  const inquiriesRes = await getBuyerInquiries(await searchParams);
   const inquiries = inquiriesRes.data || [];
 
+  if(!inquiriesRes.metrics)return <p role="alert">Could not load inquiries. Refresh to retry.</p>;
   return (
     <BuyerInquiriesClient
+      metrics={inquiriesRes.metrics} matches={inquiriesRes.matches}
       initialInquiries={inquiries}
       buyerProfile={{
         id: buyerProfile.id,

@@ -3,12 +3,15 @@
 import { redirect } from "next/navigation";
 import { configureLemonSqueezy } from "@/lib/lemonsqueezy";
 import { createCheckout } from "@lemonsqueezy/lemonsqueezy.js";
-import { getOrgContextWithRole } from "@/lib/auth-helpers";
+import { getOfficeMembership } from "@/lib/auth-helpers";
 
 export async function createCheckoutSession(plan: "monthly" | "yearly" = "monthly") {
+  const { user, organization, isOwner } = await getOfficeMembership();
+  if (!isOwner) throw new Error("Office owner required.");
+  if (plan !== "monthly" && plan !== "yearly") throw new Error("Invalid billing interval.");
+  if (organization.subscription?.lemonSqueezySubscriptionId &&
+      organization.subscription.status !== "CANCELED") throw new Error("Manage the existing subscription.");
   configureLemonSqueezy();
-
-  const { user, organization } = await getOrgContextWithRole();
   const userEmail = user.email;
 
   const variantId =
@@ -22,9 +25,10 @@ export async function createCheckoutSession(plan: "monthly" | "yearly" = "monthl
 
   const origin = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 
-  const checkoutData: any = {
+  const checkoutData = {
     checkoutData: {
       email: userEmail,
+      ...(organization.subscription?.lemonSqueezyCustomerId ? { customerId: organization.subscription.lemonSqueezyCustomerId } : {}),
       custom: { organization_id: organization.id },
     },
     productOptions: {
@@ -32,10 +36,6 @@ export async function createCheckoutSession(plan: "monthly" | "yearly" = "monthl
     },
   };
 
-  if (organization.subscription?.lemonSqueezyCustomerId) {
-    checkoutData.checkoutData.customerId =
-      organization.subscription.lemonSqueezyCustomerId;
-  }
 
   const { data, error } = await createCheckout(
     process.env.LEMONSQUEEZY_STORE_ID!,
@@ -51,9 +51,8 @@ export async function createCheckoutSession(plan: "monthly" | "yearly" = "monthl
 }
 
 export async function createCustomerPortalSession() {
-  configureLemonSqueezy();
-
-  const { organization } = await getOrgContextWithRole();
+  const { organization, isOwner } = await getOfficeMembership();
+  if (!isOwner) throw new Error("Office owner required.");
 
   if (!organization.subscription) {
     throw new Error("Organization subscription not found");

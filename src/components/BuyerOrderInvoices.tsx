@@ -1,16 +1,16 @@
 "use client";
 
 import React, { useState } from "react";
-import { Receipt, Printer, FileText } from "lucide-react";
+import { Receipt, Printer } from "lucide-react";
 import { InvoiceViewerModal } from "./InvoiceViewerModal";
 
 interface BuyerOrderInvoicesProps {
-  invoices: any[];
-  organization: any;
+  invoices: import("@/lib/document-types").InvoiceView[];
+  organization: import("@/lib/document-types").OfficeSummary;
 }
 
 export function BuyerOrderInvoices({ invoices, organization }: BuyerOrderInvoicesProps) {
-  const [activeInvoice, setActiveInvoice] = useState<any | null>(null);
+  const [activeInvoice, setActiveInvoice] = useState<import("@/lib/document-types").InvoiceView | null>(null);
 
   return (
     <div className="bg-white rounded-3xl border border-zinc-200/80 p-6 shadow-sm">

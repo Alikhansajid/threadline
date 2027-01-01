@@ -1,6 +1,8 @@
 "use client";
 
+import ThreadlineImage from "next/image";
 import React from "react";
+import Wordmark from "./Wordmark";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { MapPin, AlertCircle, LogOut, ShoppingBag } from "lucide-react";
@@ -17,6 +19,7 @@ interface DashboardShellProps {
   displayName: string;
   initials: string;
   userImage?: string | null;
+  organizationName: string;
   organizationLocation?: string | null;
   subAccess: AccessResult;
   initialNewInquiryCount?: number;
@@ -35,13 +38,9 @@ function UserAvatar({
   alt?: string;
   className?: string;
 }) {
-  const [hasError, setHasError] = React.useState(false);
+  const [failedSource, setFailedSource] = React.useState<string>();
 
-  React.useEffect(() => {
-    setHasError(false);
-  }, [src]);
-
-  if (!src || hasError) {
+  if (!src || src === failedSource) {
     return (
       <div
         className={`${className} rounded-full bg-[#8BC53D] text-[#011207] text-xs font-bold flex items-center justify-center shrink-0 select-none shadow-xs`}
@@ -52,10 +51,9 @@ function UserAvatar({
   }
 
   return (
-    <img
-      src={src}
+    <ThreadlineImage loading="lazy" unoptimized width={96} height={96} src={src}
       alt={alt}
-      onError={() => setHasError(true)}
+      onError={() => setFailedSource(src)}
       className={`${className} rounded-full object-cover border border-slate-200 shrink-0 shadow-xs`}
     />
   );
@@ -66,6 +64,7 @@ export function DashboardShell({
   displayName,
   initials,
   userImage,
+  organizationName,
   organizationLocation,
   subAccess,
   initialNewInquiryCount,
@@ -86,7 +85,7 @@ export function DashboardShell({
           {/* Brand */}
           <div className="flex items-center gap-3">
             <Link href="/dashboard" className="flex items-center gap-2.5">
-              <img src="/favicon.jpeg" alt="Threadline" className="w-7 h-7 rounded-md object-contain" />
+              <ThreadlineImage unoptimized width={96} height={96} src="/threadline.webp" alt="Threadline" className="w-7 h-7 rounded-md object-contain" />
               <span className="text-base font-extrabold tracking-tight text-[#011207]">Threadline</span>
             </Link>
             <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#E2F0CC] text-[#547F24] border border-[#D4E4C1]">
@@ -145,25 +144,15 @@ export function DashboardShell({
   // FACTORY MODE LAYOUT: Full factory dashboard with sidebar & tools
   // ───────────────────────────────────────────────────────────────────────────
   return (
-    <div className="flex h-screen bg-[#F8FBF4] text-[#011207] overflow-hidden flex-col md:flex-row font-sans">
+    <div className="tl-shell flex h-dvh bg-[#F8FBF4] text-[#011207] overflow-hidden flex-col md:flex-row font-sans">
       {/* Mobile Sidebar & Header */}
       <MobileSidebar role={role} initialNewInquiryCount={initialNewInquiryCount} />
 
       {/* Desktop Sidebar */}
-      <aside className="w-[240px] bg-[#011207] border-r border-[#0A3D1A] text-[#E2F0CC] hidden md:flex flex-col justify-between p-5 shrink-0 z-20 h-screen max-h-screen shadow-xl">
+      <aside className="w-[244px] bg-[#112720] border-r border-[#0A3D1A] text-[#E2F0CC] hidden md:flex flex-col justify-between p-5 shrink-0 z-20 h-full">
         <div className="flex-1 flex flex-col min-h-0 space-y-6">
-          <Link href="/dashboard" className="flex items-center gap-2.5 px-2 shrink-0">
-            <img src="/favicon.jpeg" alt="Threadline" className="w-6 h-6 rounded-md object-contain" />
-            <span className="text-base font-bold tracking-tight text-white">Threadline</span>
-          </Link>
+          <Wordmark href="/dashboard"/>
 
-          <div className="px-2 py-1 rounded-md bg-[#012F13]/50 border border-[#0A3D1A]/50 flex items-center justify-between text-xs font-mono text-[#8BB87A]">
-            <div className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-500/80 shrink-0" />
-              <span className="text-[#8BB87A] text-xs font-medium">System Telemetry</span>
-            </div>
-            <span className="text-[#5A7A4A] text-xs">12ms</span>
-          </div>
 
           <div className="flex-1 overflow-y-auto min-h-0 pr-1 custom-scrollbar">
             <SidebarNav role={role} initialNewInquiryCount={initialNewInquiryCount} />
@@ -176,23 +165,23 @@ export function DashboardShell({
             <UserAvatar src={userImage} initials={initials} alt={displayName} className="w-8 h-8" />
             <div className="text-xs min-w-0">
               <p className="font-semibold text-[#E2F0CC] truncate">{displayName}</p>
-              <p className="text-xs font-mono text-[#5A7A4A] truncate">{role}</p>
+              <p className="text-xs font-mono text-[#a7c595] truncate">{role.replaceAll("_"," ")}</p>
             </div>
           </div>
         </div>
       </aside>
 
       {/* Main Workspace */}
-      <main className="flex-1 flex flex-col overflow-y-auto bg-[#F8FBF4]">
+      <main className="min-w-0 flex-1 flex flex-col overflow-y-auto bg-[#F8FBF4]">
         {/* Top Header */}
-        <header className="h-14 px-4 md:px-8 flex items-center justify-between shrink-0 border-b border-[#D4E4C1] bg-white">
+        <header className="tl-toolbar min-h-14 py-2 px-4 md:px-8 flex flex-wrap gap-2 items-center justify-between shrink-0 border-b border-[#D4E4C1] bg-white">
           <div className="flex items-center space-x-3">
-            <WorkspaceSwitcher />
+            <WorkspaceSwitcher currentName={organizationName} />
           </div>
 
           <div className="flex items-center space-x-4">
             {organizationLocation && (
-              <div className="hidden sm:flex items-center space-x-2 text-xs font-mono text-[#3D5A2B] min-w-0 max-w-[140px] sm:max-w-none">
+              <div className="hidden xl:flex items-center space-x-2 text-xs text-[#3D5A2B] min-w-0 max-w-[160px]">
                 <MapPin className="h-3.5 w-3.5 text-[#8BC53D] shrink-0" />
                 <span className="truncate">{organizationLocation}</span>
               </div>
@@ -201,7 +190,7 @@ export function DashboardShell({
             {/* Portal Toggle: Only visible to OWNER */}
             {role === "OWNER" && <PortalToggle role={role} />}
 
-            <form action={signOutAction}>
+            <form className="hidden md:block" action={signOutAction}>
               <button
                 type="submit"
                 title="Log out and return to sign in"
@@ -247,7 +236,14 @@ export function DashboardShell({
           isTrialing: subAccess.isTrialing,
         }}>
           <SubscriptionGate canAccess={subAccess.canAccess} reason={subAccess.reason}>
-            <div className="p-4 md:p-8">
+            <div className="tl-content">
+              {pathname.split("/").length>3 && !pathname.startsWith("/dashboard/orders/") && (
+                <nav aria-label="Breadcrumb" className="mb-4 flex flex-wrap items-center gap-2 text-xs font-medium text-slate-600">
+                  <Link href="/dashboard" className="font-semibold text-emerald-800 hover:underline">My work</Link>
+                  <span aria-hidden>/</span>
+                  <Link href={"/dashboard/"+pathname.split("/")[2]} className="capitalize hover:underline">{pathname.split("/")[2].replaceAll("-"," ")}</Link>
+                </nav>
+              )}
               {children}
             </div>
           </SubscriptionGate>

@@ -8,14 +8,14 @@ import {
   MapPin,
   Package,
   CheckCircle2,
-  XCircle,
   Loader2,
   LogIn,
   ChevronRight,
   Clock,
   AlertTriangle,
 } from "lucide-react";
-import { OrgRole } from "@prisma/client";
+import type { OrgRole, OfficeTitle } from "@prisma/client";
+import { staffAccess, staffLabel } from "@/lib/team-access";
 
 interface Props {
   inviteId: string;
@@ -23,7 +23,9 @@ interface Props {
   organizationLocation: string;
   productType: string;
   inviterName: string;
-  role: OrgRole;
+  role: Exclude<OrgRole, "BUYER">;
+  title?: OfficeTitle | null;
+  team?: string;
   expiresAt: string;
 }
 
@@ -33,7 +35,7 @@ export function InviteAcceptScreen({
   organizationLocation,
   productType,
   inviterName,
-  role,
+  role, title, team,
   expiresAt,
 }: Props) {
   const { update } = useSession();
@@ -65,8 +67,8 @@ export function InviteAcceptScreen({
           });
         }
         window.location.href = "/dashboard";
-      } catch (e: any) {
-        setError(e?.message || "Something went wrong. Please try again.");
+      } catch (e) {
+        setError((e instanceof Error && e.message) || "Something went wrong. Please try again.");
       }
     });
   };
@@ -81,14 +83,14 @@ export function InviteAcceptScreen({
           return;
         }
         window.location.href = "/onboarding";
-      } catch (e: any) {
-        setError(e?.message || "Something went wrong. Please try again.");
+      } catch (e) {
+        setError((e instanceof Error && e.message) || "Something went wrong. Please try again.");
       }
     });
   };
 
   const isLoading = acceptPending || declinePending;
-  const roleLabel = role === "OWNER" ? "Owner" : "Production Manager";
+  const roleLabel = staffLabel(role, title, team);
 
   return (
     <div
@@ -157,23 +159,16 @@ export function InviteAcceptScreen({
             {/* Permissions */}
             <div className="space-y-2">
               <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                As a {roleLabel} you can
+                Your access
               </p>
               <ul className="space-y-2">
-                {[
-                  "Create and manage export orders",
-                  "Log production progress by stage and quantity",
-                  "Manage fabric inventory",
-                ].map((perm) => (
+                {[staffAccess(title ?? (team ? "TEAM_LEADER" : role)), ...(team && title ? [staffAccess("TEAM_LEADER")] : [])].map((perm) => (
                   <li key={perm} className="flex items-center gap-2.5 text-sm text-slate-700">
                     <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
                     {perm}
                   </li>
                 ))}
-                <li className="flex items-center gap-2.5 text-sm text-slate-400">
-                  <XCircle className="h-4 w-4 text-red-400 shrink-0" />
-                  Access billing or subscription settings
-                </li>
+
               </ul>
             </div>
 

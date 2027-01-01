@@ -3,7 +3,8 @@ import { PrismaAdapter } from "@auth/prisma-adapter";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 import { prisma } from "@/lib/prisma";
-import bcrypt from "bcryptjs";
+import { hashPassword, verifyPassword } from "@/lib/password";
+import { allowRequest } from "@/lib/runtime-store";
 import { z } from "zod";
 
 const credentialsSchema = z.object({
@@ -13,6 +14,7 @@ const credentialsSchema = z.object({
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   adapter: PrismaAdapter(prisma),
+  useSecureCookies: process.env.NODE_ENV === "production" || process.env.AUTH_URL?.startsWith("https://") || undefined,
 
   session: {
     strategy: "jwt",
@@ -40,7 +42,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       },
       async authorize(credentials) {
         const parsed = credentialsSchema.safeParse(credentials);
-        if (!parsed.success) return null;
+        if (!parsed.success || !await allowRequest("login", parsed.data.email.toLowerCase(), 10, 300)) return null;
 
         const user = await prisma.user.findUnique({
           where: { email: parsed.data.email.toLowerCase() },
@@ -49,8 +51,15 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (!user || !user.password) return null;
         if (user.deletedAt) return null;
 
-        const valid = await bcrypt.compare(parsed.data.password, user.password);
+        const valid = await verifyPassword(parsed.data.password, user.password);
         if (!valid) return null;
+        if (user.password.startsWith("$2") && Buffer.byteLength(parsed.data.password) <= 72) {
+          const updated = await prisma.user.updateMany({
+            where: { id: user.id, password: user.password, deletedAt: null },
+            data: { password: await hashPassword(parsed.data.password) },
+          });
+          if (!updated.count) return null;
+        }
 
         return {
           id: user.id,
@@ -69,16 +78,17 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (user) {
         token.userId = user.id;
         token.email = user.email!;
-        token.firstName = (user as any).firstName;
-        token.lastName = (user as any).lastName;
+        token.firstName = user.firstName;
+        token.lastName = user.lastName;
       }
 
       if (trigger === "update" && session?.user) {
         if (session.user.firstName !== undefined) token.firstName = session.user.firstName;
         if (session.user.lastName !== undefined) token.lastName = session.user.lastName;
-        if (session.user.organizationId !== undefined) token.organizationId = session.user.organizationId;
-        if (session.user.orgName !== undefined) token.orgName = session.user.orgName;
-        if (session.user.role !== undefined) token.role = session.user.role;
+        const requested = session.user.organizationId;
+        if (typeof requested === "string" && requested.length > 0 && requested.length <= 128) {
+          token.organizationId = requested;
+        }
       }
 
       if (token.userId) {
@@ -86,7 +96,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         const membership = await prisma.orgMembership.findFirst({
           where: {
-            userId: token.userId as string,
+            userId: token.userId, user: { deletedAt: null },
             deletedAt: null,
             ...(targetOrgId ? { organizationId: targetOrgId } : {}),
           },
@@ -102,7 +112,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           // Fallback to first available active membership if targetOrgId is invalid
           const fallback = await prisma.orgMembership.findFirst({
             where: {
-              userId: token.userId as string,
+              userId: token.userId, user: { deletedAt: null },
               deletedAt: null,
             },
             include: { organization: true },

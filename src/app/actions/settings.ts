@@ -1,11 +1,21 @@
 "use server";
 
+import { staffRoles, titleNames, type StaffRole } from "@/lib/team-access";
+import { operationsReady } from "@/lib/operations";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { getSubscriptionAccess } from "@/lib/subscription-gate";
 import { getOrgContextWithRole } from "@/lib/auth-helpers";
 import { teamInviteEmail } from "@/lib/email-templates";
+import { z } from "zod";
 import crypto from "crypto";
+
+const field = z.string().trim().max(160).refine(value => !Array.from(value).some(c => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127));
+const officeFields = z.object({ name: field.min(2), location: field.min(2), productType: field.min(2) }).strict();
+const bankFields = z.object({
+  invoicePrefix: field.max(32), bankBeneficiaryName: field, bankName: field,
+  bankAccountNo: field.max(64), bankSwift: field.max(32), bankIban: field.max(64),
+}).strict();
 
 export async function updateOrganization(data: { name: string; location: string; productType: string }) {
   const { organization, role } = await getOrgContextWithRole();
@@ -19,21 +29,19 @@ export async function updateOrganization(data: { name: string; location: string;
     return { error: "Only the organization owner can update settings" };
   }
 
+  const parsed = officeFields.safeParse(data);
+  if (!parsed.success) return { error: "Check the field lengths and remove line breaks." };
   try {
     await prisma.organization.update({
       where: { id: organization.id },
-      data: {
-        name: data.name,
-        location: data.location,
-        productType: data.productType,
-      },
+      data: parsed.data,
     });
 
     revalidatePath("/dashboard/settings");
     return { success: true };
-  } catch (error: any) {
+  } catch (error) {
     console.error("Update Org Error:", error);
-    return { error: error.message || "Failed to update organization" };
+    return { error: "Failed to update organization" };
   }
 }
 
@@ -51,29 +59,24 @@ export async function updateOrgBankDetails(data: {
     return { error: "Only the organization owner can update bank settings" };
   }
 
+  const parsed = bankFields.safeParse(data);
+  if (!parsed.success) return { error: "Check the field lengths and remove line breaks." };
   try {
     await prisma.organization.update({
       where: { id: organization.id },
-      data: {
-        invoicePrefix: data.invoicePrefix,
-        bankBeneficiaryName: data.bankBeneficiaryName,
-        bankName: data.bankName,
-        bankAccountNo: data.bankAccountNo,
-        bankSwift: data.bankSwift,
-        bankIban: data.bankIban,
-      },
+      data: parsed.data,
     });
 
     revalidatePath("/dashboard/settings");
     return { success: true };
-  } catch (error: any) {
+  } catch (error) {
     console.error("Update Bank Details Error:", error);
-    return { error: error.message || "Failed to update bank details" };
+    return { error: "Failed to update bank details" };
   }
 }
 
 export async function removeMember(membershipId: string) {
-  const { userId, organization, role } = await getOrgContextWithRole();
+  const { userId, organization, role, teamsEnabled } = await getOrgContextWithRole();
 
   const subAccess = await getSubscriptionAccess(organization.id);
   if (!subAccess.canAccess) {
@@ -96,28 +99,48 @@ export async function removeMember(membershipId: string) {
     return { error: "You cannot remove yourself" };
   }
 
+  if (targetMembership.role === "OWNER") return { error: "Owner access cannot be removed here." };
+  if (teamsEnabled && targetMembership.role === "MARKETING_DEPARTMENT") {
+    return { error: "Use Teams & work to transfer this employee's work and remove access." };
+  }
   try {
-    await prisma.orgMembership.update({
-      where: { id: membershipId },
-      data: { deletedAt: new Date() },
-    });
+    const clearFloor = targetMembership.role === "PRODUCTION_DEPARTMENT" && await operationsReady();
+    await prisma.$transaction(async tx => {
+      if (clearFloor) await tx.floorAssignment.deleteMany({ where: {
+        organizationId: organization.id, userId: targetMembership.userId,
+      } });
+      await tx.orgMembership.update({ where: { id: membershipId, organizationId: organization.id,
+        role: targetMembership.role }, data: { deletedAt: new Date() } });
+    }, { isolationLevel: "Serializable" });
 
     revalidatePath("/dashboard/settings");
     return { success: true };
-  } catch (error: any) {
+  } catch (error) {
     console.error("Remove Member Error:", error);
-    return { error: error.message || "Failed to remove member" };
+    return { error: "Failed to remove member" };
   }
 }
 
-export async function inviteMember(email: string, role: "OWNER" | "PRODUCTION_DEPARTMENT" = "PRODUCTION_DEPARTMENT") {
+export async function inviteMember(email: string, selection: StaffRole = "PRODUCTION_DEPARTMENT", teamId = "", officeId?: string) {
   const { userId, user, organization, role: currentRole } = await getOrgContextWithRole();
 
   if (currentRole !== "OWNER") {
     return { error: "Only the organization owner can invite members" };
   }
 
-  const normalizedEmail = email.toLowerCase().trim();
+  const parsed = z.string().trim().toLowerCase().email().max(254).safeParse(email);
+  if (!parsed.success) return { error: "Invalid email address." };
+  if (officeId !== undefined && officeId !== organization.id) return { error: "Refresh your office." };
+  if (typeof selection !== "string" || !Object.hasOwn(staffRoles, selection) || typeof teamId !== "string")
+    return { error: "Invalid role." };
+  const title = Object.hasOwn(titleNames, selection) ? selection as keyof typeof titleNames : null;
+  const role = selection === "OWNER" || selection === "PRODUCTION_DEPARTMENT" ? selection : "MARKETING_DEPARTMENT";
+  const leadTeamId = teamId.trim() || null;
+  if (selection === "TEAM_LEADER" && !leadTeamId) return { error: "Choose a team to lead." };
+  if (leadTeamId && (role !== "MARKETING_DEPARTMENT" || title === "MANAGING_DIRECTOR" || title === "MARKETING_HEAD" ||
+      !await prisma.officeTeam.findFirst({ where: { id: leadTeamId, organizationId: organization.id }, select: { id: true } })))
+    return { error: "Choose a team in this office." };
+  const normalizedEmail = parsed.data;
 
   if (normalizedEmail === user.email?.toLowerCase()) {
     return { error: "You cannot invite yourself." };
@@ -163,7 +186,7 @@ export async function inviteMember(email: string, role: "OWNER" | "PRODUCTION_DE
         organizationId: organization.id,
         invitedEmail: normalizedEmail,
         invitedByUserId: userId,
-        role: role === "OWNER" ? "OWNER" : "PRODUCTION_DEPARTMENT",
+        role, title, leadTeamId,
         status: "PENDING",
         tokenHash,
         expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
@@ -185,16 +208,17 @@ export async function inviteMember(email: string, role: "OWNER" | "PRODUCTION_DE
       try {
         const { Resend } = await import("resend");
         const resend = new Resend(process.env.RESEND_API_KEY);
-        await resend.emails.send({
+        const result = await resend.emails.send({
           from: process.env.RESEND_FROM_EMAIL || "Threadline <notifications@threadline.app>",
           to: normalizedEmail,
           subject,
           html,
         });
-        emailSent = true;
-      } catch (err: any) {
+        emailSent = !result.error;
+        if (!emailSent) emailError = "Email delivery failed.";
+      } catch (err) {
         console.error("Resend Email Error:", err);
-        emailError = err.message || "Failed to send custom email";
+        emailError = "Failed to send custom email";
       }
     }
 
@@ -211,22 +235,23 @@ export async function inviteMember(email: string, role: "OWNER" | "PRODUCTION_DE
     });
 
     revalidatePath("/dashboard/settings");
+    if (!emailSent) return { error: "Invitation saved but delivery failed. Resend it from Settings." };
     return { success: true };
-  } catch (error: any) {
+  } catch (error) {
     console.error("Invite Member Error:", error);
-    return { error: error.message || "Failed to invite member" };
+    return { error: "Failed to invite member" };
   }
 }
 
 export async function cancelInviteAction(inviteId: string) {
-  const { role } = await getOrgContextWithRole();
+  const { role, organization } = await getOrgContextWithRole();
 
   if (role !== "OWNER") {
     return { error: "Only owners can cancel invitations" };
   }
 
   const invite = await prisma.teamInvite.findUnique({
-    where: { id: inviteId },
+    where: { id: inviteId, organizationId: organization.id, status: "PENDING" },
   });
 
   if (!invite) {
@@ -234,7 +259,7 @@ export async function cancelInviteAction(inviteId: string) {
   }
 
   await prisma.teamInvite.update({
-    where: { id: inviteId },
+    where: { id: inviteId, organizationId: organization.id, status: "PENDING" },
     data: { status: "EXPIRED" },
   });
 
@@ -243,14 +268,14 @@ export async function cancelInviteAction(inviteId: string) {
 }
 
 export async function resendInvitation(inviteId: string) {
-  const { user, role } = await getOrgContextWithRole();
+  const { user, role, organization } = await getOrgContextWithRole();
 
   if (role !== "OWNER") {
     return { error: "Only owners can resend invitations" };
   }
 
   const invite = await prisma.teamInvite.findUnique({
-    where: { id: inviteId },
+    where: { id: inviteId, organizationId: organization.id, status: "PENDING" },
     include: { organization: true },
   });
 
@@ -265,7 +290,7 @@ export async function resendInvitation(inviteId: string) {
   const newExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
   await prisma.teamInvite.update({
-    where: { id: inviteId },
+    where: { id: inviteId, organizationId: organization.id, status: "PENDING" },
     data: {
       status: "PENDING",
       expiresAt: newExpiresAt,
@@ -285,15 +310,19 @@ export async function resendInvitation(inviteId: string) {
     try {
       const { Resend } = await import("resend");
       const resend = new Resend(process.env.RESEND_API_KEY);
-      await resend.emails.send({
+      const result = await resend.emails.send({
         from: process.env.RESEND_FROM_EMAIL || "Threadline <notifications@threadline.app>",
         to: invite.invitedEmail,
         subject,
         html,
       });
+      if (result.error) return { error: "Invitation delivery failed." };
     } catch (err) {
       console.error("Resend Email Error:", err);
+      return { error: "Invitation delivery failed." };
     }
+  } else {
+    return { error: "Email delivery is not configured." };
   }
 
   revalidatePath("/dashboard/settings");

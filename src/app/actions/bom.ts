@@ -1,6 +1,9 @@
 "use server";
 
-import { z } from "zod";
+import { orderScope } from "@/lib/order-scope";
+import { managesOffice } from "@/lib/team-access";
+import { getSubscriptionAccess } from "@/lib/subscription-gate";
+import type { RequisitionCategory } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getOrgContext } from "@/lib/auth-helpers";
@@ -23,16 +26,21 @@ export async function generateStyleBOM(payload: {
     fabricGsm?: number; // Required for meters-based fabric calc
   }[];
 }) {
-  const { organization, user, role } = await getOrgContext();
-  if (role !== "OWNER" && role !== "PRODUCTION_DEPARTMENT" && role !== "MARKETING_DEPARTMENT") {
+  const ctx = await getOrgContext();
+  const { organization, user, role } = ctx;
+  if (!(await getSubscriptionAccess(organization.id, ctx.subscription)).canAccess) return { error: "Subscription inactive." };
+  if (role !== "OWNER" && role !== "MARKETING_DEPARTMENT") {
     return { error: "Permission denied." };
   }
 
-  if (payload.totalOrderPcs <= 0) {
+  if (payload.orderId && (typeof payload.orderId !== "string" || !await prisma.order.findFirst({
+    where: { id: payload.orderId, ...orderScope(ctx) }, select: { id: true },
+  }))) return { error: "Order unavailable." };
+  if (!Number.isSafeInteger(payload.totalOrderPcs) || payload.totalOrderPcs <= 0) {
     return { error: "Total order pcs must be greater than 0" };
   }
 
-  if (!payload.items || payload.items.length === 0) {
+  if (!Array.isArray(payload.items) || !payload.items.length || payload.items.some(i => !Number.isFinite(i.consumptionPerPc) || i.consumptionPerPc <= 0)) {
     return { error: "At least one BOM line item is required" };
   }
 
@@ -88,7 +96,7 @@ export async function generateStyleBOM(payload: {
         category: item.category,
         itemName: item.itemName.trim(),
         specification: item.specification || null,
-        unitOfMeasure: item.unitOfMeasure,
+        unitOfMeasure: ["FABRIC","YARN"].includes(item.category) && ["grams","g","meters","m"].includes(uomLower) ? "kg" : item.unitOfMeasure,
         consumptionPerPc: item.consumptionPerPc,
         wastageAllowancePct: wastage,
         calculatedRequirementQty: Math.ceil(calculatedQty * 100) / 100,
@@ -125,20 +133,23 @@ export async function generateStyleBOM(payload: {
 
     revalidatePath("/dashboard/merchandising");
     return { success: true, bomId: bom.id };
-  } catch (err: any) {
-    return { error: err.message || "Failed to generate Style BOM" };
+  } catch {
+    return { error: "Failed to generate Style BOM" };
   }
 }
 
 export async function generateMaterialRequisitions(payload: { bomId: string }) {
-  const { organization, user, role } = await getOrgContext();
-  if (role !== "OWNER" && role !== "PRODUCTION_DEPARTMENT") {
+  const ctx = await getOrgContext();
+  const { organization, user, role } = ctx;
+  if (!(await getSubscriptionAccess(organization.id, ctx.subscription)).canAccess) return { error: "Subscription inactive." };
+  if (role !== "OWNER" && role !== "MARKETING_DEPARTMENT") {
     return { error: "Permission denied." };
   }
 
   try {
     const bom = await prisma.styleBOM.findUnique({
-      where: { id: payload.bomId },
+      where: { id: payload.bomId, organizationId: organization.id,
+        OR: [{ order: orderScope(ctx) }, ...(managesOffice(ctx) ? [{ orderId: null }] : [])] },
       include: { items: true },
     });
 
@@ -163,6 +174,12 @@ export async function generateMaterialRequisitions(payload: { bomId: string }) {
     let seqCounter = 0;
 
     await prisma.$transaction(async (tx) => {
+      const claim = await tx.styleBOM.updateMany({
+        where: { id: bom.id, organizationId: organization.id, requisitions: { none: {} },
+          OR: [{ order: orderScope(ctx) }, ...(managesOffice(ctx) ? [{ orderId: null }] : [])] },
+        data: { updatedAt: new Date() },
+      });
+      if (!claim.count) throw new Error("Already submitted or unavailable.");
       for (const [catKey, items] of Object.entries(categoriesMap)) {
         if (items.length === 0) continue;
 
@@ -176,7 +193,7 @@ export async function generateMaterialRequisitions(payload: { bomId: string }) {
             bomId: bom.id,
             orderId: bom.orderId,
             requisitionNumber: reqNum,
-            category: catKey as any,
+            category: catKey as RequisitionCategory,
             status: "SUBMITTED_TO_PURCHASE",
             requestedByUserId: user.id,
             items: {
@@ -192,8 +209,8 @@ export async function generateMaterialRequisitions(payload: { bomId: string }) {
 
         createdReqs.push(req.requisitionNumber);
       }
-    });
-
+    }, { isolationLevel: "Serializable" });
+    revalidatePath("/dashboard/operations");
     await recordAuditEvent({
       organizationId: organization.id,
       userId: user.id,
@@ -207,146 +224,33 @@ export async function generateMaterialRequisitions(payload: { bomId: string }) {
 
     revalidatePath("/dashboard/merchandising");
     return { success: true, requisitionNumbers: createdReqs };
-  } catch (err: any) {
-    return { error: err.message || "Failed to generate material requisitions" };
-  }
-}
-
-export async function updateRequisitionStatus(payload: {
-  requisitionId: string;
-  status: "DRAFT" | "SUBMITTED_TO_PURCHASE" | "PO_ISSUED" | "PARTIALLY_RECEIVED" | "FULFILLED";
-}) {
-  const { organization, user, role } = await getOrgContext();
-  if (role !== "OWNER" && role !== "PRODUCTION_DEPARTMENT") {
-    return { error: "Permission denied." };
-  }
-
-  try {
-    const req = await prisma.materialRequisition.update({
-      where: { id: payload.requisitionId },
-      data: { status: payload.status },
-    });
-
-    await recordAuditEvent({
-      organizationId: organization.id,
-      userId: user.id,
-      userEmail: user.email,
-      module: "BOM",
-      entityType: "MaterialRequisition",
-      entityId: req.id,
-      action: "REQUISITION_STATUS_UPDATED",
-      newState: { status: payload.status },
-    });
-
-    revalidatePath("/dashboard/merchandising");
-    return { success: true };
-  } catch (err: any) {
-    return { error: err.message || "Failed to update requisition status" };
+  } catch {
+    return { error: "Requisitions already generated or unavailable" };
   }
 }
 
 export async function getBOMsForOrganization() {
-  const { organization } = await getOrgContext();
+  const ctx = await getOrgContext();
+  const filter = { organizationId: ctx.organization.id, OR: [{ order: orderScope(ctx) }, ...(managesOffice(ctx) ? [{ orderId: null }] : [])] };
 
   try {
     const boms = await prisma.styleBOM.findMany({
-      where: { organizationId: organization.id },
+      where: filter,
       include: {
         items: true,
-        requisitions: { include: { items: true } },
+        requisitions: { where: filter, include: { items: true } },
       },
       orderBy: { createdAt: "desc" },
     });
 
     const requisitions = await prisma.materialRequisition.findMany({
-      where: { organizationId: organization.id },
+      where: filter,
       include: { items: true },
       orderBy: { createdAt: "desc" },
     });
 
     return { boms, requisitions };
-  } catch (err: any) {
-    return { error: err.message || "Failed to fetch BOMs" };
-  }
-}
-
-export async function updateRequisitionItemReceipt(payload: {
-  itemId: string;
-  receivedQty: number;
-}) {
-  const { organization, user, role } = await getOrgContext();
-  if (role !== "OWNER" && role !== "PRODUCTION_DEPARTMENT") {
-    return { error: "Permission denied." };
-  }
-
-  if (payload.receivedQty < 0) {
-    return { error: "Received quantity cannot be negative." };
-  }
-
-  try {
-    const item = await prisma.requisitionItem.findUnique({
-      where: { id: payload.itemId },
-      include: { requisition: { include: { items: true } } },
-    });
-
-    if (!item) {
-      return { error: "Requisition item not found." };
-    }
-
-    if (item.requisition.organizationId !== organization.id) {
-      return { error: "Unauthorized." };
-    }
-
-    const previousReceivedQty = item.receivedQty;
-
-    await prisma.$transaction(async (tx) => {
-      // 1. Update the item's receivedQty
-      await tx.requisitionItem.update({
-        where: { id: payload.itemId },
-        data: { receivedQty: payload.receivedQty },
-      });
-
-      // 2. Re-check all sibling items to determine parent requisition status
-      const allItems = item.requisition.items.map((i) =>
-        i.id === payload.itemId
-          ? { ...i, receivedQty: payload.receivedQty }
-          : i
-      );
-
-      const allFulfilled = allItems.every((i) => i.receivedQty >= i.requiredQty);
-      const anyReceived = allItems.some((i) => i.receivedQty > 0);
-
-      let newStatus: "DRAFT" | "SUBMITTED_TO_PURCHASE" | "PO_ISSUED" | "PARTIALLY_RECEIVED" | "FULFILLED";
-      if (allFulfilled) {
-        newStatus = "FULFILLED";
-      } else if (anyReceived) {
-        newStatus = "PARTIALLY_RECEIVED";
-      } else {
-        // Keep existing status if nothing received yet
-        newStatus = item.requisition.status as any;
-      }
-
-      await tx.materialRequisition.update({
-        where: { id: item.requisitionId },
-        data: { status: newStatus },
-      });
-    });
-
-    await recordAuditEvent({
-      organizationId: organization.id,
-      userId: user.id,
-      userEmail: user.email,
-      module: "BOM",
-      entityType: "RequisitionItem",
-      entityId: item.id,
-      action: "RECEIPT_UPDATED",
-      previousState: { receivedQty: previousReceivedQty },
-      newState: { receivedQty: payload.receivedQty },
-    });
-
-    revalidatePath("/dashboard/merchandising");
-    return { success: true };
-  } catch (err: any) {
-    return { error: err.message || "Failed to update requisition item receipt" };
+  } catch {
+    return { error: "Failed to fetch BOMs" };
   }
 }

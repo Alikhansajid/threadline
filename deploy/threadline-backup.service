@@ -1,0 +1,13 @@
+[Unit]
+Description=Threadline private PostgreSQL snapshot
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=threadline
+WorkingDirectory=/opt/threadline
+EnvironmentFile=/etc/threadline/backup.env
+ExecStart=/usr/bin/node scripts/backup.mjs
+PrivateTmp=true
+UMask=0077
+NoNewPrivileges=true

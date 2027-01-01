@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { Lock, CreditCard, ArrowRight, ShieldAlert, Sparkles } from "lucide-react";
+import { Lock, CreditCard, ArrowRight } from "lucide-react";
 import Link from "next/link";
 
 export function SubscriptionGate({
@@ -16,7 +16,7 @@ export function SubscriptionGate({
   const pathname = usePathname();
 
   // On the billing page, always render children so the user can upgrade or manage billing
-  if (pathname === "/dashboard/billing") {
+  if (pathname === "/dashboard/billing" || pathname === "/dashboard/billing/success") {
     return <>{children}</>;
   }
 
@@ -76,10 +76,6 @@ export function SubscriptionGate({
           </div>
         </div>
 
-        {/* Backdrop Content (Blurred & Disabled) */}
-        <div className="opacity-20 pointer-events-none select-none h-full filter blur-[2px]">
-          {children}
-        </div>
       </div>
     );
   }

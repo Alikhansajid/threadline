@@ -1,19 +1,19 @@
-import { auth } from "@/auth";
-import { redirect } from "next/navigation";
+
+
 import { getOrgContext } from "@/lib/auth-helpers";
 import { getFactoryInquiries } from "@/app/actions/inquiry";
 import { prisma } from "@/lib/prisma";
 import FactoryInquiriesClient from "./FactoryInquiriesClient";
 
-export default async function FactoryInquiriesPage() {
+export default async function FactoryInquiriesPage({searchParams}:{searchParams:Promise<import("@/lib/paging").ListParams>}) {
   const { organization, role } = await getOrgContext();
 
   const [inquiriesRes, teamMembers] = await Promise.all([
-    getFactoryInquiries(),
+    getFactoryInquiries(await searchParams),
     prisma.orgMembership.findMany({
       where: {
         organizationId: organization.id,
-        deletedAt: null,
+        deletedAt: null, user: { deletedAt: null }, role: { in: ["OWNER", "MARKETING_DEPARTMENT"] },
       },
       include: {
         user: {
@@ -32,8 +32,10 @@ export default async function FactoryInquiriesPage() {
 
   const initialInquiries = inquiriesRes.data || [];
 
+  if(!inquiriesRes.metrics)return <p role="alert">Could not load inquiries. Refresh to retry.</p>;
   return (
     <FactoryInquiriesClient
+      metrics={inquiriesRes.metrics} matches={inquiriesRes.matches}
       initialInquiries={initialInquiries}
       teamMembers={mappedTeam}
       userRole={role}

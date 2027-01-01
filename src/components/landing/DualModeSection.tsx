@@ -58,7 +58,7 @@ export function DualModeSection() {
             Your Factory Can Be a Buyer Too.
           </h2>
           <p className="text-zinc-500 text-sm sm:text-base max-w-2xl mx-auto leading-relaxed">
-            A textile business doesn't only sell — it also sources fabric, yarn, trims, services, and outsourced production.
+            A textile business doesn&apos;t only sell — it also sources fabric, yarn, trims, services, and outsourced production.
             Threadline lets the same organization switch between Factory Mode and Buyer Mode without creating another account.
           </p>
         </motion.div>

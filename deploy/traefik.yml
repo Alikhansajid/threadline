@@ -1,0 +1,36 @@
+# Dynamic Traefik v3 file-provider configuration behind a trusted HTTPS edge.
+http:
+  routers:
+    threadline:
+      rule: 'PathPrefix(`/`)'
+      entryPoints: [private]
+      service: threadline
+      middlewares: [burst, compression]
+  middlewares:
+    burst:
+      rateLimit:
+        average: 60
+        burst: 100
+        period: 1s
+    compression:
+      compress:
+        encodings: [br, gzip]
+        minResponseBodyBytes: 1024
+        includedContentTypes: [text/html, text/css, application/javascript, text/javascript, application/json, image/svg+xml]
+  services:
+    threadline:
+      loadBalancer:
+        serversTransport: origin
+        healthCheck:
+          path: /
+          interval: 15s
+          timeout: 4s
+        servers:
+          - url: http://web-a:3000
+          - url: http://web-b:3000
+  serversTransports:
+    origin:
+      forwardingTimeouts:
+        dialTimeout: 4s
+        responseHeaderTimeout: 35s
+        idleConnTimeout: 90s

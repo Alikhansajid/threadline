@@ -1,8 +1,9 @@
 "use server";
 
+import {containsText,textParam,pageNumber,windowFor,type ListParams} from "@/lib/paging";
 import { prisma } from "@/lib/prisma";
-import { getOrgContext, requireOwner } from "@/lib/auth-helpers";
-import { OrgRole } from "@prisma/client";
+import { requireOwner } from "@/lib/auth-helpers";
+import { OrgRole, Prisma, type OrderVisibilityRule } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 
 export type ActionResponse<T> = {
@@ -32,7 +33,7 @@ export async function createExternalFactory(data: {
   contactPhone?: string | null;
   location?: string | null;
   notes?: string | null;
-}): Promise<ActionResponse<any>> {
+}) {
   try {
     const ctx = await requireOwner();
 
@@ -54,8 +55,8 @@ export async function createExternalFactory(data: {
 
     revalidatePath("/dashboard/buyer-mode");
     return { success: true, data: factory };
-  } catch (err: any) {
-    return { error: err.message || "Failed to create external factory" };
+  } catch {
+    return { error: "Failed to create external factory" };
   }
 }
 
@@ -67,7 +68,7 @@ export async function updateExternalFactory(data: {
   contactPhone?: string | null;
   location?: string | null;
   notes?: string | null;
-}): Promise<ActionResponse<any>> {
+}) {
   try {
     const ctx = await requireOwner();
 
@@ -90,8 +91,8 @@ export async function updateExternalFactory(data: {
 
     revalidatePath("/dashboard/buyer-mode");
     return { success: true, data: updated };
-  } catch (err: any) {
-    return { error: err.message || "Failed to update external factory" };
+  } catch {
+    return { error: "Failed to update external factory" };
   }
 }
 
@@ -110,8 +111,8 @@ export async function deleteExternalFactory(id: string): Promise<ActionResponse<
 
     revalidatePath("/dashboard/buyer-mode");
     return { success: true, data: true };
-  } catch (err: any) {
-    return { error: err.message || "Failed to delete external factory" };
+  } catch {
+    return { error: "Failed to delete external factory" };
   }
 }
 
@@ -120,20 +121,11 @@ export async function getExternalFactories() {
     const ctx = await requireOwner();
     const factories = await prisma.externalFactory.findMany({
       where: { organizationId: ctx.organization.id },
-      include: {
-        placedOrders: {
-          select: {
-            id: true,
-            status: true,
-            totalQty: true,
-          },
-        },
-      },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" },{id:"desc"}],
     });
     return { success: true, data: factories };
-  } catch (err: any) {
-    return { error: err.message || "Failed to fetch external factories" };
+  } catch {
+    return { error: "Failed to fetch external factories" };
   }
 }
 
@@ -149,7 +141,7 @@ export async function createExternalOrder(data: {
   incoterm?: string | null;
   portalUrl?: string | null;
   notes?: string | null;
-}): Promise<ActionResponse<any>> {
+}) {
   try {
     const ctx = await requireOwner();
 
@@ -182,8 +174,8 @@ export async function createExternalOrder(data: {
 
     revalidatePath("/dashboard/buyer-mode");
     return { success: true, data: order };
-  } catch (err: any) {
-    return { error: err.message || "Failed to create external order" };
+  } catch {
+    return { error: "Failed to create external order" };
   }
 }
 
@@ -201,7 +193,7 @@ export async function updateExternalOrder(data: {
   portalUrl?: string | null;
   status?: string;
   notes?: string | null;
-}): Promise<ActionResponse<any>> {
+}) {
   try {
     const ctx = await requireOwner();
 
@@ -210,8 +202,11 @@ export async function updateExternalOrder(data: {
     });
     if (!existing) return { error: "External order not found" };
 
+    if (data.externalFactoryId && !await prisma.externalFactory.findFirst({
+      where: { id: data.externalFactoryId, organizationId: ctx.organization.id },
+    })) return { error: "Factory unavailable" };
     const updated = await prisma.externalOrder.update({
-      where: { id: data.id },
+      where: { id: data.id, organizationId: ctx.organization.id },
       data: {
         ...(data.externalFactoryId ? { externalFactoryId: data.externalFactoryId } : {}),
         ...(data.poNumber !== undefined ? { poNumber: data.poNumber?.trim() || null } : {}),
@@ -230,15 +225,15 @@ export async function updateExternalOrder(data: {
 
     revalidatePath("/dashboard/buyer-mode");
     return { success: true, data: updated };
-  } catch (err: any) {
-    return { error: err.message || "Failed to update external order" };
+  } catch {
+    return { error: "Failed to update external order" };
   }
 }
 
 export async function updateExternalOrderStatus(params: {
   externalOrderId: string;
   status: string;
-}): Promise<ActionResponse<any>> {
+}) {
   try {
     const ctx = await requireOwner();
 
@@ -254,8 +249,8 @@ export async function updateExternalOrderStatus(params: {
 
     revalidatePath("/dashboard/buyer-mode");
     return { success: true, data: updated };
-  } catch (err: any) {
-    return { error: err.message || "Failed to update status" };
+  } catch {
+    return { error: "Failed to update status" };
   }
 }
 
@@ -274,8 +269,8 @@ export async function deleteExternalOrder(id: string): Promise<ActionResponse<bo
 
     revalidatePath("/dashboard/buyer-mode");
     return { success: true, data: true };
-  } catch (err: any) {
-    return { error: err.message || "Failed to delete external order" };
+  } catch {
+    return { error: "Failed to delete external order" };
   }
 }
 
@@ -286,7 +281,7 @@ export async function logExternalTracking(params: {
   notes?: string | null;
   loggedAt?: Date | string | null;
   source?: string;
-}): Promise<ActionResponse<any>> {
+}) {
   try {
     const ctx = await requireOwner();
 
@@ -320,32 +315,37 @@ export async function logExternalTracking(params: {
 
     revalidatePath("/dashboard/buyer-mode");
     return { success: true, data: entry };
-  } catch (err: any) {
-    return { error: err.message || "Failed to log tracking update" };
+  } catch {
+    return { error: "Failed to log tracking update" };
   }
 }
 
-export async function getExternalOrders(factoryId?: string) {
+export async function getExternalOrders(params:ListParams={}) {
   try {
-    const ctx = await requireOwner();
-
-    const orders = await prisma.externalOrder.findMany({
-      where: {
-        organizationId: ctx.organization.id,
-        ...(factoryId ? { externalFactoryId: factoryId } : {}),
-      },
-      include: {
-        externalFactory: true,
-        trackingEntries: {
-          orderBy: { loggedAt: "desc" },
-        },
-      },
-      orderBy: { createdAt: "desc" },
-    });
-
-    return { success: true, data: orders };
-  } catch (err: any) {
-    return { error: err.message || "Failed to fetch external orders" };
+    const ctx=await requireOwner();
+    const organizationId=ctx.organization.id;
+    const factory=textParam(params.factory);
+    const q=textParam(params.q);
+    const match=containsText(q);
+    const base={organizationId,externalFactory:{organizationId}};
+    const where={...base,...(factory?{externalFactoryId:factory}:{}),...(q?{
+      OR:[{poNumber:match},{styleDescription:match},{externalFactory:{factoryName:match}}]
+    }:{})};
+    const active={...base,status:{not:"COMPLETED" as const}};
+    const [orders,matched,all,counts,awaiting,due]=await Promise.all([
+      prisma.externalOrder.findMany({where,...windowFor(pageNumber(params.page)),
+        include:{externalFactory:true,trackingEntries:{orderBy:[{loggedAt:"desc"},{id:"desc"}]}},
+        orderBy:[{createdAt:"desc"},{id:"desc"}]}),
+      prisma.externalOrder.count({where}),
+      prisma.externalOrder.aggregate({where:base,_count:true,_sum:{totalQty:true}}),
+      prisma.externalOrder.groupBy({by:["externalFactoryId"],where:active,_count:true}),
+      prisma.externalOrder.count({where:{...active,trackingEntries:{none:{loggedAt:{gte:new Date(Date.now()-7*86400000)}}}}}),
+      prisma.externalOrder.count({where:{...active,deadline:{lte:new Date(Date.now()+14*86400000)}}}),
+    ]);
+    return {success:true,data:orders,stats:{matched,total:all._count,units:all._sum.totalQty??0,awaiting,due,
+      active:counts.reduce((n,c)=>n+c._count,0),factories:Object.fromEntries(counts.map(c=>[c.externalFactoryId,c._count]))}};
+  } catch {
+    return { error: "Failed to fetch external orders" };
   }
 }
 
@@ -362,7 +362,7 @@ export async function createOrUpdateVisibilityRule(input: {
   showDeadline?: boolean;
   showCosting?: boolean;
   visibleStageIds?: string[] | null;
-}): Promise<ActionResponse<any>> {
+}) {
   try {
     const ctx = await requireOwner();
 
@@ -389,7 +389,7 @@ export async function createOrUpdateVisibilityRule(input: {
         showTotalValue: input.showTotalValue ?? false,
         showDeadline: input.showDeadline ?? true,
         showCosting: input.showCosting ?? false,
-        visibleStageIds: input.visibleStageIds !== undefined ? (input.visibleStageIds as any) : undefined,
+        visibleStageIds: input.visibleStageIds === null ? Prisma.DbNull : input.visibleStageIds,
       },
       update: {
         showBuyerName: input.showBuyerName ?? true,
@@ -397,24 +397,24 @@ export async function createOrUpdateVisibilityRule(input: {
         showTotalValue: input.showTotalValue ?? false,
         showDeadline: input.showDeadline ?? true,
         showCosting: input.showCosting ?? false,
-        visibleStageIds: input.visibleStageIds !== undefined ? (input.visibleStageIds as any) : undefined,
+        visibleStageIds: input.visibleStageIds === null ? Prisma.DbNull : input.visibleStageIds,
       },
     });
 
     revalidatePath(`/dashboard/orders/${input.orderId}`);
     revalidatePath(`/dashboard/orders`);
     return { success: true, data: rule };
-  } catch (err: any) {
-    return { error: err.message || "Failed to save visibility rule" };
+  } catch {
+    return { error: "Failed to save visibility rule" };
   }
 }
 
 export async function getVisibilityRule(params: {
   orderId: string;
   role: string;
-}): Promise<ActionResponse<any>> {
+}) {
   try {
-    const ctx = await requireOwner();
+    await requireOwner();
     const normalizedRole = normalizeRole(params.role);
 
     const rule = await prisma.orderVisibilityRule.findUnique({
@@ -427,12 +427,12 @@ export async function getVisibilityRule(params: {
     });
 
     return { success: true, data: rule };
-  } catch (err: any) {
-    return { error: err.message || "Failed to fetch visibility rule" };
+  } catch {
+    return { error: "Failed to fetch visibility rule" };
   }
 }
 
-export async function getVisibilityRulesForOrder(orderId: string): Promise<ActionResponse<any>> {
+export async function getVisibilityRulesForOrder(orderId: string) {
   try {
     const ctx = await requireOwner();
 
@@ -444,18 +444,18 @@ export async function getVisibilityRulesForOrder(orderId: string): Promise<Actio
     });
 
     return { success: true, data: rules };
-  } catch (err: any) {
-    return { error: err.message || "Failed to fetch visibility rules" };
+  } catch {
+    return { error: "Failed to fetch visibility rules" };
   }
 }
 
 /**
  * Filter an order object based on visibility rules for a given role.
  */
-export async function applyVisibilityFiltering(order: any, rule: any, role: OrgRole) {
+export async function applyVisibilityFiltering<T extends Prisma.OrderGetPayload<{include:{lineItems:true;stages:true}}>>(order: T, rule: OrderVisibilityRule | null, role: OrgRole) {
   if (role === "OWNER") return order;
 
-  const filtered = { ...order };
+  const filtered: Omit<T,"deadline"> & { deadline: Date | null; showTotalValue?: boolean; showCosting?: boolean } = { ...order };
 
   if (rule) {
     if (!rule.showBuyerName) {
@@ -463,7 +463,7 @@ export async function applyVisibilityFiltering(order: any, rule: any, role: OrgR
       filtered.buyerRepresentative = null;
     }
     if (!rule.showUnitPrice && filtered.lineItems) {
-      filtered.lineItems = filtered.lineItems.map((li: any) => ({
+      filtered.lineItems = filtered.lineItems.map((li) => ({
         ...li,
         unitPrice: null,
       }));
@@ -479,13 +479,13 @@ export async function applyVisibilityFiltering(order: any, rule: any, role: OrgR
     }
     if (rule.visibleStageIds && Array.isArray(rule.visibleStageIds) && filtered.stages) {
       const allowedSet = new Set(rule.visibleStageIds);
-      filtered.stages = filtered.stages.filter((s: any) => allowedSet.has(s.id));
+      filtered.stages = filtered.stages.filter((s) => allowedSet.has(s.id));
     }
   } else {
     // Safe defaults when no rule exists: hide pricing from Production Manager
     if (role === "PRODUCTION_DEPARTMENT") {
       if (filtered.lineItems) {
-        filtered.lineItems = filtered.lineItems.map((li: any) => ({
+        filtered.lineItems = filtered.lineItems.map((li) => ({
           ...li,
           unitPrice: null,
         }));
@@ -501,7 +501,7 @@ export async function applyVisibilityFiltering(order: any, rule: any, role: OrgR
 export async function previewOrderAsRole(params: {
   orderId: string;
   role: string;
-}): Promise<ActionResponse<any>> {
+}) {
   try {
     const ctx = await requireOwner();
     const targetRole = normalizeRole(params.role);
@@ -534,7 +534,7 @@ export async function previewOrderAsRole(params: {
 
     const filteredOrder = await applyVisibilityFiltering(order, rule, targetRole);
     return { success: true, data: { order: filteredOrder, rule } };
-  } catch (err: any) {
-    return { error: err.message || "Failed to preview order" };
+  } catch {
+    return { error: "Failed to preview order" };
   }
 }

@@ -1,12 +1,11 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
   CheckCircle2,
   Receipt,
-  Download,
   ArrowRight,
   ShieldCheck,
   Package,
@@ -23,7 +22,6 @@ interface SuccessClientProps {
   organizationName: string;
   userEmail: string;
   userName: string;
-  plan: "monthly" | "yearly";
   subscriptionStatus: string;
   currentPeriodEnd?: string | null;
 }
@@ -32,37 +30,15 @@ export function SuccessClient({
   organizationName,
   userEmail,
   userName,
-  plan,
   subscriptionStatus,
   currentPeriodEnd,
 }: SuccessClientProps) {
   const [portalLoading, setPortalLoading] = useState(false);
-  const [particles, setParticles] = useState<Array<{ id: number; x: number; y: number; size: number; color: string; duration: number }>>([]);
-
-  const isYearly = plan === "yearly";
-  const amountPaid = isYearly ? "$2,149.00 USD" : "$199.00 USD";
-  const billingCycle = isYearly ? "Annual Plan (10% discount applied)" : "Monthly Plan";
-  const formattedDate = new Date().toLocaleDateString("en-US", {
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-
-  // Generate lightweight celebration particles on mount
-  useEffect(() => {
-    const colors = ["#10B981", "#34D399", "#6EE7B7", "#047857", "#F59E0B", "#3B82F6"];
-    const newParticles = Array.from({ length: 30 }, (_, i) => ({
-      id: i,
-      x: (Math.random() - 0.5) * 400,
-      y: (Math.random() - 0.5) * 350 - 50,
-      size: Math.random() * 8 + 4,
-      color: colors[Math.floor(Math.random() * colors.length)],
-      duration: Math.random() * 1.5 + 1.2,
-    }));
-    setParticles(newParticles);
-  }, []);
+  const particles = Array.from({ length: 30 }, (_, id) => ({
+    id, x: (id * 137) % 400 - 200, y: (id * 93) % 350 - 225,
+    size: 4 + id % 8, duration: 1.2 + (id % 15) / 10,
+    color: ["#10B981", "#34D399", "#6EE7B7", "#047857"][id % 4],
+  }));
 
   const handlePortal = async () => {
     setPortalLoading(true);
@@ -139,11 +115,11 @@ export function SuccessClient({
         >
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-mono font-bold uppercase tracking-wider mb-2">
             <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-            <span>PAYMENT CONFIRMED &amp; VERIFIED</span>
+            <span>SUBSCRIPTION ACTIVE</span>
           </div>
 
           <h1 className="text-2xl sm:text-4xl font-extrabold text-zinc-950 tracking-tight">
-            Thank You for Your Order!
+            Your office subscription is active
           </h1>
           <p className="text-sm sm:text-base text-zinc-600 font-medium">
             Your subscription to <strong className="text-zinc-900">Threadline Pro</strong> is now active. Your factory workspace <span className="text-emerald-700 font-bold font-mono">[{organizationName}]</span> has been upgraded with unlimited production pipeline capacity.
@@ -188,14 +164,14 @@ export function SuccessClient({
               <div className="p-2 rounded-lg bg-zinc-100 text-zinc-700">
                 <Receipt className="w-4 h-4" />
               </div>
-              <h3 className="font-bold text-zinc-900 text-base">Payment Receipt &amp; Summary</h3>
+              <h3 className="font-bold text-zinc-900 text-base">Subscription summary</h3>
             </div>
 
             <button
               type="button"
               onClick={handlePrint}
               className="inline-flex items-center gap-1 text-xs text-zinc-500 hover:text-zinc-800 font-mono font-bold cursor-pointer print:hidden"
-              title="Print Receipt"
+              title="Print summary"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print</span>
@@ -209,28 +185,12 @@ export function SuccessClient({
             </div>
 
             <div className="py-3 flex justify-between items-center">
-              <span className="text-zinc-500">Billing Schedule</span>
-              <span className="text-zinc-800 font-semibold">{billingCycle}</span>
+              <span className="text-zinc-500">Subscription status</span>
+              <strong className="text-emerald-700">{subscriptionStatus}</strong>
             </div>
-
-            <div className="py-3 flex justify-between items-center">
-              <span className="text-zinc-500">Amount Charged</span>
-              <strong className="text-emerald-700 text-base font-bold">{amountPaid}</strong>
-            </div>
-
-            <div className="py-3 flex justify-between items-center">
-              <span className="text-zinc-500">Payment Status</span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[11px]">
-                <CheckCircle2 className="w-3 h-3" />
-                <span>PAID &amp; SETTLED</span>
-              </span>
-            </div>
-
-            <div className="py-3 flex justify-between items-center">
-              <span className="text-zinc-500">Date &amp; Time</span>
-              <span className="text-zinc-800">{formattedDate}</span>
-            </div>
-
+            {currentPeriodEnd && <div className="py-3 flex justify-between items-center">
+              <span>Current period ends (UTC)</span><strong>{currentPeriodEnd.slice(0,10)}</strong>
+            </div>}
             <div className="py-3 flex justify-between items-center">
               <span className="text-zinc-500">Organization</span>
               <strong className="text-zinc-900">{organizationName}</strong>
@@ -245,7 +205,7 @@ export function SuccessClient({
 
             <div className="py-3 flex justify-between items-center">
               <span className="text-zinc-500">Merchant of Record</span>
-              <span className="text-zinc-700">LemonSqueezy Inc. (PCI-DSS Level 1)</span>
+              <span className="text-zinc-700">Lemon Squeezy</span>
             </div>
           </div>
 
@@ -254,7 +214,7 @@ export function SuccessClient({
             <div className="flex items-start gap-2.5">
               <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
               <p className="text-xs text-zinc-600 leading-relaxed font-sans">
-                An official VAT/Tax Invoice and electronic payment receipt has been automatically issued and dispatched to <strong className="text-zinc-800">{userEmail}</strong>.
+                Open the billing portal to verify the amount charged and download your official invoice.
               </p>
             </div>
 

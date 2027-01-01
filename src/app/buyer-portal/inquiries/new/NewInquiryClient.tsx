@@ -3,33 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import {
-  ArrowLeft,
-  Building2,
-  Plus,
-  Trash2,
-  Upload,
-  FileText,
-  Save,
-  Send,
-  Loader2,
-  CheckCircle2,
-  AlertCircle,
-  Package,
-  Layers,
-  Sparkles,
-  Info,
-  Mail,
-  Search,
-  Check,
-  X,
-  Clock,
-  ShieldCheck,
-  Tag,
-  DollarSign,
-  Ruler,
-  Palette,
-} from "lucide-react";
+import { ArrowLeft, Plus, Trash2, Upload, FileText, Save, Send, Loader2, AlertCircle, Mail, Check, X, ShieldCheck, Ruler } from "lucide-react";
 import { toast } from "react-hot-toast";
 import {
   createOrUpdateDraftInquiry,
@@ -38,9 +12,11 @@ import {
 } from "@/app/actions/inquiry";
 import { PortalToggle } from "@/components/PortalToggle";
 
+import { fields, sizes } from "@/lib/workflow-data";
+
 interface Props {
   availableFactories: Array<{ id: string; name: string; location: string; productType: string }>;
-  draftInquiry?: any;
+  draftInquiry?: import("@prisma/client").Prisma.InquiryGetPayload<{include:{styles:true;attachments:true;recipients:true}}> | null;
   buyerProfile: {
     id: string;
     userId?: string;
@@ -82,7 +58,7 @@ export default function NewInquiryClient({
   buyerProfile,
   hasFactoryOrg,
   userRole,
-  orgName,
+
 }: Props) {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -97,7 +73,7 @@ export default function NewInquiryClient({
   >(initialAvailableFactories);
 
   // Selected recipient IDs (can select multiple factories)
-  const initialSelectedRecipients = draftInquiry?.recipients?.map((r: any) => r.supplierOrgId) ||
+  const initialSelectedRecipients = draftInquiry?.recipients?.map((r) => r.supplierOrgId) ||
     (draftInquiry?.organizationId ? [draftInquiry.organizationId] : initialAvailableFactories.slice(0, 1).map((f) => f.id));
 
   const [selectedRecipientIds, setSelectedRecipientIds] = useState<string[]>(initialSelectedRecipients);
@@ -111,13 +87,13 @@ export default function NewInquiryClient({
   // -----------------------------------------------------------------
   const [title, setTitle] = useState<string>(draftInquiry?.title || "");
   const [referenceNumber, setReferenceNumber] = useState<string>(draftInquiry?.referenceNumber || "");
-  const [inquiryType, setInquiryType] = useState<string>(draftInquiry?.inquiryType || "NEW_INQUIRY");
+  const [inquiryType] = useState<string>(draftInquiry?.inquiryType || "NEW_INQUIRY");
   const [productCategory, setProductCategory] = useState<string>(
     draftInquiry?.productCategory || "Knitwear"
   );
   const [currency, setCurrency] = useState<string>(draftInquiry?.currency || "USD");
   const [priority, setPriority] = useState<"NORMAL" | "HIGH" | "URGENT">(
-    draftInquiry?.priority || "NORMAL"
+    draftInquiry?.priority === "HIGH" || draftInquiry?.priority === "URGENT" ? draftInquiry.priority : "NORMAL"
   );
   const [targetDeliveryDate, setTargetDeliveryDate] = useState<string>(
     draftInquiry?.targetDeliveryDate
@@ -139,7 +115,7 @@ export default function NewInquiryClient({
   // 3. MULTIPLE STYLES & SIZES PER INQUIRY
   // -----------------------------------------------------------------
   const initialStyles: StyleLineItem[] = draftInquiry?.styles?.length
-    ? draftInquiry.styles.map((s: any) => ({
+    ? draftInquiry.styles.map((s) => ({
         id: s.id,
         buyerStyleCode: s.buyerStyleCode || "",
         productName: s.productName || "",
@@ -157,7 +133,7 @@ export default function NewInquiryClient({
         packagingRequirements: s.packagingRequirements || "",
         labelRequirements: s.labelRequirements || "",
         specialInstructions: s.specialInstructions || "",
-        sizeBreakdown: (s.sizeBreakdown as Record<string, number>) || { S: 0, M: 0, L: 0, XL: 0, XXL: 0 },
+        sizeBreakdown: s.sizeBreakdown ? sizes(s.sizeBreakdown) : { S: 0, M: 0, L: 0, XL: 0, XXL: 0 },
       }))
     : [
         {
@@ -186,36 +162,36 @@ export default function NewInquiryClient({
   // -----------------------------------------------------------------
   // 4. TECHNICAL & COMMERCIAL SPECIFICATIONS
   // -----------------------------------------------------------------
-  const [knittingSpecs, setKnittingSpecs] = useState<string>(
-    draftInquiry?.technicalSpecs?.knittingSpecs || ""
+  const [knittingSpecs] = useState<string>(
+    String(fields(draftInquiry?.technicalSpecs).knittingSpecs ?? "") || ""
   );
-  const [dyeingSpecs, setDyeingSpecs] = useState<string>(
-    draftInquiry?.technicalSpecs?.dyeingSpecs || ""
+  const [dyeingSpecs] = useState<string>(
+    String(fields(draftInquiry?.technicalSpecs).dyeingSpecs ?? "") || ""
   );
-  const [printEmbroiderySpecs, setPrintEmbroiderySpecs] = useState<string>(
-    draftInquiry?.technicalSpecs?.printEmbroiderySpecs || ""
+  const [printEmbroiderySpecs] = useState<string>(
+    String(fields(draftInquiry?.technicalSpecs).printEmbroiderySpecs ?? "") || ""
   );
-  const [washFinishSpecs, setWashFinishSpecs] = useState<string>(
-    draftInquiry?.technicalSpecs?.washFinishSpecs || ""
+  const [washFinishSpecs] = useState<string>(
+    String(fields(draftInquiry?.technicalSpecs).washFinishSpecs ?? "") || ""
   );
-  const [certifications, setCertifications] = useState<string>(
-    draftInquiry?.technicalSpecs?.certifications || "OEKO-TEX Standard 100, GOTS Certified Organic"
+  const [certifications] = useState<string>(
+    String(fields(draftInquiry?.technicalSpecs).certifications ?? "") || "OEKO-TEX Standard 100, GOTS Certified Organic"
   );
 
-  const [incoterm, setIncoterm] = useState<"FOB" | "CIF" | "DDP">(
+  const [incoterm, setIncoterm] = useState<import("@prisma/client").Incoterm>(
     draftInquiry?.incoterm || "FOB"
   );
   const [paymentTerms, setPaymentTerms] = useState<string>(
     draftInquiry?.paymentTerms || "Letter of Credit (L/C) at sight / 30 Days TT"
   );
-  const [sampleRequirement, setSampleRequirement] = useState<string>(
-    draftInquiry?.commercialRequirements?.sampleRequirement || "Proto Sample + Fit Sample + PP Approval"
+  const [sampleRequirement] = useState<string>(
+    String(fields(draftInquiry?.commercialRequirements).sampleRequirement ?? "") || "Proto Sample + Fit Sample + PP Approval"
   );
 
   // -----------------------------------------------------------------
   // 5. ATTACHMENTS & TECH PACKS
   // -----------------------------------------------------------------
-  const [attachments, setAttachments] = useState<any[]>(draftInquiry?.attachments || []);
+  const [attachments, setAttachments] = useState<{fileName:string;fileSize:number;fileType:string;r2Key:string;visibility:string}[]>(draftInquiry?.attachments || []);
   const [isUploading, setIsUploading] = useState(false);
 
   // Supplier Toggle Handlers
@@ -260,8 +236,8 @@ export default function NewInquiryClient({
 
       setOwnerEmailInput("");
       toast.success(`Factory "${foundOrg.name}" added to recipients!`);
-    } catch (err: any) {
-      setFactoryLookupError(err.message || "Failed to search for factory.");
+    } catch (err) {
+      setFactoryLookupError((err instanceof Error && err.message) || "Failed to search for factory.");
     } finally {
       setIsSearchingFactory(false);
     }
@@ -304,9 +280,9 @@ export default function NewInquiryClient({
     setStyles(styles.filter((_, i) => i !== index));
   };
 
-  const handleStyleChange = (index: number, field: keyof StyleLineItem, val: any) => {
+  const handleStyleChange = (index: number, field: keyof StyleLineItem, val: StyleLineItem[keyof StyleLineItem]) => {
     const updated = [...styles];
-    (updated[index] as any)[field] = val;
+    updated[index] = { ...updated[index], [field]: val };
     setStyles(updated);
   };
 
@@ -335,6 +311,8 @@ export default function NewInquiryClient({
         formData.append("folder", "inquiries");
 
         const res = await fetch("/api/upload", {
+          signal: AbortSignal.timeout(60000),
+          headers: { "Idempotency-Key": crypto.randomUUID() },
           method: "POST",
           body: formData,
         });
@@ -357,9 +335,9 @@ export default function NewInquiryClient({
         ]);
       }
       toast.success("Document attached successfully");
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
-      toast.error(err.message || "Failed to attach document");
+      toast.error((err instanceof Error && err.message) || "Failed to attach document");
     } finally {
       setIsUploading(false);
       e.target.value = "";
@@ -418,8 +396,8 @@ export default function NewInquiryClient({
       if (res.error) throw new Error(res.error);
       toast.success("Draft saved successfully!");
       router.push("/buyer-portal/inquiries");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to save draft");
+    } catch (err) {
+      toast.error((err instanceof Error && err.message) || "Failed to save draft");
     } finally {
       setIsSavingDraft(false);
     }
@@ -455,20 +433,18 @@ export default function NewInquiryClient({
       toast.success(`Inquiry #${submitRes.data.inquiryNumber} successfully dispatched to ${submitRes.data.recipientCount} supplier(s)!`);
       setShowReviewModal(false);
       router.push("/buyer-portal/inquiries");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to submit inquiry");
+    } catch (err) {
+      toast.error((err instanceof Error && err.message) || "Failed to submit inquiry");
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const selectedFactoriesList = factories.filter((f) => selectedRecipientIds.includes(f.id));
-
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-zinc-900 font-sans pb-32">
       {/* Top Header */}
-      <header className="border-b border-zinc-200/80 bg-white/80 backdrop-blur-md sticky top-0 z-40">
-        <div className="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between">
+      <header className="border-b border-zinc-200/80 bg-white/80 backdrop-blur-md md:sticky top-0 z-40">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 min-h-16 flex flex-wrap gap-y-3 items-center justify-between">
           <div className="flex items-center gap-3">
             <Link
               href="/buyer-portal/inquiries"
@@ -680,7 +656,7 @@ export default function NewInquiryClient({
               <label className="block text-xs font-bold text-zinc-700">Priority Level</label>
               <select
                 value={priority}
-                onChange={(e) => setPriority(e.target.value as any)}
+                onChange={(e) => setPriority(e.target.value as typeof priority)}
                 className="w-full px-3.5 py-2.5 rounded-xl text-xs bg-zinc-50 border border-zinc-200 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 font-medium text-zinc-900"
               >
                 <option value="NORMAL">Normal Priority</option>
@@ -729,7 +705,7 @@ export default function NewInquiryClient({
               <label className="block text-xs font-bold text-zinc-700">Incoterms</label>
               <select
                 value={incoterm}
-                onChange={(e) => setIncoterm(e.target.value as any)}
+                onChange={(e) => setIncoterm(e.target.value as typeof incoterm)}
                 className="w-full px-3.5 py-2.5 rounded-xl text-xs bg-zinc-50 border border-zinc-200 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 font-medium text-zinc-900"
               >
                 <option value="FOB">FOB — Free on Board (Standard)</option>

@@ -1,8 +1,12 @@
 "use server";
 
-import { z } from "zod";
+import { comments, fields, points, tasks } from "@/lib/workflow-data";
+
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { pendingGate } from "@/lib/operations";
+import { orderScope, sampleScope, inquiryScope } from "@/lib/order-scope";
+import { managesOffice, supervises } from "@/lib/team-access";
 import { getOrgContext } from "@/lib/auth-helpers";
 import { recordAuditEvent } from "@/app/actions/audit";
 
@@ -46,9 +50,10 @@ export async function createSampleRequest(payload: {
   notes?: string | null;
   sampleCostUSD?: number | null;
   isProductionGate?: boolean;
-  measurementSpecs?: any[];
+  measurementSpecs?: import("@prisma/client").Prisma.InputJsonObject[];
 }) {
-  const { organization, user, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, user, role } = context;
   if (role !== "OWNER" && role !== "MARKETING_DEPARTMENT" && role !== "PRODUCTION_DEPARTMENT") {
     return { error: "Permission denied." };
   }
@@ -58,6 +63,16 @@ export async function createSampleRequest(payload: {
   }
 
   try {
+    const linked = payload.orderId ? await prisma.order.findFirst({ where: { id: payload.orderId, ...orderScope(context) } }) : null;
+    if (payload.orderId && !linked) return { error: "Order unavailable." };
+    if (payload.inquiryId && !await prisma.inquiry.findFirst({ where: { id: payload.inquiryId, ...inquiryScope(context) } }))
+      return { error: "Inquiry unavailable." };
+    const assignedUserId = payload.assignedUserId || linked?.merchandiserUserId || user.id;
+    if (assignedUserId !== user.id && ((!linked && !managesOffice(context)) ||
+        (linked && assignedUserId !== linked.merchandiserUserId) ||
+        !await prisma.orgMembership.findFirst({ where: { organizationId: organization.id, userId: assignedUserId,
+          deletedAt: null, user: { deletedAt: null }, role: { in: ["OWNER","MARKETING_DEPARTMENT"] } } })))
+      return { error: "Choose the responsible employee." };
     const isPP = payload.sampleType === "PP_SAMPLE" || payload.isProductionGate === true;
     const count = await prisma.sampleRequest.count({ where: { organizationId: organization.id } });
     const sampleNumber = `SMP-${new Date().getFullYear()}-${String(count + 1).padStart(4, "0")}`;
@@ -71,7 +86,7 @@ export async function createSampleRequest(payload: {
           sampleNumber,
           styleCode: payload.styleCode.trim(),
           styleName: payload.styleName.trim(),
-          sampleType: payload.sampleType as any,
+          sampleType: payload.sampleType,
           customType: payload.customType || null,
           currentRevision: 1,
           status: "REQUESTED",
@@ -80,7 +95,7 @@ export async function createSampleRequest(payload: {
           targetDate: payload.targetDate ? new Date(payload.targetDate) : null,
           dispatchDeadline: payload.dispatchDeadline ? new Date(payload.dispatchDeadline) : null,
           approvalDeadline: payload.approvalDeadline ? new Date(payload.approvalDeadline) : null,
-          assignedUserId: payload.assignedUserId || user.id,
+          assignedUserId,
           responsibleDepartment: payload.responsibleDepartment || "Sampling",
           buyerName: payload.buyerName || null,
           buyerEmail: payload.buyerEmail || null,
@@ -128,8 +143,8 @@ export async function createSampleRequest(payload: {
 
     revalidatePath("/dashboard/merchandising");
     return { success: true, sampleId: sample.id };
-  } catch (err: any) {
-    return { error: err.message || "Failed to create sample request." };
+  } catch {
+    return { error: "Failed to create sample request." };
   }
 }
 
@@ -138,14 +153,15 @@ export async function createSampleRequest(payload: {
 // ============================================================================
 
 export async function startSampleDevelopment(sampleId: string, notes?: string) {
-  const { organization, user, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, user, role } = context;
   if (role !== "OWNER" && role !== "PRODUCTION_DEPARTMENT" && role !== "MARKETING_DEPARTMENT") {
     return { error: "Permission denied." };
   }
 
   try {
     const sample = await prisma.sampleRequest.findUnique({
-      where: { id: sampleId },
+      where: { id: sampleId, ...sampleScope(context) },
       include: { revisions: { orderBy: { revisionNumber: "desc" } } },
     });
 
@@ -166,7 +182,7 @@ export async function startSampleDevelopment(sampleId: string, notes?: string) {
       });
 
       await tx.sampleRequest.update({
-        where: { id: sample.id },
+        where: { id: sample.id, ...sampleScope(context) },
         data: { status: "IN_DEVELOPMENT" },
       });
     });
@@ -184,8 +200,8 @@ export async function startSampleDevelopment(sampleId: string, notes?: string) {
 
     revalidatePath("/dashboard/merchandising");
     return { success: true };
-  } catch (err: any) {
-    return { error: err.message || "Failed to start sample development." };
+  } catch {
+    return { error: "Failed to start sample development." };
   }
 }
 
@@ -205,14 +221,15 @@ export async function performInternalReview(
     decision: "PASS" | "FAIL";
   }
 ) {
-  const { organization, user, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, user, role } = context;
   if (role !== "OWNER" && role !== "PRODUCTION_DEPARTMENT" && role !== "MARKETING_DEPARTMENT") {
     return { error: "Permission denied." };
   }
 
   try {
     const sample = await prisma.sampleRequest.findUnique({
-      where: { id: sampleId },
+      where: { id: sampleId, ...sampleScope(context) },
       include: { revisions: { orderBy: { revisionNumber: "desc" } } },
     });
 
@@ -236,15 +253,15 @@ export async function performInternalReview(
       await tx.sampleRevision.update({
         where: { id: currentRev.id },
         data: {
-          status: nextStatus as any,
+          status: nextStatus,
           internalReviewChecklist: reviewData,
         },
       });
 
       await tx.sampleRequest.update({
-        where: { id: sample.id },
+        where: { id: sample.id, ...sampleScope(context) },
         data: {
-          status: nextStatus as any,
+          status: nextStatus,
           internalReviewChecklist: reviewData,
         },
       });
@@ -263,20 +280,21 @@ export async function performInternalReview(
 
     revalidatePath("/dashboard/merchandising");
     return { success: true, status: nextStatus };
-  } catch (err: any) {
-    return { error: err.message || "Failed to log internal review." };
+  } catch {
+    return { error: "Failed to log internal review." };
   }
 }
 
 export async function markSampleReadyForDispatch(sampleId: string) {
-  const { organization, user, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, role } = context;
   if (role !== "OWNER" && role !== "PRODUCTION_DEPARTMENT" && role !== "MARKETING_DEPARTMENT") {
     return { error: "Permission denied." };
   }
 
   try {
     const sample = await prisma.sampleRequest.findUnique({
-      where: { id: sampleId },
+      where: { id: sampleId, ...sampleScope(context) },
       include: { revisions: { orderBy: { revisionNumber: "desc" } } },
     });
 
@@ -293,15 +311,15 @@ export async function markSampleReadyForDispatch(sampleId: string) {
         data: { status: "READY_FOR_DISPATCH" },
       });
       await tx.sampleRequest.update({
-        where: { id: sample.id },
+        where: { id: sample.id, ...sampleScope(context) },
         data: { status: "READY_FOR_DISPATCH" },
       });
     });
 
     revalidatePath("/dashboard/merchandising");
     return { success: true };
-  } catch (err: any) {
-    return { error: err.message || "Failed to mark ready for dispatch." };
+  } catch {
+    return { error: "Failed to mark ready for dispatch." };
   }
 }
 
@@ -321,7 +339,8 @@ export async function dispatchSampleWithTracking(
     shippingNotes?: string;
   }
 ) {
-  const { organization, user, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, user, role } = context;
   if (role !== "OWNER" && role !== "MARKETING_DEPARTMENT" && role !== "PRODUCTION_DEPARTMENT") {
     return { error: "Permission denied." };
   }
@@ -332,7 +351,7 @@ export async function dispatchSampleWithTracking(
 
   try {
     const sample = await prisma.sampleRequest.findUnique({
-      where: { id: sampleId },
+      where: { id: sampleId, ...sampleScope(context) },
       include: { revisions: { orderBy: { revisionNumber: "desc" } } },
     });
 
@@ -361,7 +380,7 @@ export async function dispatchSampleWithTracking(
       });
 
       await tx.sampleRequest.update({
-        where: { id: sample.id },
+        where: { id: sample.id, ...sampleScope(context) },
         data: { status: "DISPATCHED" },
       });
 
@@ -380,7 +399,7 @@ export async function dispatchSampleWithTracking(
           const m = await tx.milestoneExecution.findFirst({
             where: {
               organizationId: organization.id,
-              milestoneType: subType as any,
+              milestoneType: subType,
               schedule: { orderId: sample.orderId },
             },
           });
@@ -414,8 +433,8 @@ export async function dispatchSampleWithTracking(
 
     revalidatePath("/dashboard/merchandising");
     return { success: true };
-  } catch (err: any) {
-    return { error: err.message || "Failed to dispatch sample." };
+  } catch {
+    return { error: "Failed to dispatch sample." };
   }
 }
 
@@ -440,14 +459,15 @@ export async function logSampleDelivery(
     comments?: string;
   }
 ) {
-  const { organization, user, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, user, role } = context;
   if (role !== "OWNER" && role !== "MARKETING_DEPARTMENT" && role !== "PRODUCTION_DEPARTMENT" && role !== "BUYER") {
     return { error: "Permission denied." };
   }
 
   try {
     const sample = await prisma.sampleRequest.findUnique({
-      where: { id: sampleId },
+      where: { id: sampleId, ...sampleScope(context) },
       include: { revisions: { orderBy: { revisionNumber: "desc" } } },
     });
 
@@ -473,7 +493,7 @@ export async function logSampleDelivery(
       });
 
       await tx.sampleRequest.update({
-        where: { id: sample.id },
+        where: { id: sample.id, ...sampleScope(context) },
         data: { status: "BUYER_REVIEW" },
       });
     });
@@ -491,8 +511,8 @@ export async function logSampleDelivery(
 
     revalidatePath("/dashboard/merchandising");
     return { success: true };
-  } catch (err: any) {
-    return { error: err.message || "Failed to log delivery." };
+  } catch {
+    return { error: "Failed to log delivery." };
   }
 }
 
@@ -511,18 +531,19 @@ export async function reviewSampleByBuyer(
     decision: "APPROVE" | "APPROVE_WITH_COMMENTS" | "REVISION_REQUIRED" | "REJECT";
     comments: string;
     rejectionTags?: string[];
-    requestedChanges?: any;
+    requestedChanges?: import("@prisma/client").Prisma.InputJsonValue;
     rejectionAttachments?: string[];
     reviewerName?: string;
     reviewerEmail?: string;
     taMilestoneId?: string;
   }
 ) {
-  const { organization, user, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, user } = context;
 
   try {
     const sample = await prisma.sampleRequest.findUnique({
-      where: { id: sampleId },
+      where: { id: sampleId, ...sampleScope(context) },
       include: { revisions: { orderBy: { revisionNumber: "desc" } } },
     });
 
@@ -533,7 +554,9 @@ export async function reviewSampleByBuyer(
     const currentRev = sample.revisions[0];
     if (!currentRev) return { error: "No sample revision found." };
 
-    const reviewer = payload.reviewerEmail || user.email;
+    if (sample.isHold || !["DISPATCHED","IN_TRANSIT","DELIVERED","UNDER_BUYER_REVIEW","BUYER_REVIEW"].includes(sample.status))
+      return { error: "Only dispatched samples without a hold can be reviewed." };
+    const reviewer = user.email;
 
     if (payload.decision === "APPROVE" || payload.decision === "APPROVE_WITH_COMMENTS") {
       const finalStatus = payload.decision === "APPROVE_WITH_COMMENTS" ? "APPROVED_WITH_COMMENTS" : "APPROVED";
@@ -550,7 +573,7 @@ export async function reviewSampleByBuyer(
         });
 
         await tx.sampleRequest.update({
-          where: { id: sample.id },
+          where: { id: sample.id, ...sampleScope(context), updatedAt: sample.updatedAt, isHold: false },
           data: {
             status: finalStatus,
             buyerFeedback: payload.comments,
@@ -569,8 +592,9 @@ export async function reviewSampleByBuyer(
           : null;
 
         if (payload.taMilestoneId) {
+          if (!targetType || !sample.orderId) throw new Error("No matching milestone.");
           await tx.milestoneExecution.update({
-            where: { id: payload.taMilestoneId },
+            where: { id: payload.taMilestoneId, organizationId: organization.id, milestoneType: targetType, schedule: { orderId: sample.orderId } },
             data: {
               status: "COMPLETED",
               actualDate: new Date(),
@@ -582,7 +606,7 @@ export async function reviewSampleByBuyer(
           const m = await tx.milestoneExecution.findFirst({
             where: {
               organizationId: organization.id,
-              milestoneType: targetType as any,
+              milestoneType: targetType,
               schedule: { orderId: sample.orderId },
             },
           });
@@ -633,8 +657,9 @@ export async function reviewSampleByBuyer(
       });
 
       await tx.sampleRequest.update({
-        where: { id: sample.id },
+        where: { id: sample.id, ...sampleScope(context), currentRevision: sample.currentRevision, updatedAt: sample.updatedAt },
         data: {
+          isProductionReleased: false, productionReleasedAt: null, productionReleasedByUserId: null,
           currentRevision: nextRevNum,
           status: "REVISION_REQUIRED",
           buyerFeedback: payload.comments,
@@ -649,8 +674,8 @@ export async function reviewSampleByBuyer(
           revisionNumber: nextRevNum,
           status: "IN_DEVELOPMENT",
           techPackUrl: currentRev.techPackUrl,
-          measurementSpecs: (currentRev.measurementSpecs as any) || [],
-          specDetails: (currentRev.specDetails as any) || {},
+          measurementSpecs: (currentRev.measurementSpecs) || [],
+          specDetails: (currentRev.specDetails) || {},
           revisionReasonCategory: revReasonCategory,
           revisionReasonText: payload.comments,
           requestedChangesSummary: JSON.stringify(payload.requestedChanges || {}),
@@ -677,8 +702,8 @@ export async function reviewSampleByBuyer(
 
     revalidatePath("/dashboard/merchandising");
     return { success: true, nextRevisionNumber: nextRevNum };
-  } catch (err: any) {
-    return { error: err.message || "Failed to process buyer review." };
+  } catch {
+    return { error: "Failed to process buyer review." };
   }
 }
 
@@ -710,19 +735,20 @@ export async function createSampleRevision(
     revisionReasonText: string;
     requestedChangesSummary?: string;
     developmentNotes?: string;
-    measurementSpecs?: any[];
+    measurementSpecs?: import("@prisma/client").Prisma.InputJsonObject[];
     techPackUrl?: string | null;
     internalCost?: number;
   }
 ) {
-  const { organization, user, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, user, role } = context;
   if (role !== "OWNER" && role !== "MARKETING_DEPARTMENT" && role !== "PRODUCTION_DEPARTMENT") {
     return { error: "Permission denied." };
   }
 
   try {
     const sample = await prisma.sampleRequest.findUnique({
-      where: { id: sampleId },
+      where: { id: sampleId, ...sampleScope(context) },
       include: { revisions: { orderBy: { revisionNumber: "desc" } } },
     });
 
@@ -735,7 +761,7 @@ export async function createSampleRevision(
 
     const newRev = await prisma.$transaction(async (tx) => {
       await tx.sampleRequest.update({
-        where: { id: sample.id },
+        where: { id: sample.id, ...sampleScope(context) },
         data: {
           currentRevision: nextRevNum,
           status: "IN_DEVELOPMENT",
@@ -752,7 +778,7 @@ export async function createSampleRevision(
           revisionReasonText: payload.revisionReasonText,
           requestedChangesSummary: payload.requestedChangesSummary || null,
           developmentNotes: payload.developmentNotes || `Revision V${nextRevNum} manually initiated`,
-          measurementSpecs: payload.measurementSpecs || (latestRev?.measurementSpecs as any) || [],
+          measurementSpecs: payload.measurementSpecs || (latestRev?.measurementSpecs) || [],
           techPackUrl: payload.techPackUrl !== undefined ? payload.techPackUrl : latestRev?.techPackUrl,
           internalCost: payload.internalCost || 0,
         },
@@ -772,8 +798,8 @@ export async function createSampleRevision(
 
     revalidatePath("/dashboard/merchandising");
     return { success: true, revisionId: newRev.id, revisionNumber: nextRevNum };
-  } catch (err: any) {
-    return { error: err.message || "Failed to create new revision." };
+  } catch {
+    return { error: "Failed to create new revision." };
   }
 }
 
@@ -796,14 +822,15 @@ export async function updateSampleMeasurements(
     versionNotes?: string;
   }
 ) {
-  const { organization, user, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, user, role } = context;
   if (role !== "OWNER" && role !== "PRODUCTION_DEPARTMENT" && role !== "MARKETING_DEPARTMENT") {
     return { error: "Permission denied." };
   }
 
   try {
     const sample = await prisma.sampleRequest.findUnique({
-      where: { id: sampleId },
+      where: { id: sampleId, ...sampleScope(context) },
       include: { revisions: { orderBy: { revisionNumber: "desc" } } },
     });
 
@@ -816,7 +843,7 @@ export async function updateSampleMeasurements(
 
     await prisma.$transaction(async (tx) => {
       await tx.sampleRequest.update({
-        where: { id: sample.id },
+        where: { id: sample.id, ...sampleScope(context) },
         data: {
           measurementSpecs: payload.measurementSpecs,
           measurementVersion: newVersionTag,
@@ -846,8 +873,8 @@ export async function updateSampleMeasurements(
 
     revalidatePath("/dashboard/merchandising");
     return { success: true };
-  } catch (err: any) {
-    return { error: err.message || "Failed to update measurements." };
+  } catch {
+    return { error: "Failed to update measurements." };
   }
 }
 
@@ -864,15 +891,16 @@ export async function addSampleTaskRequest(
     priority?: string;
   }
 ) {
-  const { organization, user } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, user } = context;
 
   try {
-    const sample = await prisma.sampleRequest.findUnique({ where: { id: sampleId } });
+    const sample = await prisma.sampleRequest.findUnique({ where: { id: sampleId, ...sampleScope(context) } });
     if (!sample || sample.organizationId !== organization.id) {
       return { error: "Sample not found or unauthorized." };
     }
 
-    const existingTasks = (sample.requestsTasks as any[]) || [];
+    const existingTasks = tasks(sample.requestsTasks);
     const newTask = {
       id: `TSK-${Date.now()}`,
       description: payload.description.trim(),
@@ -887,27 +915,28 @@ export async function addSampleTaskRequest(
     const updatedTasks = [...existingTasks, newTask];
 
     await prisma.sampleRequest.update({
-      where: { id: sampleId },
+      where: { id: sampleId, ...sampleScope(context) },
       data: { requestsTasks: updatedTasks },
     });
 
     revalidatePath("/dashboard/merchandising");
     return { success: true, task: newTask };
-  } catch (err: any) {
-    return { error: err.message || "Failed to add sample task." };
+  } catch {
+    return { error: "Failed to add sample task." };
   }
 }
 
 export async function toggleSampleTaskStatus(sampleId: string, taskId: string, completed: boolean) {
-  const { organization } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization } = context;
 
   try {
-    const sample = await prisma.sampleRequest.findUnique({ where: { id: sampleId } });
+    const sample = await prisma.sampleRequest.findUnique({ where: { id: sampleId, ...sampleScope(context) } });
     if (!sample || sample.organizationId !== organization.id) {
       return { error: "Sample not found or unauthorized." };
     }
 
-    const existingTasks = (sample.requestsTasks as any[]) || [];
+    const existingTasks = tasks(sample.requestsTasks);
     const updatedTasks = existingTasks.map((t) => {
       if (t.id === taskId) {
         return {
@@ -920,14 +949,14 @@ export async function toggleSampleTaskStatus(sampleId: string, taskId: string, c
     });
 
     await prisma.sampleRequest.update({
-      where: { id: sampleId },
+      where: { id: sampleId, ...sampleScope(context) },
       data: { requestsTasks: updatedTasks },
     });
 
     revalidatePath("/dashboard/merchandising");
     return { success: true };
-  } catch (err: any) {
-    return { error: err.message || "Failed to update task." };
+  } catch {
+    return { error: "Failed to update task." };
   }
 }
 
@@ -939,17 +968,18 @@ export async function addSampleComment(
   sampleId: string,
   payload: { text: string; isInternal: boolean; attachments?: string[] }
 ) {
-  const { organization, user, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, user, role } = context;
 
   if (!payload.text.trim()) return { error: "Comment text cannot be empty." };
 
   try {
-    const sample = await prisma.sampleRequest.findUnique({ where: { id: sampleId } });
+    const sample = await prisma.sampleRequest.findUnique({ where: { id: sampleId, ...sampleScope(context) } });
     if (!sample || sample.organizationId !== organization.id) {
       return { error: "Sample not found or unauthorized." };
     }
 
-    const existingComments = (sample.commentsThread as any[]) || [];
+    const existingComments = comments(sample.commentsThread);
     const newComment = {
       id: `CMT-${Date.now()}`,
       authorName: user.email?.split("@")[0] || "Team Member",
@@ -964,14 +994,14 @@ export async function addSampleComment(
     const updatedComments = [...existingComments, newComment];
 
     await prisma.sampleRequest.update({
-      where: { id: sampleId },
+      where: { id: sampleId, ...sampleScope(context) },
       data: { commentsThread: updatedComments },
     });
 
     revalidatePath("/dashboard/merchandising");
     return { success: true, comment: newComment };
-  } catch (err: any) {
-    return { error: err.message || "Failed to add comment." };
+  } catch {
+    return { error: "Failed to add comment." };
   }
 }
 
@@ -980,14 +1010,15 @@ export async function addSampleComment(
 // ============================================================================
 
 export async function releaseSampleToProduction(sampleId: string, payload?: { comments?: string }) {
-  const { organization, user, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, user, role } = context;
   if (role !== "OWNER" && role !== "MARKETING_DEPARTMENT" && role !== "PRODUCTION_DEPARTMENT") {
     return { error: "Permission denied." };
   }
 
   try {
     const sample = await prisma.sampleRequest.findUnique({
-      where: { id: sampleId },
+      where: { id: sampleId, ...sampleScope(context) },
       include: { order: true },
     });
 
@@ -999,11 +1030,13 @@ export async function releaseSampleToProduction(sampleId: string, payload?: { co
       return { error: "Sample must be approved by buyer before production release." };
     }
 
+    if (!sample.isProductionGate || sample.isHold || sample.isProductionReleased || !sample.orderId ||
+        !await mayRelease(context, sample.orderId)) return { error: "An unblocked gate requires management or the responsible leader." };
     const releaseTime = new Date();
 
     await prisma.$transaction(async (tx) => {
       await tx.sampleRequest.update({
-        where: { id: sample.id },
+        where: { id: sample.id, ...sampleScope(context), updatedAt: sample.updatedAt, isHold: false, isProductionReleased: false },
         data: {
           isProductionReleased: true,
           productionReleasedAt: releaseTime,
@@ -1013,10 +1046,12 @@ export async function releaseSampleToProduction(sampleId: string, payload?: { co
       });
 
       // Advance linked order status if in sampling / pre-production
-      if (sample.orderId && sample.order) {
+      if (sample.orderId && sample.order && !await tx.sampleRequest.findFirst({ where: {
+        organizationId: organization.id, orderId: sample.orderId, ...pendingGate,
+      } })) {
         if (sample.order.orderStatus === "IN_SAMPLING" || sample.order.orderStatus === "CONFIRMED") {
           await tx.order.update({
-            where: { id: sample.orderId },
+            where: { id: sample.orderId, ...orderScope(context), orderStatus: sample.order.orderStatus },
             data: { orderStatus: "IN_PRODUCTION" },
           });
         }
@@ -1040,8 +1075,8 @@ export async function releaseSampleToProduction(sampleId: string, payload?: { co
 
     revalidatePath("/dashboard/merchandising");
     return { success: true };
-  } catch (err: any) {
-    return { error: err.message || "Failed to release sample to production." };
+  } catch {
+    return { error: "Failed to release sample to production." };
   }
 }
 
@@ -1050,25 +1085,27 @@ export async function releaseSampleToProduction(sampleId: string, payload?: { co
 // ============================================================================
 
 export async function toggleSampleHold(sampleId: string, payload: { isHold: boolean; holdReason?: string }) {
-  const { organization, user, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, user, role } = context;
   if (role !== "OWNER" && role !== "MARKETING_DEPARTMENT" && role !== "PRODUCTION_DEPARTMENT") {
     return { error: "Permission denied." };
   }
 
   try {
-    const sample = await prisma.sampleRequest.findUnique({ where: { id: sampleId } });
+    const sample = await prisma.sampleRequest.findUnique({ where: { id: sampleId, ...sampleScope(context) } });
     if (!sample || sample.organizationId !== organization.id) {
       return { error: "Sample not found or unauthorized." };
     }
 
-    const nextStatus = payload.isHold ? "ON_HOLD" : sample.status === "ON_HOLD" ? "IN_DEVELOPMENT" : sample.status;
+    if (sample.isProductionGate && (!sample.orderId ? !managesOffice(context) : !await mayRelease(context, sample.orderId))) return { error: "Management or the responsible leader must change a production hold." };
+    const nextStatus = sample.status === "ON_HOLD" ? (sample.isProductionReleased ? "PRODUCTION_RELEASED" : "IN_DEVELOPMENT") : sample.status;
 
     await prisma.sampleRequest.update({
-      where: { id: sampleId },
+      where: { id: sampleId, ...sampleScope(context) },
       data: {
         isHold: payload.isHold,
         holdReason: payload.isHold ? payload.holdReason || "Operational Hold" : null,
-        status: nextStatus as any,
+        status: nextStatus,
       },
     });
 
@@ -1085,25 +1122,28 @@ export async function toggleSampleHold(sampleId: string, payload: { isHold: bool
 
     revalidatePath("/dashboard/merchandising");
     return { success: true, isHold: payload.isHold };
-  } catch (err: any) {
-    return { error: err.message || "Failed to update hold status." };
+  } catch {
+    return { error: "Failed to update hold status." };
   }
 }
 
 export async function cancelSampleRequest(sampleId: string, payload: { cancelReason: string }) {
-  const { organization, user, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, user, role } = context;
   if (role !== "OWNER" && role !== "MARKETING_DEPARTMENT") {
     return { error: "Permission denied." };
   }
 
   try {
-    const sample = await prisma.sampleRequest.findUnique({ where: { id: sampleId } });
+    const sample = await prisma.sampleRequest.findUnique({ where: { id: sampleId, ...sampleScope(context) } });
     if (!sample || sample.organizationId !== organization.id) {
       return { error: "Sample not found or unauthorized." };
     }
 
+    if (sample.isProductionGate && (!sample.orderId ? !managesOffice(context) : !await mayRelease(context, sample.orderId)))
+      return { error: "Only management or the responsible leader can cancel a required gate." };
     await prisma.sampleRequest.update({
-      where: { id: sampleId },
+      where: { id: sampleId, ...sampleScope(context), updatedAt: sample.updatedAt },
       data: {
         status: "CANCELLED",
         notes: `${sample.notes || ""}\n[Cancelled]: ${payload.cancelReason}`,
@@ -1123,8 +1163,8 @@ export async function cancelSampleRequest(sampleId: string, payload: { cancelRea
 
     revalidatePath("/dashboard/merchandising");
     return { success: true };
-  } catch (err: any) {
-    return { error: err.message || "Failed to cancel sample request." };
+  } catch {
+    return { error: "Failed to cancel sample request." };
   }
 }
 
@@ -1133,11 +1173,12 @@ export async function cancelSampleRequest(sampleId: string, payload: { cancelRea
 // ============================================================================
 
 export async function getSampleDetail(sampleId: string) {
-  const { organization, role } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization, role } = context;
 
   try {
     const sample = await prisma.sampleRequest.findUnique({
-      where: { id: sampleId },
+      where: { id: sampleId, ...sampleScope(context) },
       include: {
         order: {
           select: {
@@ -1171,7 +1212,7 @@ export async function getSampleDetail(sampleId: string) {
 
     // Filter internal notes/costing if accessed by buyer
     const isBuyer = role === "BUYER";
-    const sanitizedComments = ((sample.commentsThread as any[]) || []).filter((c) => {
+    const sanitizedComments = (comments(sample.commentsThread)).filter((c) => {
       if (isBuyer && c.isInternal) return false;
       return true;
     });
@@ -1180,12 +1221,16 @@ export async function getSampleDetail(sampleId: string) {
       success: true,
       data: {
         ...sample,
+        canRelease: sample.orderId ? await mayRelease(context, sample.orderId) : managesOffice(context),
         sampleCostUSD: isBuyer ? undefined : sample.sampleCostUSD,
         commentsThread: sanitizedComments,
+        internalReviewChecklist: fields(sample.internalReviewChecklist),
+        measurementSpecs: points(sample.measurementSpecs),
+        requestsTasks: tasks(sample.requestsTasks),
       },
     };
-  } catch (err: any) {
-    return { error: err.message || "Failed to fetch sample detail." };
+  } catch {
+    return { error: "Failed to fetch sample detail." };
   }
 }
 
@@ -1194,11 +1239,12 @@ export async function getSampleDetail(sampleId: string) {
 // ============================================================================
 
 export async function compareSampleRevisions(sampleId: string, revNumA: number, revNumB: number) {
-  const { organization } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization } = context;
 
   try {
     const sample = await prisma.sampleRequest.findUnique({
-      where: { id: sampleId },
+      where: { id: sampleId, ...sampleScope(context) },
       include: {
         revisions: {
           where: { revisionNumber: { in: [revNumA, revNumB] } },
@@ -1219,8 +1265,8 @@ export async function compareSampleRevisions(sampleId: string, revNumA: number, 
     }
 
     // Compute POM Measurement comparisons
-    const pomsA = (revA.measurementSpecs as any[]) || [];
-    const pomsB = (revB.measurementSpecs as any[]) || [];
+    const pomsA = points(revA.measurementSpecs);
+    const pomsB = points(revB.measurementSpecs);
 
     const pomMap: Record<string, { pointOfMeasure: string; requiredA?: number; actualA?: number; requiredB?: number; actualB?: number; delta?: number }> = {};
 
@@ -1278,8 +1324,8 @@ export async function compareSampleRevisions(sampleId: string, revNumA: number, 
         pomComparison: Object.values(pomMap),
       },
     };
-  } catch (err: any) {
-    return { error: err.message || "Failed to compare sample revisions." };
+  } catch {
+    return { error: "Failed to compare sample revisions." };
   }
 }
 
@@ -1288,18 +1334,19 @@ export async function compareSampleRevisions(sampleId: string, revNumA: number, 
 // ============================================================================
 
 export async function getSampleAnalytics() {
-  const { organization } = await getOrgContext();
+  const context = await getOrgContext();
 
   try {
     const samples = await prisma.sampleRequest.findMany({
-      where: { organizationId: organization.id },
-      include: {
-        revisions: { orderBy: { revisionNumber: "asc" } },
+      where: sampleScope(context),
+      select: {
+        status:true, targetDate:true, currentRevision:true,
+        revisions: { orderBy: { revisionNumber: "asc" }, select:{createdAt:true,reviewedAt:true,status:true} },
       },
     });
 
     const now = Date.now();
-    let totalSamples = samples.length;
+    const totalSamples = samples.length;
     let active = 0;
     let inDevelopment = 0;
     let internalReview = 0;
@@ -1318,7 +1365,7 @@ export async function getSampleAnalytics() {
 
       if (s.status === "APPROVED" || s.status === "APPROVED_WITH_COMMENTS" || s.status === "PRODUCTION_RELEASED") {
         approved++;
-      } else if (s.status !== "CANCELLED") {
+      } else if (s.status !== "CANCELLED" && s.status !== "SUPERSEDED") {
         active++;
       }
 
@@ -1329,22 +1376,24 @@ export async function getSampleAnalytics() {
       if (s.status === "REVISION_REQUIRED" || s.status === "REJECTED" || s.status === "REJECTED_RESUBMIT") revisionRequired++;
 
       // Check overdue
-      if (s.targetDate && new Date(s.targetDate).getTime() < now && s.status !== "APPROVED" && s.status !== "CANCELLED") {
+      if (s.targetDate && new Date(s.targetDate).getTime() < now && !["APPROVED","APPROVED_WITH_COMMENTS","PRODUCTION_RELEASED","CANCELLED","SUPERSEDED"].includes(s.status)) {
         overdue++;
       }
 
       // Calculate approval turnaround
       const firstRev = s.revisions[0];
-      const approvedRev = s.revisions.find((r) => r.status === "APPROVED" || r.status === "APPROVED_WITH_COMMENTS");
+      const approvedRev = s.revisions.find((r) => r.reviewedAt && (r.status === "APPROVED" || r.status === "APPROVED_WITH_COMMENTS"));
       if (firstRev?.createdAt && approvedRev?.reviewedAt) {
         const diffDays = (new Date(approvedRev.reviewedAt).getTime() - new Date(firstRev.createdAt).getTime()) / 86400000;
-        totalApprovalDays += Math.max(1, Math.round(diffDays));
-        approvedCount++;
+        if (diffDays >= 0) {
+          totalApprovalDays += diffDays;
+          approvedCount++;
+        }
       }
     });
 
-    const avgRevisions = totalSamples > 0 ? (totalRevisions / totalSamples).toFixed(1) : "1.0";
-    const avgApprovalTimeDays = approvedCount > 0 ? (totalApprovalDays / approvedCount).toFixed(1) : "3.2";
+    const avgRevisions = totalSamples > 0 ? (totalRevisions / totalSamples).toFixed(1) : null;
+    const avgApprovalTimeDays = approvedCount > 0 ? (totalApprovalDays / approvedCount).toFixed(1) : null;
 
     return {
       totalSamples,
@@ -1359,27 +1408,15 @@ export async function getSampleAnalytics() {
       avgRevisions,
       avgApprovalTimeDays,
     };
-  } catch (err: any) {
-    return {
-      totalSamples: 0,
-      active: 0,
-      inDevelopment: 0,
-      internalReview: 0,
-      readyOrDispatched: 0,
-      awaitingBuyer: 0,
-      revisionRequired: 0,
-      approved: 0,
-      overdue: 0,
-      avgRevisions: "1.0",
-      avgApprovalTimeDays: "3.0",
-    };
+  } catch {
+    return null;
   }
 }
 
 // Backward compatible helper for general status updates
 export async function updateSampleStatus(payload: {
   sampleRequestId: string;
-  status: any;
+  status: string;
   courierCarrier?: string | null;
   courierAwb?: string | null;
   feedbackComments?: string | null;
@@ -1405,45 +1442,32 @@ export async function updateSampleStatus(payload: {
     });
   }
 
-  const { organization } = await getOrgContext();
-  try {
-    const sample = await prisma.sampleRequest.findUnique({
-      where: { id: payload.sampleRequestId },
-      include: { revisions: { orderBy: { revisionNumber: "desc" } } },
-    });
-    if (!sample || sample.organizationId !== organization.id) return { error: "Sample not found" };
+  return { error: "Use the sample lifecycle action for this transition." };
+}
 
-    const currentRev = sample.revisions[0];
-    if (currentRev) {
-      await prisma.sampleRevision.update({
-        where: { id: currentRev.id },
-        data: { status: payload.status },
-      });
-    }
-    await prisma.sampleRequest.update({
-      where: { id: sample.id },
-      data: { status: payload.status },
-    });
-    revalidatePath("/dashboard/merchandising");
-    return { success: true };
-  } catch (err: any) {
-    return { error: err.message || "Failed to update status." };
-  }
+async function mayRelease(ctx: Awaited<ReturnType<typeof getOrgContext>>, orderId: string) {
+  if (managesOffice(ctx)) return true;
+  if (!ctx.ledTeamIds.length) return false;
+  const team = await prisma.teamAllocation.findFirst({ where: { orderId, organizationId: ctx.organization.id } });
+  return supervises(ctx, team?.teamId);
 }
 
 export async function linkSampleToOrder(sampleId: string, orderId: string) {
-  const { organization } = await getOrgContext();
+  const context = await getOrgContext();
+  const { organization } = context;
   try {
-    const sample = await prisma.sampleRequest.findUnique({ where: { id: sampleId } });
+    const sample = await prisma.sampleRequest.findUnique({ where: { id: sampleId, ...sampleScope(context) } });
     if (!sample || sample.organizationId !== organization.id) return { error: "Sample not found" };
 
+    const target = await prisma.order.findFirst({ where: { id: orderId, ...orderScope(context) } });
+    if (!target || sample.orderId) return { error: "Choose an accessible order for an unlinked sample." };
     await prisma.sampleRequest.update({
-      where: { id: sampleId },
-      data: { orderId },
+      where: { id: sampleId, ...sampleScope(context) },
+      data: { orderId, assignedUserId: target.merchandiserUserId || context.userId },
     });
     revalidatePath("/dashboard/merchandising");
     return { success: true };
-  } catch (err: any) {
-    return { error: err.message || "Failed to link sample to order" };
+  } catch {
+    return { error: "Failed to link sample to order" };
   }
 }

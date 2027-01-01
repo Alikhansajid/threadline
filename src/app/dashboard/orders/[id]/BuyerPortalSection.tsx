@@ -1,9 +1,10 @@
 "use client";
 
+import { confirmAction } from "@/lib/confirm-action";
 import { useState, useTransition } from "react";
 import { inviteBuyerToOrder, revokeBuyerAccess } from "@/app/actions/buyer";
 import { toast } from "react-hot-toast";
-import { UserPlus, Mail, Shield, Trash2, AlertCircle, CheckCircle2, Loader2, X, Users } from "lucide-react";
+import { UserPlus, Mail, Trash2, AlertCircle, CheckCircle2, Loader2, X, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 interface AccessItem {
@@ -16,7 +17,7 @@ interface AccessItem {
   phone?: string;
   location?: string;
   grantedAt: string;
-  status: "Active";
+  status: "Active" | "Pending";
 }
 
 interface PendingItem {
@@ -83,7 +84,7 @@ export function BuyerPortalSection({
   };
 
   const handleRevoke = async (buyerUserId: string) => {
-    if (!confirm("Are you sure you want to revoke access for this buyer?")) return;
+    if (!await confirmAction("Are you sure you want to revoke access for this buyer?", "Revoke access", true)) return;
 
     setRevokingId(buyerUserId);
     const res = await revokeBuyerAccess(orderId, buyerUserId);
@@ -165,7 +166,7 @@ export function BuyerPortalSection({
                     </td>
                     <td className="px-4 py-3">
                       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        Active
+                        {item.status}
                       </span>
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-500">

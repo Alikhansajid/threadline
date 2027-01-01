@@ -1,8 +1,9 @@
 "use client";
 
+import ThreadlineImage from "next/image";
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowRight, Activity, ShieldCheck, Sparkles, CheckCircle2 } from "lucide-react";
+import { ArrowRight, Activity } from "lucide-react";
 
 export function InteractivePreloader({ onComplete }: { onComplete?: () => void }) {
   const [progress, setProgress] = useState(0);
@@ -50,21 +51,23 @@ export function InteractivePreloader({ onComplete }: { onComplete?: () => void }
     };
   }, []);
 
-  // Auto dismiss shortly after reaching 100%
-  useEffect(() => {
-    if (isDone) {
-      const timer = setTimeout(() => {
-        handleDismiss();
-      }, 700);
-      return () => clearTimeout(timer);
-    }
-  }, [isDone]);
-
   const handleDismiss = () => {
     setIsDismissed(true);
     document.body.style.overflow = "";
     if (onComplete) onComplete();
   };
+
+  // Auto dismiss shortly after reaching 100%
+  useEffect(() => {
+    if (isDone) {
+      const timer = setTimeout(() => {
+        setIsDismissed(true);
+        document.body.style.overflow = "";
+        onComplete?.();
+      }, 700);
+      return () => clearTimeout(timer);
+    }
+  }, [isDone, onComplete]);
 
   return (
     <AnimatePresence mode="wait">
@@ -104,7 +107,7 @@ export function InteractivePreloader({ onComplete }: { onComplete?: () => void }
             >
               <div className="absolute inset-0 rounded-2xl bg-emerald-500/20 animate-ping opacity-50" />
               <div className="w-14 h-14 rounded-2xl bg-zinc-900 border border-emerald-500/40 flex items-center justify-center shadow-xl shadow-emerald-950/50">
-                <img src="/favicon.jpeg" alt="Threadline" className="w-8 h-8 rounded-md object-contain" />
+                <ThreadlineImage unoptimized width={96} height={96} src="/threadline.webp" alt="Threadline" className="w-8 h-8 rounded-md object-contain" />
               </div>
             </motion.div>
 

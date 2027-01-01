@@ -1,20 +1,16 @@
 "use client";
 
+import { readInvoice } from "@/lib/document-types";
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Trash, Download, Save, ArrowLeft, Loader2, Printer, Sliders, PlusCircle, MinusCircle, Percent, Volume2, Sparkles, AlertCircle, CheckCircle2 } from "lucide-react";
-import dynamic from "next/dynamic";
+import { Plus, Trash, Save, ArrowLeft, Loader2, Printer, Sliders, PlusCircle, Volume2, CheckCircle2 } from "lucide-react";
+import PdfDownload from "@/components/PdfDownload";
 import { toast } from "react-hot-toast";
 import { createInvoice, updateInvoice } from "@/app/actions/invoices";
-import { InvoicePDF } from "./InvoicePDF";
+import CurrencySelect from "./CurrencySelect";
 
-// Dynamically import react-pdf components to avoid Next.js hydration/SSR issues
-const PDFDownloadLink = dynamic(
-  () => import("@react-pdf/renderer").then((mod) => mod.PDFDownloadLink),
-  { ssr: false }
-);
 
-export interface InvoiceAdjustment {
+export type InvoiceAdjustment = {
   id: string;
   type: "ADD" | "DEDUCT";
   description: string;
@@ -38,10 +34,11 @@ interface OrderPayload {
 }
 
 interface InvoiceFormProps {
-  initialInvoice?: any;
+  initialInvoice?: import("@/lib/document-types").InvoiceView | null;
   orders: OrderPayload[];
-  organization: any;
+  organization: import("@/lib/document-types").OfficeSummary;
   nextInvoiceNumber: string;
+  defaultOrderId?: string;
   defaultBuyerName?: string;
   defaultPoNumber?: string;
   defaultLineItems?: Array<{ itemCode: string; description: string; quantity: number; unitPrice: number }>;
@@ -53,6 +50,7 @@ export default function InvoiceForm({
   orders,
   organization,
   nextInvoiceNumber,
+  defaultOrderId,
   defaultBuyerName = "",
   defaultPoNumber = "",
   defaultLineItems,
@@ -66,11 +64,15 @@ export default function InvoiceForm({
     invoiceId: string;
   } | null>(null);
 
+  const selected = !initialInvoice ? orders.find(o=>o.id===defaultOrderId) : undefined;
+  const orderItems = (order: OrderPayload) => order.lineItems.map(item=>({
+    itemCode:item.itemCode || "", description:"Style: "+item.styleName, quantity:item.totalQty, unitPrice:item.unitPrice || 0,
+  }));
   // Form states
   const [invoiceNumber] = useState(initialInvoice?.invoiceNumber || nextInvoiceNumber);
-  const [buyerName, setBuyerName] = useState(initialInvoice?.buyerName || defaultBuyerName);
-  const [poNumber, setPoNumber] = useState(initialInvoice?.poNumber || defaultPoNumber);
-  const [selectedOrderId, setSelectedOrderId] = useState<string>(initialInvoice?.orderId || "");
+  const [buyerName, setBuyerName] = useState(initialInvoice?.buyerName || selected?.buyerName || defaultBuyerName);
+  const [poNumber, setPoNumber] = useState(initialInvoice?.poNumber || selected?.poNumber || defaultPoNumber);
+  const [selectedOrderId, setSelectedOrderId] = useState<string>(initialInvoice?.orderId || selected?.id || "");
   const [currency, setCurrency] = useState(initialInvoice?.currency || "USD");
   const [dueDate, setDueDate] = useState(() => {
     if (initialInvoice?.dueDate) {
@@ -101,14 +103,15 @@ export default function InvoiceForm({
   const [portOfLoading, setPortOfLoading] = useState(initialInvoice?.portOfLoading || "");
 
   // Factory Profile info
-  const initialFactory = initialInvoice?.lineItems?.factory || {};
+  const snapshot = readInvoice(initialInvoice?.lineItems);
+  const initialFactory = snapshot?.factory || {};
   const [factoryName, setFactoryName] = useState(initialFactory.name || organization.name);
   const [factoryAddress, setFactoryAddress] = useState(initialFactory.address || organization.location || "");
   const [factoryPhone, setFactoryPhone] = useState(initialFactory.phone || "");
   const [factoryEmail, setFactoryEmail] = useState(initialFactory.email || "");
 
   // Bank Details (Auto-filled from org)
-  const initialBank = initialInvoice?.lineItems?.bankDetails || organization || {};
+  const initialBank = snapshot?.bankDetails || organization || {};
   const [bankBeneficiaryName, setBankBeneficiaryName] = useState(initialBank.bankBeneficiaryName || "");
   const [bankName, setBankName] = useState(initialBank.bankName || "");
   const [bankAccountNo, setBankAccountNo] = useState(initialBank.bankAccountNo || "");
@@ -116,12 +119,12 @@ export default function InvoiceForm({
   const [bankIban, setBankIban] = useState(initialBank.bankIban || "");
 
   // Line items
-  const initialItems = initialInvoice?.lineItems?.items || defaultLineItems || [
+  const initialItems: import("@/lib/document-types").BillLine[] = snapshot?.items || (selected?.lineItems.length ? orderItems(selected) : defaultLineItems) || [
     { itemCode: "", description: "", quantity: 1, unitPrice: 0 },
   ];
   // Ensure itemCode exists for backward compatibility if old invoices lacked it
   const [lineItems, setLineItems] = useState<Array<{ itemCode: string; description: string; quantity: number; unitPrice: number }>>(
-    initialItems.map((item: any) => ({
+    initialItems.map((item) => ({
       itemCode: item.itemCode || "",
       description: item.description || "",
       quantity: item.quantity || 1,
@@ -131,30 +134,30 @@ export default function InvoiceForm({
 
   // Notes & terms
   const [notes, setNotes] = useState(initialInvoice?.notes || defaultNotes);
-  const [paymentTerms, setPaymentTerms] = useState(initialInvoice?.paymentTerms || "50% Advance, 50% CAD");
+  const [paymentTerms, setPaymentTerms] = useState(initialInvoice?.paymentTerms || selected?.paymentTerms || "50% Advance, 50% CAD");
   const initialDiscountType: "PERCENT" | "FIXED" =
-    initialInvoice?.lineItems?.discountType === "FIXED" || initialInvoice?.lineItems?.discountType === "PERCENT"
-      ? initialInvoice.lineItems.discountType
+    snapshot?.discountType === "FIXED" || snapshot?.discountType === "PERCENT"
+      ? snapshot.discountType
       : (initialInvoice?.discount ? "FIXED" : "PERCENT");
   const [discountType, setDiscountType] = useState<"PERCENT" | "FIXED">(initialDiscountType);
   const [discountValue, setDiscountValue] = useState<number>(() => {
-    if (initialInvoice?.lineItems?.discountValue !== undefined) {
-      return Number(initialInvoice.lineItems.discountValue) || 0;
+    if (snapshot?.discountValue !== undefined) {
+      return Number(snapshot.discountValue) || 0;
     }
     return initialInvoice?.discount ? Number(initialInvoice.discount) : 0;
   });
   const [tax, setTax] = useState<number>(initialInvoice?.tax || 0);
 
   // Plus / Minus Adjustments & Surcharges / Deductions
-  const initialAdjustments: InvoiceAdjustment[] = Array.isArray(initialInvoice?.lineItems?.adjustments)
-    ? initialInvoice.lineItems.adjustments
+  const initialAdjustments: InvoiceAdjustment[] = Array.isArray(snapshot?.adjustments)
+    ? snapshot.adjustments
     : [];
   const [adjustments, setAdjustments] = useState<InvoiceAdjustment[]>(initialAdjustments);
 
   // Payment Percentage (Volume Bar: 100%, 50%, 25%, 20%...)
   const initialPaymentPct: number =
-    typeof initialInvoice?.lineItems?.paymentPercentage === "number"
-      ? initialInvoice.lineItems.paymentPercentage
+    typeof snapshot?.paymentPercentage === "number"
+      ? snapshot.paymentPercentage
       : 100;
   const [paymentPercentage, setPaymentPercentage] = useState<number>(initialPaymentPct);
 
@@ -174,7 +177,7 @@ export default function InvoiceForm({
     setAdjustments((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const updateAdjustment = (index: number, key: keyof InvoiceAdjustment, value: any) => {
+  const updateAdjustment = (index: number, key: keyof InvoiceAdjustment, value: number | string) => {
     setAdjustments((prev) => {
       const next = [...prev];
       next[index] = { ...next[index], [key]: value };
@@ -193,12 +196,7 @@ export default function InvoiceForm({
       setPoNumber(order.poNumber || "");
       setPaymentTerms(order.paymentTerms || "50% Advance, 50% CAD");
       
-      const items = order.lineItems.map((item) => ({
-        itemCode: item.itemCode || "",
-        description: `Style: ${item.styleName}`,
-        quantity: item.totalQty,
-        unitPrice: item.unitPrice || 0,
-      }));
+      const items = orderItems(order);
       setLineItems(items.length > 0 ? items : [{ itemCode: "", description: "", quantity: 1, unitPrice: 0 }]);
     }
   };
@@ -213,7 +211,7 @@ export default function InvoiceForm({
     setLineItems(newItems.length > 0 ? newItems : [{ itemCode: "", description: "", quantity: 1, unitPrice: 0 }]);
   };
 
-  const updateItem = (index: number, key: string, value: any) => {
+  const updateItem = (index: number, key: string, value: number | string) => {
     const newItems = [...lineItems];
     newItems[index] = { ...newItems[index], [key]: value };
     setLineItems(newItems);
@@ -307,8 +305,8 @@ export default function InvoiceForm({
         });
         toast.success("Invoice generated successfully!");
       }
-    } catch (e: any) {
-      toast.error("Error saving invoice: " + e.message);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Error saving invoice");
     } finally {
       setSubmitting(false);
     }
@@ -351,23 +349,23 @@ export default function InvoiceForm({
   return (
     <div className="space-y-6 max-w-7xl mx-auto w-full">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-slate-200 pb-4">
+      <div className="flex flex-wrap gap-4 items-center justify-between border-b border-slate-200 pb-4">
         <div className="flex items-center gap-3">
           <button
-            onClick={() => router.push("/dashboard/invoices")}
+            aria-label="Back to invoices" onClick={() => router.push("/dashboard/invoices")}
             className="p-2 hover:bg-slate-100 rounded-xl transition-colors text-slate-500"
           >
             <ArrowLeft className="h-5 w-5" />
           </button>
           <div>
             <h2 className="text-2xl font-bold text-slate-900">
-              {initialInvoice ? `Edit Invoice (${invoiceNumber})` : "Create New Invoice"}
+              {initialInvoice ? `Edit Invoice (${invoiceNumber})` : "New invoice"}
             </h2>
-            <p className="text-sm text-slate-500">Draft professional invoices for your orders</p>
+            <p className="text-sm text-slate-500">Add order details and check the totals before printing.</p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 [&>*]:max-sm:px-2">
           <button
             onClick={handleSave}
             disabled={submitting}
@@ -386,18 +384,9 @@ export default function InvoiceForm({
             <span>Print Invoice</span>
           </button>
 
-          <PDFDownloadLink
-            document={<InvoicePDF invoice={pdfData} />}
+          <PdfDownload invoice={pdfData}
             fileName={`${invoiceNumber}.pdf`}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold shadow-sm transition-all text-sm cursor-pointer"
-          >
-            {({ loading }: any) => (
-              <>
-                <Download className="h-4 w-4" />
-                <span>{loading ? "Generating..." : "Download PDF"}</span>
-              </>
-            )}
-          </PDFDownloadLink>
+            className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold shadow-sm transition-all text-sm cursor-pointer" />
         </div>
       </div>
 
@@ -501,11 +490,7 @@ export default function InvoiceForm({
               </div>
               <div className="space-y-1 md:col-span-2">
                 <label className="text-[11px] font-semibold text-slate-500">Currency</label>
-                <select value={currency} onChange={(e) => setCurrency(e.target.value)} className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-                  <option value="USD">USD ($)</option>
-                  <option value="EUR">EUR (€)</option>
-                  <option value="GBP">GBP (£)</option>
-                </select>
+                <CurrencySelect value={currency} onChange={setCurrency} />
               </div>
             </div>
           </div>
@@ -526,12 +511,12 @@ export default function InvoiceForm({
 
             <div className="space-y-3">
               {lineItems.map((item, index) => (
-                <div key={index} className="flex gap-2 items-end bg-slate-50 p-3 rounded-xl border border-slate-200 relative">
+                <div key={index} className="flex flex-wrap gap-2 items-end bg-slate-50 p-3 rounded-xl border border-slate-200 relative">
                   <div className="w-24 space-y-1 shrink-0">
                     <label className="text-xs font-semibold text-slate-600">Item Code</label>
                     <input type="text" value={item.itemCode} onChange={(e) => updateItem(index, "itemCode", e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
                   </div>
-                  <div className="flex-1 space-y-1">
+                  <div className="min-w-36 flex-1 space-y-1">
                     <label className="text-xs font-semibold text-slate-600">Description</label>
                     <input type="text" value={item.description} onChange={(e) => updateItem(index, "description", e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
                   </div>
@@ -1038,7 +1023,7 @@ export default function InvoiceForm({
               </table>
               
               {/* Summary Breakdown (Total Price, Discount, Tax, Adjustments, Grand Total, Payment Due Now) */}
-              <div className="flex justify-end mt-3">
+              <div className="avoid-break flex justify-end mt-3">
                 <div className="w-80 border border-slate-300 rounded-lg overflow-hidden bg-slate-50 text-xs shadow-xs">
                   <div className="flex justify-between p-2.5 border-b border-slate-200">
                     <span className="font-bold text-slate-700">TOTAL PRICE (SUBTOTAL):</span>
@@ -1150,18 +1135,9 @@ export default function InvoiceForm({
             </div>
 
             <div className="flex flex-col gap-2.5 pt-1">
-              <PDFDownloadLink
-                document={<InvoicePDF invoice={pdfData} />}
+              <PdfDownload invoice={pdfData}
                 fileName={`${createdModal.invoiceNumber}.pdf`}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold shadow-sm transition-all text-sm cursor-pointer"
-              >
-                {({ loading }: any) => (
-                  <>
-                    <Download className="h-4 w-4" />
-                    <span>{loading ? "Generating PDF..." : "Download PDF"}</span>
-                  </>
-                )}
-              </PDFDownloadLink>
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold shadow-sm transition-all text-sm cursor-pointer" />
 
               <button
                 type="button"

@@ -1,5 +1,8 @@
 "use client";
+import {WorkspaceDialog} from "@/components/WorkspaceDialog";
 
+import { confirmAction } from "@/lib/confirm-action";
+import ThreadlineImage from "next/image";
 import { useState } from "react";
 import { updateOrganization, removeMember, resendInvitation, cancelInviteAction, inviteMember } from "@/app/actions/settings";
 import { updateUserProfile, changePassword } from "@/app/actions/user";
@@ -8,7 +11,80 @@ import { Building2, Users, Loader2, Save, Trash2, Mail, Shield, User, CheckCircl
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 
+import { staffRoles, staffAccess, staffLabel, type StaffRole } from "@/lib/team-access";
+import { changeWork } from "@/app/actions/teams";
+import type { OrgRole, OfficeTitle } from "@prisma/client";
+
+type Team = { id: string; name: string };
+const roles = Object.keys(staffRoles) as StaffRole[];
+const selectStyle = "w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900";
+
+function TeamField({ teams, required }: { teams: Team[]; required: boolean }) {
+  return <label className="mt-2 block text-xs font-medium text-slate-700">
+    Team to lead{!required && " (optional)"}
+    <select name="team" required={required} className={selectStyle} defaultValue="">
+      <option value="">{required ? "Select a team" : "No leadership assignment"}</option>
+      {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+    </select>
+    {!teams.length && <a href="/dashboard/teams?view=setup" className="text-emerald-700 underline">Create a team first</a>}
+  </label>;
+}
+
+function MemberRole({ member, teams, office }: {
+  member: { userId:string; name:string; role:OrgRole; title?:OfficeTitle|null; leads:Team[] };
+  teams:Team[]; office:string;
+}) {
+  const router = useRouter();
+  const [editing, setEditing] = useState(false);
+  const [choice, setChoice] = useState<StaffRole>(member.title ?? "MARKETING_DEPARTMENT");
+  const [busy, setBusy] = useState(false);
+  const save = async (form:FormData) => {
+    form.set("office", office);
+    form.set("employee", member.userId);
+    if (!form.has("team")) form.set("team","");
+    setBusy(true);
+    try {
+      const result = await changeWork({}, form);
+      if (result.error) { toast.error(result.error); return; }
+      toast.success("Role updated");
+      setEditing(false);
+      router.refresh();
+    } finally { setBusy(false); }
+  };
+  return <div className="space-y-1">
+    <span className="inline-flex rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-900">
+      {staffLabel(member.role, member.title)}
+    </span>
+    {member.leads.map(t => <div key={t.id} className="text-xs font-semibold text-purple-800">Team leader ({t.name})</div>)}
+    {!editing ? <button className="block text-xs text-emerald-700 underline" type="button"
+      aria-label={"Edit role for " + member.name} onClick={() => setEditing(true)}>Edit role</button> :
+      <div className="min-w-48 space-y-2">
+        <form action={save} className="space-y-2">
+          <input type="hidden" name="op" value="staffRole" />
+          <input type="hidden" name="previous" value={member.role}/>
+          <select aria-label="Office role" name="title" className={selectStyle} value={choice}
+            onChange={e => setChoice(e.target.value as StaffRole)}>
+            {roles.filter(r=>r!=="OWNER" && r!=="PRODUCTION_DEPARTMENT").map(r =>
+              <option key={r} value={r}>{staffRoles[r]}</option>)}
+          </select>
+          {choice==="TEAM_LEADER" && <TeamField required teams={teams}/>}
+          <p className="max-w-60 whitespace-normal text-xs text-slate-500">{choice==="TEAM_LEADER"
+            ? "Adds leadership of this team and keeps the existing title." : staffAccess(choice)}</p>
+          {member.role==="PRODUCTION_DEPARTMENT" && <p className="text-xs text-amber-800">Moves this employee to marketing.</p>}
+          <button disabled={busy} className="rounded-lg bg-emerald-700 px-3 py-1 text-sm text-white">Save</button>
+          <button type="button" className="ml-3 text-sm" onClick={()=>setEditing(false)}>Cancel</button>
+        </form>
+        {member.leads.map(t => <form key={t.id} action={save}>
+          <input type="hidden" name="op" value="seat"/><input type="hidden" name="team" value={t.id}/>
+          <input type="hidden" name="seat" value="member"/>
+          <button disabled={busy} className="text-xs text-red-700">Stop leading {t.name}</button>
+        </form>)}
+      </div>}
+  </div>;
+}
+
 export default function SettingsClient({
+  teams,
   currentUser,
   organization,
   memberships,
@@ -16,10 +92,11 @@ export default function SettingsClient({
   isOwner,
   currentUserId
 }: {
-  currentUser: any;
-  organization: any;
-  memberships: any[];
-  pendingInvitations: any[];
+  currentUser: Pick<import("@prisma/client").User,"id"|"firstName"|"lastName"|"email"|"imageUrl"|"createdAt">;
+  organization: import("@/lib/document-types").OfficeSummary & {id:string};
+  teams: Team[];
+  memberships: {id:string; userId:string; role:OrgRole; title?:OfficeTitle|null; leads:Team[]; email:string; name:string; imageUrl:string|null;createdAt:string}[];
+  pendingInvitations: {id:string;email:string;role:OrgRole;title?:OfficeTitle|null;team?:string;createdAt:Date|string;expiresAt:Date|string}[];
   isOwner: boolean;
   currentUserId: string;
 }) {
@@ -55,7 +132,7 @@ export default function SettingsClient({
   // Invite Modal State
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteRole, setInviteRole] = useState<"OWNER" | "PRODUCTION_DEPARTMENT">("PRODUCTION_DEPARTMENT");
+  const [inviteRole, setInviteRole] = useState<StaffRole>("PRODUCTION_DEPARTMENT");
   const [inviting, setInviting] = useState(false);
   const [inviteMessage, setInviteMessage] = useState<{ type: "success" | "error", text: string } | null>(null);
 
@@ -111,7 +188,7 @@ export default function SettingsClient({
   };
 
   const handleRemoveMember = async (membershipId: string) => {
-    if (!isOwner || !confirm("Are you sure you want to remove this member?")) return;
+    if (!isOwner || !await confirmAction("Are you sure you want to remove this member?", "Remove member", true)) return;
 
     setRemovingId(membershipId);
     const result = await removeMember(membershipId);
@@ -125,7 +202,7 @@ export default function SettingsClient({
   };
 
   const handleCancelInvitation = async (inviteId: string) => {
-    if (!isOwner || !confirm("Are you sure you want to cancel this invitation?")) return;
+    if (!isOwner || !await confirmAction("Are you sure you want to cancel this invitation?", "Cancel invitation", true)) return;
 
     setCancellingId(inviteId);
     const result = await cancelInviteAction(inviteId);
@@ -151,7 +228,7 @@ export default function SettingsClient({
     setResendingId(null);
   };
 
-  const handleInvite = async (e: React.FormEvent) => {
+  const handleInvite = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setInviting(true);
     setInviteMessage(null);
@@ -163,10 +240,11 @@ export default function SettingsClient({
       return;
     }
 
-    const result = await inviteMember(inviteEmail, inviteRole);
+    const result = await inviteMember(inviteEmail, inviteRole, String(new FormData(e.currentTarget).get("team") ?? ""), organization.id);
 
     if (result.error) {
       setInviteMessage({ type: "error", text: result.error });
+      router.refresh();
     } else {
       setInviteMessage({ type: "success", text: `Invitation sent to ${inviteEmail}` });
       setInviteEmail("");
@@ -199,8 +277,7 @@ export default function SettingsClient({
           <form onSubmit={handleSaveUserProfile} className="space-y-6 max-w-2xl">
             <div className="flex items-center gap-4">
               {imageUrl && !avatarError ? (
-                <img
-                  src={imageUrl}
+                <ThreadlineImage loading="lazy" unoptimized width={96} height={96} src={imageUrl}
                   alt="Avatar"
                   onError={() => setAvatarError(true)}
                   className="w-16 h-16 rounded-full object-cover border border-slate-200 shadow-sm"
@@ -242,7 +319,7 @@ export default function SettingsClient({
               </div>
               <div className="space-y-2 md:col-span-2">
                 <label className="text-sm font-medium text-slate-700">Profile Picture</label>
-                
+
                 {imageUrl && (
                   <div className="flex items-center justify-between p-3 border border-slate-200 rounded-xl bg-white shadow-sm mb-2">
                     <span className="text-sm font-medium text-slate-700 flex items-center gap-2">
@@ -262,14 +339,17 @@ export default function SettingsClient({
                 <div className="relative">
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp"
                     onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      
+                      const source = e.target.files?.[0];
+                      if (!source) return;
+
                       setUploadingImage(true);
                       try {
+                        const { profilePhoto } = await import("@/lib/profile-photo");
+                        const file = await profilePhoto(source);
                         const res = await fetch("/api/upload/presign", {
+                          signal: AbortSignal.timeout(15000),
                           method: "POST",
                           headers: { "Content-Type": "application/json" },
                           body: JSON.stringify({ 
@@ -280,18 +360,19 @@ export default function SettingsClient({
                         });
                         if (!res.ok) throw new Error("Failed to get presigned URL");
                         const { signedUrl, publicUrl } = await res.json();
-                        
+
                         const uploadRes = await fetch(signedUrl, {
+                          signal: AbortSignal.timeout(30000),
                           method: "PUT",
                           body: file,
                           headers: { "Content-Type": file.type || "image/jpeg" }
                         });
                         if (!uploadRes.ok) throw new Error("Upload failed");
-                        
+
                         setImageUrl(publicUrl);
                         toast.success("Profile picture uploaded successfully! Remember to save.");
-                      } catch (err: any) {
-                        toast.error(err.message || "Failed to upload image");
+                      } catch (err) {
+                        toast.error((err instanceof Error && err.message) || "Failed to upload image");
                       } finally {
                         setUploadingImage(false);
                       }
@@ -476,6 +557,7 @@ export default function SettingsClient({
       </div>
 
       {/* Invoice Settings */}
+      {isOwner && (
       <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
         <div className="p-6 border-b border-slate-200 bg-slate-50 flex items-center gap-3">
           <div className="p-2 rounded-lg bg-blue-50 text-blue-600">
@@ -598,6 +680,8 @@ export default function SettingsClient({
         </div>
       </div>
 
+      )}
+
       {/* Team Members - Only shown to Owners */}
       {isOwner && (
         <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
@@ -612,7 +696,7 @@ export default function SettingsClient({
               </div>
             </div>
             <button
-              onClick={() => setShowInviteModal(true)}
+              onClick={() => { setInviteRole("PRODUCTION_DEPARTMENT"); setShowInviteModal(true); }}
               className="px-4 py-2 bg-emerald-600 text-white rounded-xl text-sm font-bold hover:bg-emerald-700 transition-colors shadow-sm"
             >
               Invite Member
@@ -637,7 +721,7 @@ export default function SettingsClient({
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
                           {m.imageUrl ? (
-                            <img src={m.imageUrl} alt={m.name} className="h-10 w-10 rounded-full object-cover border border-slate-200" />
+                            <ThreadlineImage loading="lazy" unoptimized width={96} height={96} src={m.imageUrl} alt={m.name} className="h-10 w-10 rounded-full object-cover border border-slate-200" />
                           ) : (
                             <div className="h-10 w-10 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
                               <User className="h-5 w-5" />
@@ -664,16 +748,8 @@ export default function SettingsClient({
                             <Shield className="h-3.5 w-3.5" />
                             Owner
                           </span>
-                        ) : m.role === "PRODUCTION_DEPARTMENT" ? (
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-100">
-                            <User className="h-3.5 w-3.5" />
-                            Production Department
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-purple-50 text-purple-800 border border-purple-100">
-                            <User className="h-3.5 w-3.5" />
-                            Marketing Department
-                          </span>
+                        ) : m.role === "BUYER" ? "Buyer" : (
+                          <MemberRole member={m} teams={teams} office={organization.id}/>
                         )}
                       </td>
                       <td className="px-6 py-4 text-right">
@@ -716,7 +792,7 @@ export default function SettingsClient({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-amber-50">
-                    {pendingInvitations.map((inv: any) => (
+                    {pendingInvitations.map((inv) => (
                       <tr key={inv.id} className="hover:bg-amber-50/30 transition-colors">
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-2">
@@ -735,7 +811,7 @@ export default function SettingsClient({
                         <td className="px-6 py-4">
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-800 border border-slate-200">
                             <User className="h-3.5 w-3.5" />
-                            {inv.role === "OWNER" ? "Owner" : inv.role === "PRODUCTION_DEPARTMENT" ? "Production Dept." : "Marketing Dept."}
+                            {staffLabel(inv.role, inv.title, inv.team)}
                           </span>
                         </td>
                         <td className="px-6 py-4 text-right">
@@ -769,11 +845,11 @@ export default function SettingsClient({
 
       {/* Invite Modal */}
       {showInviteModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-md shadow-xl overflow-hidden">
+        <WorkspaceDialog title="Invite member" onClose={() => setShowInviteModal(false)}>
+          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
             <div className="p-6 border-b border-slate-200 flex items-center justify-between bg-slate-50">
               <h3 className="font-bold text-slate-900 text-xl">Invite Team Member</h3>
-              <button
+              <button aria-label="Close"
                 onClick={() => setShowInviteModal(false)}
                 className="text-slate-400 hover:text-slate-700"
               >
@@ -811,18 +887,15 @@ export default function SettingsClient({
               <div className="space-y-2">
                 <label className="text-sm font-medium text-slate-700">Role</label>
                 <select
-                  value={inviteRole}
-                  onChange={(e) => setInviteRole(e.target.value as "OWNER" | "PRODUCTION_DEPARTMENT")}
+                  aria-label="Invitation role" value={inviteRole}
+                  onChange={(e) => setInviteRole(e.target.value as StaffRole)}
                   className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-sm"
                 >
-                  <option value="PRODUCTION_DEPARTMENT">Production Department</option>
-                  <option value="OWNER">Owner</option>
+                  {roles.map(role => <option key={role} value={role}>{staffRoles[role]}</option>)}
                 </select>
-                <p className="text-xs text-slate-500 mt-1">
-                  {inviteRole === "PRODUCTION_DEPARTMENT"
-                    ? "Production Department can manage export orders, log progress, and track fabric inventory."
-                    : "Owners have full access to all features including billing and member management."}
-                </p>
+                <p className="text-xs text-slate-500 mt-1">{staffAccess(inviteRole)}</p>
+                {!(["OWNER","PRODUCTION_DEPARTMENT","MANAGING_DIRECTOR","MARKETING_HEAD"] as StaffRole[]).includes(inviteRole) &&
+                  <TeamField key={inviteRole} teams={teams} required={inviteRole==="TEAM_LEADER"}/>}
               </div>
 
               <div className="pt-4 flex justify-end gap-3 border-t border-slate-100">
@@ -844,7 +917,7 @@ export default function SettingsClient({
               </div>
             </form>
           </div>
-        </div>
+        </WorkspaceDialog>
       )}
     </div>
   );

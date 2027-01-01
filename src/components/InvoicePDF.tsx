@@ -329,14 +329,14 @@ const styles = StyleSheet.create({
   },
 });
 
-export function InvoicePDF({ invoice }: { invoice: any }) {
+export function InvoicePDF({ invoice }: { invoice: import("@/lib/document-types").PrintableInvoice }) {
   const {
     invoiceNumber,
     buyerName,
     poNumber,
     currency,
     lineItems = [],
-    total,
+    total = 0,
     discount = 0,
     discountLabel,
     tax = 0,
@@ -358,42 +358,32 @@ export function InvoicePDF({ invoice }: { invoice: any }) {
 
   const adjustments = Array.isArray(invoice.adjustments)
     ? invoice.adjustments
-    : Array.isArray(invoice.lineItems?.adjustments)
-    ? invoice.lineItems.adjustments
     : [];
 
   const paymentPercentage =
     typeof invoice.paymentPercentage === "number"
       ? invoice.paymentPercentage
-      : typeof invoice.lineItems?.paymentPercentage === "number"
-      ? invoice.lineItems.paymentPercentage
-      : 100;
+        : 100;
 
   const grandTotal =
     typeof invoice.grandTotal === "number"
       ? invoice.grandTotal
-      : typeof invoice.lineItems?.grandTotal === "number"
-      ? invoice.lineItems.grandTotal
-      : total;
+        : total;
 
   const payableAmount =
     typeof invoice.payableAmount === "number"
       ? invoice.payableAmount
-      : typeof invoice.lineItems?.payableAmount === "number"
-      ? invoice.lineItems.payableAmount
-      : total;
+        : total;
 
   const remainingBalance =
     typeof invoice.remainingBalance === "number"
       ? invoice.remainingBalance
-      : typeof invoice.lineItems?.remainingBalance === "number"
-      ? invoice.lineItems.remainingBalance
-      : Math.max(0, grandTotal - payableAmount);
+        : Math.max(0, grandTotal - payableAmount);
 
-  const totalQty = lineItems.reduce((acc: number, item: any) => acc + (item.quantity || 0), 0);
-  const subtotal = invoice.subtotal ?? lineItems.reduce((acc: number, item: any) => acc + ((item.quantity || 0) * (item.unitPrice || 0)), 0);
+  const totalQty = lineItems.reduce((acc: number, item) => acc + (item.quantity || 0), 0);
+  const subtotal = invoice.subtotal ?? lineItems.reduce((acc: number, item) => acc + ((item.quantity || 0) * (item.unitPrice || 0)), 0);
 
-  const formatDate = (d: any) => {
+  const formatDate = (d?: string | Date | null) => {
     if (!d) return '—';
     const parsed = new Date(d);
     if (isNaN(parsed.getTime())) return '—';
@@ -463,11 +453,11 @@ export function InvoicePDF({ invoice }: { invoice: any }) {
             <Text style={styles.thItem}>ITEM#</Text>
             <Text style={styles.thDesc}>PRODUCT / DESCRIPTION</Text>
             <Text style={styles.thQty}>QTY</Text>
-            <Text style={styles.thPrice}>PRICE $</Text>
-            <Text style={styles.thTotal}>TOTAL $</Text>
+            <Text style={styles.thPrice}>PRICE ({currency || "USD"})</Text>
+            <Text style={styles.thTotal}>TOTAL ({currency || "USD"})</Text>
           </View>
 
-          {lineItems.map((item: any, idx: number) => (
+          {lineItems.map((item, idx: number) => (
             <View style={styles.trRow} key={idx} wrap={false}>
               <Text style={styles.tdItem}>{item.itemCode || '—'}</Text>
               <Text style={styles.tdDesc}>{item.description || '—'}</Text>
@@ -507,7 +497,7 @@ export function InvoicePDF({ invoice }: { invoice: any }) {
             )}
 
             {/* Adjustments (+ / -) */}
-            {adjustments.map((adj: any, idx: number) => {
+            {adjustments.map((adj, idx: number) => {
               const val = Number(adj.amount || 0);
               if (val === 0 && !adj.description) return null;
               const isAdd = adj.type === 'ADD';

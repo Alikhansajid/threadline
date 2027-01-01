@@ -1,3 +1,5 @@
+import { getOrgContext } from "@/lib/auth-helpers";
+import { inquiryScope } from "@/lib/order-scope";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
@@ -37,12 +39,16 @@ export async function GET(
 
     // Check authorization:
     // 1. Factory member belonging to the receiving organization
-    const isFactoryMember = session.user.organizationId === inquiry.organizationId;
+    const isFactoryMember = !!session.user.organizationId && (session.user.role === "OWNER" || session.user.role === "MARKETING_DEPARTMENT") &&
+      !!await prisma.inquiry.findFirst({
+        where: { id: inquiry.id, status: { not: "DRAFT" }, ...inquiryScope(await getOrgContext()) },
+        select: { id: true },
+      });
 
     // 2. Buyer who created or is linked to the inquiry
     const isBuyerOwner =
       inquiry.buyerUserId === session.user.id ||
-      (userEmail && inquiry.buyerEmail.toLowerCase() === userEmail);
+      (!inquiry.buyerUserId && userEmail && inquiry.buyerEmail.toLowerCase() === userEmail);
 
     if (!isFactoryMember && !isBuyerOwner) {
       return NextResponse.json({ error: "Access denied to this attachment" }, { status: 403 });
@@ -67,8 +73,8 @@ export async function GET(
     }
 
     return NextResponse.redirect(downloadUrl, 307);
-  } catch (error: any) {
+  } catch (error) {
     console.error("Inquiry attachment download error:", error);
-    return NextResponse.json({ error: error.message || "Failed to retrieve attachment" }, { status: 500 });
+    return NextResponse.json({ error: "Failed to retrieve attachment" }, { status: 500 });
   }
 }

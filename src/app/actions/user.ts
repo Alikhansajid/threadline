@@ -1,7 +1,8 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import bcrypt from "bcryptjs";
+import { hashPassword, verifyPassword } from "@/lib/password";
+import { allowRequest } from "@/lib/runtime-store";
 import crypto from "crypto";
 import { z } from "zod";
 import { auth } from "@/auth";
@@ -9,16 +10,34 @@ import { revalidatePath } from "next/cache";
 
 // ─── User Actions ─────────────────────────────────────────────────────────────
 
+const personName = z.string().trim().min(1, "Name is required").max(100);
+const emailAddress = z.string().trim().toLowerCase().email().max(254);
+const passwordSchema = z.string()
+  .min(8, "Password must be at least 8 characters long")
+  .regex(/[A-Z]/, "Password must contain at least one uppercase letter")
+  .regex(/[0-9]/, "Password must contain at least one number")
+  .refine(value => Buffer.byteLength(value) <= 72, "Password must be at most 72 bytes");
+
 const registerUserSchema = z.object({
-  firstName: z.string().min(1, "First name is required"),
-  lastName: z.string().min(1, "Last name is required"),
-  email: z.string().email("Invalid email address"),
-  password: z
-    .string()
-    .min(8, "Password must be at least 8 characters long")
-    .regex(/[A-Z]/, "Password must contain at least one uppercase letter")
-    .regex(/[0-9]/, "Password must contain at least one number"),
+  firstName: personName,
+  lastName: personName,
+  email: emailAddress,
+  password: passwordSchema,
   confirmPassword: z.string().min(1, "Confirm password is required"),
+});
+
+const profileSchema = z.strictObject({
+  firstName: personName,
+  lastName: personName,
+  imageUrl: z.string().max(4096).refine(value =>
+    !value || /^https?:\/\//i.test(value) && URL.canParse(value) ||
+    /^\/uploads\/[a-zA-Z0-9_.\/-]+$/.test(value), "Invalid profile image URL").optional(),
+});
+
+const changeSchema = z.strictObject({
+  currentPassword: z.string().optional(),
+  newPassword: passwordSchema,
+  confirmPassword: z.string(),
 });
 
 export async function registerUser(data: z.infer<typeof registerUserSchema>) {
@@ -34,6 +53,7 @@ export async function registerUser(data: z.infer<typeof registerUserSchema>) {
   }
 
   const normalizedEmail = email.toLowerCase().trim();
+  if (!await allowRequest("register", normalizedEmail, 5, 900)) return { error: "Please try again in 15 minutes." };
 
   // Check existing user
   const existingUser = await prisma.user.findUnique({
@@ -44,7 +64,7 @@ export async function registerUser(data: z.infer<typeof registerUserSchema>) {
     return { error: "An account with this email address already exists." };
   }
 
-  const hashedPassword = await bcrypt.hash(password, 12);
+  const hashedPassword = await hashPassword(password);
 
   try {
     const user = await prisma.user.create({
@@ -57,66 +77,50 @@ export async function registerUser(data: z.infer<typeof registerUserSchema>) {
     });
 
     return { success: true, userId: user.id };
-  } catch (error: any) {
+  } catch (error) {
     console.error("User registration error:", error);
     return { error: "Failed to create account. Please try again." };
   }
 }
 
-export async function updateUserProfile(data: {
-  firstName: string;
-  lastName: string;
-  imageUrl?: string;
-  userId?: string;
-}) {
+export async function updateUserProfile(data: z.infer<typeof profileSchema>) {
+  const userId = (await auth())?.user?.id;
+  if (!userId) return { error: "Unauthorized" };
+  const parsed = profileSchema.safeParse(data);
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
   try {
-    const session = await auth();
-    const userId = data.userId || session?.user?.id;
-
-    if (!userId) {
-      return { error: "Unauthorized" };
-    }
-
+    const { firstName, lastName, imageUrl } = parsed.data;
     await prisma.user.update({
-      where: { id: userId },
-      data: {
-        firstName: data.firstName,
-        lastName: data.lastName,
-        imageUrl: data.imageUrl ?? null,
-      },
+      where: { id: userId, deletedAt: null },
+      data: { firstName, lastName, imageUrl: imageUrl === "" ? null : imageUrl },
     });
 
     revalidatePath("/", "layout");
 
     return { success: true };
-  } catch (error: any) {
+  } catch (error) {
     console.error("Update User Profile Error:", error);
     return { error: "Failed to update profile." };
   }
 }
 
-export async function changePassword(data: {
-  currentPassword?: string;
-  newPassword: string;
-  confirmPassword?: string;
-  userId?: string;
-}) {
-  const session = await auth();
-  const userId = data.userId || session?.user?.id;
-
-  if (!userId) {
-    return { error: "Unauthorized" };
-  }
+export async function changePassword(data: z.infer<typeof changeSchema>) {
+  const userId = (await auth())?.user?.id;
+  if (!userId) return { error: "Unauthorized" };
+  if (!await allowRequest("password", userId, 6, 300)) return { error: "Please try again in 5 minutes." };
+  const parsed = changeSchema.safeParse(data);
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   const user = await prisma.user.findUnique({
-    where: { id: userId },
+    where: { id: userId, deletedAt: null },
+    select: { id: true, password: true },
   });
 
   if (!user) {
     return { error: "User not found." };
   }
 
-  if (data.confirmPassword && data.newPassword !== data.confirmPassword) {
+  if (data.newPassword !== data.confirmPassword) {
     return { error: "Passwords do not match." };
   }
 
@@ -125,35 +129,36 @@ export async function changePassword(data: {
     if (!data.currentPassword) {
       return { error: "Current password is required." };
     }
-    const isValid = await bcrypt.compare(data.currentPassword, user.password);
+    const isValid = await verifyPassword(data.currentPassword, user.password);
     if (!isValid) {
       return { error: "Incorrect current password." };
     }
   }
 
-  if (data.newPassword.length < 8) {
-    return { error: "New password must be at least 8 characters long." };
-  }
-
-  const hashedPassword = await bcrypt.hash(data.newPassword, 12);
-
-  await prisma.user.update({
-    where: { id: user.id },
-    data: { password: hashedPassword },
+  const password = await hashPassword(data.newPassword);
+  const updated = await prisma.$transaction(async tx => {
+    const result = await tx.user.updateMany({
+      where: { id: user.id, password: user.password, deletedAt: null },
+      data: { password },
+    });
+    if (result.count !== 1) return false;
+    await tx.passwordResetToken.updateMany({
+      where: { userId, usedAt: null }, data: { usedAt: new Date() },
+    });
+    return true;
   });
-
-  return { success: true };
+  return updated ? { success: true } : { error: "Account changed. Please try again." };
 }
 
-export async function changeUserPassword(data: { currentPassword?: string; newPassword: string; confirmPassword?: string; userId?: string }) {
-  return changePassword(data);
-}
-
-export async function sendPasswordReset({ email }: { email: string }): Promise<{ success: boolean; error?: string; devResetUrl?: string }> {
-  const normalizedEmail = email.toLowerCase().trim();
+export async function sendPasswordReset(input: { email: string }): Promise<{ success: boolean; error?: string }> {
+  const parsed = z.object({ email: emailAddress }).safeParse(input);
+  if (!parsed.success) return { success: false, error: "Invalid email address." };
+  const normalizedEmail = parsed.data.email;
+  if (!await allowRequest("recovery", normalizedEmail, 3, 900)) return { success: true };
 
   const user = await prisma.user.findUnique({
-    where: { email: normalizedEmail },
+    where: { email: normalizedEmail, deletedAt: null },
+    select: { id: true },
   });
 
   if (!user) {
@@ -187,27 +192,22 @@ export async function sendPasswordReset({ email }: { email: string }): Promise<{
         ? `${process.env.RESEND_FROM_NAME || "Threadline"} <${process.env.RESEND_FROM_EMAIL}>`
         : "onboarding@resend.dev";
 
-      const { data: resendData, error: resendErr } = await resend.emails.send({
+      const { error: resendErr } = await resend.emails.send({
         from: fromAddress,
         to: normalizedEmail,
         subject: "Reset your Threadline password",
         html: `<div style="font-family: sans-serif; padding: 20px;">
           <h2>Password Reset Request</h2>
-          <p>Hi ${user.firstName || "there"},</p>
+          <p>Hello,</p>
           <p>You requested a password reset for your Threadline account. Click the button below to set a new password:</p>
           <p><a href="${resetUrl}" style="background-color: #059669; color: white; padding: 10px 18px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">Reset Password</a></p>
           <p style="color: #666; font-size: 12px;">This link will expire in 1 hour.</p>
         </div>`,
       });
 
-      if (resendErr) {
-        console.error("❌ Resend API Returned Error:", resendErr);
-      } else {
-        console.log("✅ Resend Email Sent Successfully ID:", resendData?.id);
-        sent = true;
-      }
-    } catch (e) {
-      console.error("Resend error sending reset password email:", e);
+      sent = !resendErr;
+    } catch {
+      console.error("Password reset delivery failed via Resend.");
     }
   }
 
@@ -216,7 +216,8 @@ export async function sendPasswordReset({ email }: { email: string }): Promise<{
     try {
       const nodemailer = await import("nodemailer");
       const transporter = nodemailer.createTransport({
-        host: process.env.SMTP_HOST,
+        connectionTimeout: 5000, greetingTimeout: 5000, socketTimeout: 15000,
+          host: process.env.SMTP_HOST,
         port: Number(process.env.SMTP_PORT) || 587,
         secure: Number(process.env.SMTP_PORT) === 465,
         auth: {
@@ -231,59 +232,48 @@ export async function sendPasswordReset({ email }: { email: string }): Promise<{
         subject: "Reset your Threadline password",
         html: `<div style="font-family: sans-serif; padding: 20px;">
           <h2>Password Reset Request</h2>
-          <p>Hi ${user.firstName || "there"},</p>
+          <p>Hello,</p>
           <p>You requested a password reset for your Threadline account. Click the button below to set a new password:</p>
           <p><a href="${resetUrl}" style="background-color: #059669; color: white; padding: 10px 18px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">Reset Password</a></p>
           <p style="color: #666; font-size: 12px;">This link will expire in 1 hour.</p>
         </div>`,
       });
       sent = true;
-    } catch (e) {
-      console.error("SMTP error sending reset password email:", e);
+    } catch {
+      console.error("Password reset delivery failed via SMTP.");
     }
   }
-
-  // Always log reset link in server console for local testing
-  console.log("\n=======================================================");
-  console.log("🔑 [PASSWORD RESET LINK GENERATED]");
-  console.log(`User: ${normalizedEmail}`);
-  console.log(`Reset Link: ${resetUrl}`);
-  console.log("=======================================================\n");
-
-  return { success: true, devResetUrl: resetUrl };
+  if (!sent) console.error("Password reset email could not be sent.");
+  return { success: true };
 }
 
-export async function resetPassword(data: { token: string; newPassword: string }) {
-  if (!data.token) {
-    return { error: "Invalid or missing token." };
-  }
+export async function resetPassword(data: { token: string; newPassword: string }): Promise<{ success?: boolean; error?: string }> {
+  const parsed = z.strictObject({
+    token: z.string().regex(/^[a-f0-9]{64}$/, "Invalid reset link."),
+    newPassword: passwordSchema,
+  }).safeParse(data);
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
 
-  if (data.newPassword.length < 8) {
-    return { error: "Password must be at least 8 characters long." };
-  }
-
-  const tokenHash = crypto.createHash("sha256").update(data.token).digest("hex");
-
-  const resetRecord = await prisma.passwordResetToken.findUnique({
-    where: { tokenHash },
+  const tokenHash = crypto.createHash("sha256").update(parsed.data.token).digest("hex");
+  const record = await prisma.passwordResetToken.findUnique({
+    where: { tokenHash, usedAt: null, expiresAt: { gt: new Date() } },
+    select: { userId: true },
   });
+  const invalid = { error: "This password reset link is invalid or has expired." };
+  if (!record) return invalid;
 
-  if (!resetRecord || resetRecord.usedAt || resetRecord.expiresAt < new Date()) {
-    return { error: "This password reset link is invalid or has expired." };
-  }
-
-  const hashedPassword = await bcrypt.hash(data.newPassword, 12);
-
-  await prisma.$transaction([
-    prisma.user.update({
-      where: { id: resetRecord.userId },
-      data: { password: hashedPassword },
-    }),
-    prisma.passwordResetToken.update({
-      where: { id: resetRecord.id },
-      data: { usedAt: new Date() },
-    }),
-  ]);
-
-  return { success: true };
+  const password = await hashPassword(parsed.data.newPassword);
+  return prisma.$transaction(async tx => {
+    const now = new Date();
+    const claimed = await tx.passwordResetToken.updateMany({
+      where: { tokenHash, userId: record.userId, usedAt: null, expiresAt: { gt: now } },
+      data: { usedAt: now },
+    });
+    if (claimed.count !== 1) return invalid;
+    await tx.user.update({ where: { id: record.userId, deletedAt: null }, data: { password } });
+    await tx.passwordResetToken.updateMany({
+      where: { userId: record.userId, usedAt: null }, data: { usedAt: now },
+    });
+    return { success: true };
+  });
 }

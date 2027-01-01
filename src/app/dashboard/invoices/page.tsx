@@ -1,14 +1,18 @@
+import { readInvoice } from "@/lib/document-types";
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Plus, FileText, Calendar, Edit } from "lucide-react";
 import { getInvoices } from "@/app/actions/invoices";
 
-export default async function InvoicesPage() {
+export default async function InvoicesPage({searchParams}: {searchParams: Promise<{page?: string}>}) {
   const session = await auth();
   if (!session?.user?.id) redirect("/sign-in");
 
-  const { invoices } = await getInvoices();
+  const page = Number((await searchParams).page ?? 1);
+  if (!Number.isSafeInteger(page) || page < 1 || page > 1000000) redirect("/dashboard/invoices");
+  const { invoices, hasNext } = await getInvoices(page);
+  if (page > 1 && !invoices.length) redirect("/dashboard/invoices");
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto w-full">
@@ -28,7 +32,7 @@ export default async function InvoicesPage() {
       </div>
 
       {/* Invoice Records Table */}
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-x-auto">
         {invoices.length === 0 ? (
           <div className="p-12 text-center">
             <FileText className="h-12 w-12 text-slate-300 mx-auto mb-4" />
@@ -75,7 +79,7 @@ export default async function InvoicesPage() {
                     statusClass = "bg-emerald-50 text-emerald-600 border-emerald-100";
                   }
 
-                  const lineItemsData = invoice.lineItems as any;
+                  const lineItemsData = readInvoice(invoice.lineItems);
                   const paymentPct =
                     typeof lineItemsData?.paymentPercentage === "number"
                       ? lineItemsData.paymentPercentage
@@ -134,6 +138,13 @@ export default async function InvoicesPage() {
         )}
       </div>
 
+      {(page > 1 || hasNext) && (
+        <nav aria-label="Invoice pages" className="flex items-center justify-center gap-4 text-sm font-semibold">
+          {page > 1 && <Link className="rounded-lg border bg-white px-4 py-3" href={"/dashboard/invoices?page="+(page-1)}>Previous</Link>}
+          <span>Page {page}</span>
+          {hasNext && <Link className="rounded-lg border bg-white px-4 py-3" href={"/dashboard/invoices?page="+(page+1)}>Next</Link>}
+        </nav>
+      )}
       <p className="text-[10px] text-slate-400 text-center">
         Powered by Threadline
       </p>

@@ -1,3 +1,4 @@
+import { yarnRows, measurements, accessoryRows, ribRate, yarnRate } from "@/lib/costing-data";
 import React from "react";
 import { Document, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
 
@@ -344,37 +345,24 @@ const prodStyles = StyleSheet.create({
 });
 
 interface CostingPDFProps {
-  sheet?: any;
-  costingSheet?: any;
-  organization?: any;
+  sheet?: import("@/lib/costing-data").CostEstimate;
+  costingSheet?: import("@prisma/client").CostingSheet;
+  organization?: import("@/lib/document-types").OfficeSummary;
 }
 
 export const CostingPDF: React.FC<CostingPDFProps> = ({ sheet, costingSheet, organization }) => {
   // If invoked from PrintCostingClient with full production costing sheet
   if (costingSheet) {
-    const yarnComponents =
-      typeof costingSheet.yarnComponents === "string"
-        ? JSON.parse(costingSheet.yarnComponents)
-        : costingSheet.yarnComponents || [];
-    const mainBodyComponents =
-      typeof costingSheet.mainBodyComponents === "string"
-        ? JSON.parse(costingSheet.mainBodyComponents)
-        : costingSheet.mainBodyComponents || [];
-    const ribComponents =
-      typeof costingSheet.ribComponents === "string"
-        ? JSON.parse(costingSheet.ribComponents)
-        : costingSheet.ribComponents || [];
-    const accessories =
-      typeof costingSheet.accessories === "string"
-        ? JSON.parse(costingSheet.accessories)
-        : costingSheet.accessories || [];
+    const yarnComponents = yarnRows(costingSheet.yarnComponents);
+    const mainBodyComponents = measurements(costingSheet.mainBodyComponents);
+    const ribComponents = measurements(costingSheet.ribComponents);
+    const accessories = accessoryRows(costingSheet.accessories);
 
     const baseCurrency = costingSheet.baseCurrency || "PKR";
     const bagWeight = costingSheet.bagWeightKg || 45.3592;
 
-    const totalYarnCost = yarnComponents.reduce((acc: number, y: any) => acc + (y.usagePercent || 0) * (y.bagRate || 0), 0);
-    const perKgYarnCost = bagWeight > 0 ? totalYarnCost / bagWeight : 0;
-    const totalTrimsCost = accessories.reduce((acc: number, a: any) => acc + (a.price || 0), 0);
+    const perKgYarnCost = yarnRate(yarnComponents, bagWeight);
+    const totalTrimsCost = accessories.reduce((acc: number, a) => acc + (a.price || 0), 0);
 
     return (
       <Document>
@@ -389,7 +377,7 @@ export const CostingPDF: React.FC<CostingPDFProps> = ({ sheet, costingSheet, org
               <Text style={prodStyles.poweredBy}>Powered by Threadline</Text>
               <Text style={prodStyles.refText}>Ref: {costingSheet.sheetNumber || "CST-2026-001"}</Text>
               <Text style={prodStyles.dateText}>
-                Date: {costingSheet.createdAt ? new Date(costingSheet.createdAt).toLocaleDateString() : new Date().toLocaleDateString()}
+                Date: {costingSheet.createdAt ? new Date(costingSheet.createdAt).toLocaleDateString() : "Draft"}
               </Text>
             </View>
           </View>
@@ -478,11 +466,11 @@ export const CostingPDF: React.FC<CostingPDFProps> = ({ sheet, costingSheet, org
                       <Text style={[prodStyles.thText, { width: "25%", textAlign: "right" }]}>Usage</Text>
                       <Text style={[prodStyles.thText, { width: "30%", textAlign: "right" }]}>Bag Rate</Text>
                     </View>
-                    {yarnComponents.map((y: any, idx: number) => (
+                    {yarnComponents.map((y, idx: number) => (
                       <View key={idx} style={prodStyles.trRow}>
                         <Text style={[prodStyles.tdText, { width: "45%" }]}>{y.count || "Yarn"}</Text>
                         <Text style={[prodStyles.tdText, { width: "25%", textAlign: "right" }]}>
-                          {((y.usagePercent || 0) * 100).toFixed(0)}%
+                          {y.usagePercent.toFixed(2)}%
                         </Text>
                         <Text style={[prodStyles.tdText, { width: "30%", textAlign: "right" }]}>
                           {Number(y.bagRate || 0).toLocaleString()}
@@ -519,7 +507,7 @@ export const CostingPDF: React.FC<CostingPDFProps> = ({ sheet, costingSheet, org
                   <Text style={[prodStyles.thText, { width: "65%" }]}>Item</Text>
                   <Text style={[prodStyles.thText, { width: "35%", textAlign: "right" }]}>{baseCurrency} / Pcs</Text>
                 </View>
-                {accessories.filter((a: any) => (a.price || 0) > 0).map((a: any, idx: number) => (
+                {accessories.filter((a) => (a.price || 0) > 0).map((a, idx: number) => (
                   <View key={idx} style={prodStyles.trRow}>
                     <Text style={[prodStyles.tdText, { width: "65%" }]}>{a.item}</Text>
                     <Text style={[prodStyles.tdText, { width: "35%", textAlign: "right" }]}>{Number(a.price || 0).toFixed(2)}</Text>
@@ -556,10 +544,10 @@ export const CostingPDF: React.FC<CostingPDFProps> = ({ sheet, costingSheet, org
                     </Text>
                   </View>
                 ) : (
-                  mainBodyComponents.map((f: any, i: number) => {
-                    const l = parseFloat(f.length) || 0; const lm = parseFloat(f.lMargin) || 0;
-                    const w = parseFloat(f.width) || 0; const wm = parseFloat(f.wMargin) || 0;
-                    const p = parseFloat(f.pcs) || 1;
+                  mainBodyComponents.map((f, i: number) => {
+                    const l = f.length || 0; const lm = f.lMargin || 0;
+                    const w = f.width || 0; const wm = f.wMargin || 0;
+                    const p = f.pcs || 1;
                     const wFab = costingSheet.fabricWidthInches || 58;
                     const lenDiv = costingSheet.fabricUnit === "YARDS" ? 36 : 39.3701;
                     const meters = ((l + lm) * (w + wm) * p) / (wFab * lenDiv);
@@ -590,10 +578,10 @@ export const CostingPDF: React.FC<CostingPDFProps> = ({ sheet, costingSheet, org
               </>
             ) : (
               <>
-                {mainBodyComponents.map((f: any, i: number) => {
-                  const l = parseFloat(f.length) || 0; const lm = parseFloat(f.lMargin) || 0;
-                  const w = parseFloat(f.width) || 0; const wm = parseFloat(f.wMargin) || 0;
-                  const g = parseFloat(f.gsm) || 0; const p = parseFloat(f.pcs) || 1;
+                {mainBodyComponents.map((f, i: number) => {
+                  const l = f.length || 0; const lm = f.lMargin || 0;
+                  const w = f.width || 0; const wm = f.wMargin || 0;
+                  const g = f.gsm || 0; const p = f.pcs || 1;
                   const grams = (((l + lm) * (w + wm) * g) / 1550) * p;
                   const cost = (grams * (costingSheet.fabricPerKgRate || 0)) / 1000;
                   return (
@@ -605,12 +593,12 @@ export const CostingPDF: React.FC<CostingPDFProps> = ({ sheet, costingSheet, org
                   );
                 })}
 
-                {costingSheet.hasRib && ribComponents.map((f: any, i: number) => {
-                  const l = parseFloat(f.length) || 0; const lm = parseFloat(f.lMargin) || 0;
-                  const w = parseFloat(f.width) || 0; const wm = parseFloat(f.wMargin) || 0;
-                  const g = parseFloat(f.gsm) || 0; const p = parseFloat(f.pcs) || 1;
+                {costingSheet.hasRib && ribComponents.map((f, i: number) => {
+                  const l = f.length || 0; const lm = f.lMargin || 0;
+                  const w = f.width || 0; const wm = f.wMargin || 0;
+                  const g = f.gsm || 0; const p = f.pcs || 1;
                   const grams = (((l + lm) * (w + wm) * g) / 1550) * p;
-                  const rate = costingSheet.ribFabricPerKgRate || costingSheet.fabricPerKgRate || 0;
+                  const rate = ribRate(costingSheet);
                   const cost = (grams * rate) / 1000;
                   return (
                     <View key={"rb" + i} style={prodStyles.bdTrRow} wrap={false}>
@@ -741,19 +729,20 @@ export const CostingPDF: React.FC<CostingPDFProps> = ({ sheet, costingSheet, org
   }
 
   // Fallback for CostingForm
-  const comp = sheet?.components || {};
+  if (!sheet) return null;
+  const comp = sheet.components;
   const fabrics = Array.isArray(comp.fabrics) ? comp.fabrics : [];
   const trims = Array.isArray(comp.trims) ? comp.trims : [];
   const processing = comp.processing || {};
   const overhead = comp.overhead || {};
 
-  const formatCurrency = (val: any) => {
+  const formatCurrency = (val: unknown) => {
     const num = Number(val);
     return isNaN(num) ? "0.00" : num.toFixed(2);
   };
 
-  const totalFabricCost = fabrics.reduce((sum: number, f: any) => sum + (Number(f.weight) * Number(f.rate) || 0), 0);
-  const totalTrimCost = trims.reduce((sum: number, t: any) => sum + (Number(t.qty) * Number(t.rate) || 0), 0);
+  const totalFabricCost = fabrics.reduce((sum: number, f) => sum + (Number(f.weight) * Number(f.rate) || 0), 0);
+  const totalTrimCost = trims.reduce((sum: number, t) => sum + (Number(t.qty) * Number(t.rate) || 0), 0);
   
   const processItems = [
     { name: "Cutting", val: processing.cutting },
@@ -783,7 +772,7 @@ export const CostingPDF: React.FC<CostingPDFProps> = ({ sheet, costingSheet, org
           </View>
           <View style={styles.factoryInfo}>
             <Text style={styles.factoryName}>{sheet?.factoryName || "Threadline Partner"}</Text>
-            <Text style={{ color: "#64748B", fontSize: 8 }}>Date: {new Date(sheet?.createdAt || Date.now()).toLocaleDateString()}</Text>
+            <Text style={{ color: "#64748B", fontSize: 8 }}>Date: {sheet?.createdAt ? new Date(sheet.createdAt).toLocaleDateString() : "Draft"}</Text>
           </View>
         </View>
 
@@ -828,7 +817,7 @@ export const CostingPDF: React.FC<CostingPDFProps> = ({ sheet, costingSheet, org
           <Text style={styles.colTotal}>Total ($)</Text>
         </View>
 
-        {fabrics.map((f: any, idx: number) => (
+        {fabrics.map((f, idx: number) => (
           <View key={"f-" + idx} style={styles.tableRow}>
             <Text style={styles.colName}>Fabric: {f.fabricType || "N/A"}</Text>
             <Text style={styles.colQty}>{f.weight}</Text>
@@ -838,7 +827,7 @@ export const CostingPDF: React.FC<CostingPDFProps> = ({ sheet, costingSheet, org
           </View>
         ))}
 
-        {trims.map((t: any, idx: number) => (
+        {trims.map((t, idx: number) => (
           <View key={"t-" + idx} style={styles.tableRow}>
             <Text style={styles.colName}>Trim: {t.item || "N/A"}</Text>
             <Text style={styles.colQty}>{t.qty}</Text>

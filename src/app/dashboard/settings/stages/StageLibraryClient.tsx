@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/lib/confirm-action";
 import React, { useState } from "react";
 import {
   DndContext,
@@ -18,16 +19,7 @@ import {
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import {
-  GripVertical,
-  Plus,
-  Pencil,
-  Trash2,
-  Lock,
-  Check,
-  AlertCircle,
-  Loader2,
-} from "lucide-react";
+import { GripVertical, Plus, Pencil, Trash2, Lock, AlertCircle, Loader2 } from "lucide-react";
 import { toast } from "react-hot-toast";
 import {
   createStageTemplate,
@@ -230,7 +222,7 @@ export default function StageLibraryClient({
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this stage template?")) return;
+    if (!await confirmAction("Are you sure you want to delete this stage template?", "Delete stage template", true)) return;
     const res = await deleteStageTemplate(id);
     if (res?.error) {
       toast.error(res.error);
