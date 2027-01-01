@@ -24,6 +24,19 @@ GOOGLE_CLIENT_SECRET=""
 8. Restart the development server with `npm run dev`. Visit [local signup](http://localhost:3000/sign-up) and choose **Sign up with Google**. Test with a fresh account, sign out, then use **Sign in with Google** with the same account. Threadline uses the Google account ID to identify returning users. A password account with the same email stays separate and must use its original sign-in method.
 9. For deployment, configure a production web client using your actual HTTPS domain and the same callback path. Set the app URL and Google credentials in the deployment environment. Review the audience and publishing status before opening access to customers.
 
+## Vercel deployment
+
+Open [Google Auth Platform → Clients](https://console.cloud.google.com/auth/clients) and edit the **Web application** client whose ID is configured in Vercel. Preserve the local callback if the client is shared.
+
+| Google field | Production value |
+| --- | --- |
+| Authorized JavaScript origins | `https://threadline-sable.vercel.app` |
+| Authorized redirect URIs | `https://threadline-sable.vercel.app/api/auth/callback/google` |
+
+In [Vercel project settings](https://vercel.com/dashboard), check **Environment Variables → Production**. Keep `AUTH_SECRET` stable and private. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and the correct `DATABASE_URL`. Both `AUTH_URL` and `NEXT_PUBLIC_APP_URL` should use `https://threadline-sable.vercel.app` without a trailing slash. Remove any conflicting legacy localhost URL in the hosted configuration. Keep localhost values in the local environment.
+
+[Redeploy after changing Vercel settings](https://vercel.com/docs/environment-variables/managing-environment-variables). Check [the production provider list](https://threadline-sable.vercel.app/api/auth/providers) for the exact Google callback above. If the provider list gives HTTP 500, open Vercel Runtime Logs for that request and check the Auth.js error name. A missing [Auth.js secret](https://authjs.dev/getting-started/deployment) is one possible cause. Keep raw logs and secrets private.
+
 ## Email and password
 
 Keep a stable `AUTH_SECRET` across all app instances. Set `NEXT_PUBLIC_APP_URL` to the browser origin for reset links. Check `.env.local` when diagnosing configuration because its settings override `.env` during ordinary local development.

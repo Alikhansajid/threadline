@@ -85,6 +85,30 @@ export async function verifyAuth({origin,db,mail,root}){
     headless:true,args:["--disable-extensions","--disable-background-networking"]});
   let stage="signup";
   try{
+    for (const path of ["/sign-in","/sign-up"]) {
+      stage="Google authorization from "+path;
+      const check=await browser.newPage();
+      await check.setRequestInterception(true);
+      check.on("request",request=>{
+        if(new URL(request.url()).origin===origin)void request.continue();
+        else void request.abort();
+      });
+      await check.goto(origin+path,{waitUntil:"networkidle0"});
+      const [outbound]=await Promise.all([
+        check.waitForRequest(req=>new URL(req.url()).origin==="https://accounts.google.com",{timeout:12000}),
+        check.click('[aria-label="Continue with Google"]'),
+      ]);
+      const url=new URL(outbound.url());
+      assert.equal(url.pathname,"/o/oauth2/v2/auth");
+      assert.equal(url.searchParams.get("client_id"),"test-only");
+      assert.equal(url.searchParams.get("redirect_uri"),origin+"/api/auth/callback/google");
+      assert.equal(url.searchParams.get("code_challenge_method"),"S256");
+      assert(!url.searchParams.has("client_secret"));
+      assert((await browser.cookies()).some(c=>c.name.endsWith("authjs.pkce.code_verifier") && c.httpOnly));
+      await check.close();
+    }
+    console.log("Both Google buttons initiated PKCE with the expected callback and cookie");
+    stage="signup";
     const page=await browser.newPage();
     page.setDefaultTimeout(18000);
     const visit=async path=>{await page.goto(origin+path,{waitUntil:"networkidle0"})};

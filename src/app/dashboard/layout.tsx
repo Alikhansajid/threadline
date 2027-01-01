@@ -1,6 +1,7 @@
 import { dashboardAccess } from "@/lib/dashboard-access";
 import { inquiryScope } from "@/lib/order-scope";
-import { auth, signOut } from "@/auth";
+import { signOut } from "@/auth";
+import { currentSession } from "@/lib/auth-helpers";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { DashboardShell } from "@/components/DashboardShell";
@@ -10,7 +11,7 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const session = await auth();
+  const session = await currentSession();
   if (!session?.user?.id) redirect("/sign-in");
   const userId = session.user.id;
 

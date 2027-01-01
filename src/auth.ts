@@ -43,7 +43,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   },
 
   providers: [
-    ...(googleEnabled ? [Google({clientId, clientSecret, profile: googleProfile})] : []),
+    ...(googleEnabled ? [Google({
+      clientId, clientSecret, profile: googleProfile,
+      // Avoid a discovery round trip on every sign-in. Auth.js still handles OIDC and PKCE.
+      authorization: "https://accounts.google.com/o/oauth2/v2/auth",
+    })] : []),
     Credentials({
       name: "credentials",
       credentials: {
@@ -121,7 +125,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             deletedAt: null,
             ...(targetOrgId ? { organizationId: targetOrgId } : {}),
           },
-          include: { organization: true },
+          select: { organizationId:true, role:true, organization:{select:{name:true}} },
           orderBy: { createdAt: "asc" },
         });
 
@@ -131,12 +135,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           token.role = membership.role;
         } else {
           // Fallback to first available active membership if targetOrgId is invalid
-          const fallback = await prisma.orgMembership.findFirst({
+          const fallback = targetOrgId && await prisma.orgMembership.findFirst({
             where: {
               userId: token.userId, user: { deletedAt: null },
               deletedAt: null,
             },
-            include: { organization: true },
+            select: { organizationId:true, role:true, organization:{select:{name:true}} },
             orderBy: { createdAt: "asc" },
           });
 

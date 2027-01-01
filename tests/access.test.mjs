@@ -589,6 +589,7 @@ test("production rendering withholds identifiers, deadline, prices and hidden st
 
 test("general office actions redirect production accounts while dedicated reporting can load membership", async () => {
   const { getOrgContext, getStaffContext } = isolated("lib/auth-helpers", {
+    react: load("react"),
     "./subscription-gate": {},
     "next/navigation": { redirect: path => { throw Error(path); } },
     "@/lib/team-store": {}, "@/auth": { auth: () => ({ user: { id: "employee", organizationId: "office" } }) },
@@ -894,6 +895,7 @@ test("office access checks trial and payment grace dates, including missing or i
 test("expired owners can reach billing recovery while operational context redirects", async () => {
   let role = "OWNER";
   const { getOfficeMembership, getOrgContext } = isolated("lib/auth-helpers", {
+    react: load("react"),
     "./subscription-gate": gate,
     "next/navigation": { redirect: path => { throw Error(path); } },
     "@/lib/team-store": { teamsAvailable: () => false },

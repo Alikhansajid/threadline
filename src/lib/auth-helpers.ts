@@ -4,6 +4,10 @@ import { getSubscriptionAccess } from "./subscription-gate";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { OrgRole } from "@prisma/client";
+import { cache } from "react";
+
+// Only share within the current server render, never across users or requests.
+export const currentSession = cache(async () => auth());
 
 // General office actions cannot serve a production account.
 export async function getOrgContext() {
@@ -20,8 +24,8 @@ export async function getOfficeMembership() {
   return ctx;
 }
 
-export async function getStaffContext() {
-  const session = await auth();
+export const getStaffContext = cache(async () => {
+  const session = await currentSession();
   if (!session?.user?.id) throw new Error("Unauthorized");
   if (!session.user.organizationId) throw new Error("No organization");
 
@@ -44,9 +48,10 @@ export async function getStaffContext() {
   if (!membership || membership.role === "BUYER") throw new Error("Membership not found");
 
   const teamsEnabled = membership.role !== "PRODUCTION_DEPARTMENT" && await teamsAvailable();
-  const authority = teamsEnabled ? await staffAuthority(prisma, organization.id, session.user.id) : null;
+  const [authority, inquiryTeams, ownershipEnabled] = teamsEnabled
+    ? await Promise.all([staffAuthority(prisma, organization.id, session.user.id), inquiryTeamsAvailable(), ownershipAvailable()])
+    : [null, false, false] as const;
   if (teamsEnabled && (!authority || authority.role !== membership.role)) throw new Error("Membership changed");
-  const [inquiryTeams, ownershipEnabled] = teamsEnabled ? await Promise.all([inquiryTeamsAvailable(), ownershipAvailable()]) : [false, false];
   return {
     teamsEnabled, inquiryTeams, ownershipEnabled,
     title: authority?.title,
@@ -61,7 +66,7 @@ export async function getStaffContext() {
     isProductionDepartment: membership.role === "PRODUCTION_DEPARTMENT",
     isMarketingDepartment: membership.role === "MARKETING_DEPARTMENT",
   };
-}
+});
 
 export async function getOrgContextWithRole() {
   return getOrgContext();

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { signIn } from "next-auth/react";
+import { startGoogleLogin } from "@/app/actions/google-login";
 import { Loader2 } from "lucide-react";
 
 interface GoogleSignInButtonProps {
@@ -16,18 +16,27 @@ export function GoogleSignInButton({
   buttonText = "Continue with Google",
 }: GoogleSignInButtonProps) {
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
   const handleGoogleSignIn = async () => {
     try {
       setLoading(true);
-      await signIn("google", { callbackUrl });
-    } catch (error) {
-      console.error("Google sign in error:", error);
+      setError("");
+      const result = await startGoogleLogin(callbackUrl);
+      if (result.url) {
+        window.location.assign(result.url);
+        return;
+      }
+      setError(result.error || "Google sign-in is unavailable.");
+      setLoading(false);
+    } catch {
+      setError("Could not start Google sign-in. Try again or use email.");
       setLoading(false);
     }
   };
 
   return (
+    <>
     <button
       type="button"
       onClick={handleGoogleSignIn}
@@ -57,7 +66,9 @@ export function GoogleSignInButton({
           />
         </svg>
       )}
-      <span>{buttonText}</span>
+      <span>{loading ? "Connecting to Google…" : buttonText}</span>
     </button>
+    {error && <p role="alert" className="break-words rounded-xl bg-amber-50 p-3 text-sm text-amber-950">{error}</p>}
+    </>
   );
 }
