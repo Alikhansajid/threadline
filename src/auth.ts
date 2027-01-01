@@ -2,18 +2,32 @@ import NextAuth from "next-auth";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
+import { clientId, clientSecret, googleEnabled, googleProfile } from "@/lib/google-auth";
+import type { Adapter } from "next-auth/adapters";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { allowRequest } from "@/lib/runtime-store";
 import { z } from "zod";
 
 const credentialsSchema = z.object({
-  email: z.string().email(),
+  email: z.string().trim().toLowerCase().email(),
   password: z.string().min(8),
 });
 
+const adapter: Adapter = {
+  ...PrismaAdapter(prisma),
+  // Only Google creates users through this adapter. Password signup uses registerUser.
+  async createUser(user) {
+    const created = await prisma.user.create({data:{
+      email: user.email, firstName: user.firstName, lastName: user.lastName,
+      imageUrl: user.image, emailVerified: new Date(),
+    },select:{id:true,email:true,firstName:true,lastName:true,imageUrl:true,emailVerified:true}});
+    return {...created, image:created.imageUrl};
+  },
+};
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  adapter: PrismaAdapter(prisma),
+  adapter,
   useSecureCookies: process.env.NODE_ENV === "production" || process.env.AUTH_URL?.startsWith("https://") || undefined,
 
   session: {
@@ -29,11 +43,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   },
 
   providers: [
-    Google({
-      clientId: process.env.GOOGLE_CLIENT_ID || process.env.AUTH_GOOGLE_ID,
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET || process.env.AUTH_GOOGLE_SECRET,
-      allowDangerousEmailAccountLinking: true,
-    }),
+    ...(googleEnabled ? [Google({clientId, clientSecret, profile: googleProfile})] : []),
     Credentials({
       name: "credentials",
       credentials: {
@@ -74,12 +84,23 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   ],
 
   callbacks: {
+    async signIn({ account, user, profile }) {
+      if (account?.provider !== "google") return account?.provider === "credentials";
+      if (profile?.email_verified !== true || !user.email || profile.sub !== account.providerAccountId) return false;
+      const linked = await prisma.account.findUnique({
+        where:{provider_providerAccountId:{provider:"google",providerAccountId:account.providerAccountId}},
+        select:{user:{select:{id:true,deletedAt:true}}},
+      });
+      return !linked || (!linked.user.deletedAt && linked.user.id === user.id);
+    },
     async jwt({ token, user, trigger, session }) {
       if (user) {
         token.userId = user.id;
         token.email = user.email!;
         token.firstName = user.firstName;
         token.lastName = user.lastName;
+        if ("imageUrl" in user && typeof user.imageUrl === "string") token.picture = user.imageUrl;
+        token.name = [user.firstName,user.lastName].filter(Boolean).join(" ") || user.name || null;
       }
 
       if (trigger === "update" && session?.user) {

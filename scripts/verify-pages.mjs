@@ -41,9 +41,10 @@ export async function verifyPages({ root, db, target, env, build, completed, vis
   if (!completed) for (const id of ["merchant","peer","other"]) {
     await db.order.update({where:{id},data:{buyerName:"SyntheticBuyer-"+id,poNumber:"SyntheticPO-"+id}});
   }
+  const mail=process.argv.includes("--auth-flow") ? await (await import("./verify-auth.mjs")).inbox() : null;
   const app = spawn(process.execPath, [join(root, "node_modules/next/dist/bin/next"), "start", "-H", "127.0.0.1", "-p", "0"], {
     cwd, windowsHide: true, stdio: ["ignore","pipe","ignore"],
-    env: {...env, DATABASE_URL:target, DIRECT_URL:target, AUTH_SECRET:randomBytes(32).toString("hex"),
+    env: {...env, ...mail?.env, DATABASE_URL:target, DIRECT_URL:target, AUTH_SECRET:randomBytes(32).toString("hex"),
       AUTH_TRUST_HOST:"true",NEXT_TELEMETRY_DISABLED:"1"},
   });
   try {
@@ -57,6 +58,10 @@ export async function verifyPages({ root, db, target, env, build, completed, vis
         if (local && output.includes("Ready")) {clearTimeout(timer);resolve(local[0]);}
       });
     });
+    if(mail){
+      await (await import("./verify-auth.mjs")).verifyAuth({origin,db,mail,root});
+      return;
+    }
     const clients=[], reviews=[];
     const focus=extended && process.argv.find(arg=>arg.startsWith("--roles="))?.slice(8).split(",");
     if(focus)assert(focus.every(role=>Object.hasOwn(roles,role)));
@@ -186,6 +191,7 @@ export async function verifyPages({ root, db, target, env, build, completed, vis
     }
     if(loadTest)await (await import("./load-workspace.mjs")).loadWorkspace(clients);
   } finally {
+    mail?.close();
     if (app.exitCode === null && app.signalCode === null) {
       const exited = once(app,"exit");
       app.kill();

@@ -40,8 +40,42 @@ const changeSchema = z.strictObject({
   confirmPassword: z.string(),
 });
 
-export async function registerUser(data: z.infer<typeof registerUserSchema>) {
+function signupToken(email: string, code: string) {
+  const key = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;
+  if (!key) throw Error("Missing authentication secret");
+  return crypto.createHmac("sha256", key).update("signup:" + email + ":" + code).digest("hex");
+}
+
+export async function requestSignupCode(data: z.infer<typeof registerUserSchema>) {
   const validation = registerUserSchema.safeParse(data);
+  if (!validation.success) return { error: validation.error.issues[0].message };
+  const { email, password, confirmPassword } = validation.data;
+  if (password !== confirmPassword) return { error: "Passwords do not match." };
+  if (!await allowRequest("signup-mail", email, 3, 900)) return { error: "Please wait 15 minutes before requesting another code." };
+  if (await prisma.user.findUnique({where:{email},select:{id:true}})) {
+    return { error: "An account already uses this email. Sign in or reset your password." };
+  }
+  const code = crypto.randomInt(100_000_000).toString().padStart(8, "0");
+  const identifier = "signup:" + email;
+  const token = signupToken(email, code);
+  await prisma.verificationToken.deleteMany({where:{identifier:{startsWith:"signup:"},expires:{lte:new Date()}}});
+  const expires = new Date(Date.now()+600_000);
+  await prisma.verificationToken.create({data:{identifier,token,expires}});
+  const sent = await deliverAccountEmail(email, "Verify your Threadline email",
+    `<p>Enter this code on the Threadline signup page within 10 minutes.</p>
+     <p style="font-size:28px;letter-spacing:4px"><strong>${code}</strong></p>
+     <p>Never share this code. If you did not start signup, ignore this email.</p>`);
+  if (!sent) {
+    await prisma.verificationToken.deleteMany({where:{identifier,token}});
+    return { error: "We couldn't send your code. Check the address or try again later." };
+  }
+  await prisma.verificationToken.deleteMany({where:{identifier,expires:{lt:expires}}});
+  return { success: true };
+}
+
+const verifiedSignup = registerUserSchema.extend({code:z.string().trim().regex(/^\d{8}$/, "Enter the 8-digit code.")});
+export async function registerUser(data: z.infer<typeof verifiedSignup>) {
+  const validation = verifiedSignup.safeParse(data);
   if (!validation.success) {
     return { error: validation.error.issues[0].message };
   }
@@ -55,30 +89,21 @@ export async function registerUser(data: z.infer<typeof registerUserSchema>) {
   const normalizedEmail = email.toLowerCase().trim();
   if (!await allowRequest("register", normalizedEmail, 5, 900)) return { error: "Please try again in 15 minutes." };
 
-  // Check existing user
-  const existingUser = await prisma.user.findUnique({
-    where: { email: normalizedEmail },
-  });
-
-  if (existingUser) {
-    return { error: "An account with this email address already exists." };
-  }
-
+  const identifier = "signup:" + normalizedEmail;
+  const token = signupToken(normalizedEmail, validation.data.code);
+  const invalid = {error:"This code is incorrect or expired. Check your latest email or request another code."};
+  if (!await prisma.verificationToken.findUnique({where:{token,identifier,expires:{gt:new Date()}}})) return invalid;
   const hashedPassword = await hashPassword(password);
-
   try {
-    const user = await prisma.user.create({
-      data: {
-        email: normalizedEmail,
-        firstName,
-        lastName,
-        password: hashedPassword,
-      },
+    return await prisma.$transaction(async tx => {
+      const now = new Date();
+      const claimed = await tx.verificationToken.deleteMany({where:{identifier,token,expires:{gt:now}}});
+      if (claimed.count !== 1) return invalid;
+      await tx.user.create({data:{email:normalizedEmail,firstName,lastName,password:hashedPassword,emailVerified:now}});
+      await tx.verificationToken.deleteMany({where:{identifier}});
+      return { success: true };
     });
-
-    return { success: true, userId: user.id };
-  } catch (error) {
-    console.error("User registration error:", error);
+  } catch {
     return { error: "Failed to create account. Please try again." };
   }
 }
@@ -181,6 +206,13 @@ export async function sendPasswordReset(input: { email: string }): Promise<{ suc
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
   const resetUrl = `${baseUrl}/reset-password?token=${rawToken}`;
 
+  const sent = await deliverAccountEmail(normalizedEmail, "Reset your Threadline password",
+    `<p>Use this link within one hour to <a href="${resetUrl}">reset your Threadline password</a>.</p><p>If you did not request this, ignore this email.</p>`);
+  if (!sent) console.error("Password reset email could not be sent.");
+  return { success: true };
+}
+
+async function deliverAccountEmail(normalizedEmail: string, subject: string, html: string) {
   let sent = false;
 
   // Option 1: Resend API Key
@@ -195,19 +227,12 @@ export async function sendPasswordReset(input: { email: string }): Promise<{ suc
       const { error: resendErr } = await resend.emails.send({
         from: fromAddress,
         to: normalizedEmail,
-        subject: "Reset your Threadline password",
-        html: `<div style="font-family: sans-serif; padding: 20px;">
-          <h2>Password Reset Request</h2>
-          <p>Hello,</p>
-          <p>You requested a password reset for your Threadline account. Click the button below to set a new password:</p>
-          <p><a href="${resetUrl}" style="background-color: #059669; color: white; padding: 10px 18px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">Reset Password</a></p>
-          <p style="color: #666; font-size: 12px;">This link will expire in 1 hour.</p>
-        </div>`,
+        subject, html,
       });
 
       sent = !resendErr;
     } catch {
-      console.error("Password reset delivery failed via Resend.");
+      console.error("Account email delivery failed via Resend.");
     }
   }
 
@@ -229,22 +254,15 @@ export async function sendPasswordReset(input: { email: string }): Promise<{ suc
       await transporter.sendMail({
         from: process.env.SMTP_FROM || `Threadline <${process.env.SMTP_USER}>`,
         to: normalizedEmail,
-        subject: "Reset your Threadline password",
-        html: `<div style="font-family: sans-serif; padding: 20px;">
-          <h2>Password Reset Request</h2>
-          <p>Hello,</p>
-          <p>You requested a password reset for your Threadline account. Click the button below to set a new password:</p>
-          <p><a href="${resetUrl}" style="background-color: #059669; color: white; padding: 10px 18px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">Reset Password</a></p>
-          <p style="color: #666; font-size: 12px;">This link will expire in 1 hour.</p>
-        </div>`,
+        subject, html,
       });
       sent = true;
     } catch {
-      console.error("Password reset delivery failed via SMTP.");
+      console.error("Account email delivery failed via SMTP.");
     }
   }
-  if (!sent) console.error("Password reset email could not be sent.");
-  return { success: true };
+
+  return sent;
 }
 
 export async function resetPassword(data: { token: string; newPassword: string }): Promise<{ success?: boolean; error?: string }> {
